@@ -17,8 +17,11 @@ describe('RunningMark', () => {
     const svg = mark.querySelector('svg')!
     expect(mark.firstElementChild).toBe(svg)
     expect(svg.getAttribute('viewBox')).toBe('0 0 512 512')
-    expect(svg.querySelectorAll('path')).toHaveLength(4)
-    expect(svg.querySelector('path')?.getAttribute('fill')).toBe('#078FCB')
+    const paths = svg.querySelectorAll('path')
+    expect(paths).toHaveLength(2)
+    expect(paths[0]?.getAttribute('fill')).toBe('none')
+    expect(paths[0]?.getAttribute('stroke')).toBe('#078FCB')
+    expect(paths[1]?.getAttribute('fill')).toBe('#078FCB')
     expect(view.container.querySelector('animate')).toBeNull()
     expect(view.container.querySelector('[style]')).toBeNull()
   })

@@ -27,28 +27,18 @@ function IamBrandMark({ size }: { readonly size?: number }): JSX.Element {
       // The name slot beside this one carries the accessible text; a title here
       // would be read twice by a screen reader walking the two slots.
     >
-      {/* The geological frame: a hexagonal outline, the shape the whole mark sits in. */}
-      <path
-        fill="#078FCB"
-        fillRule="evenodd"
-        d="M256 48 454 162v188L256 464 58 350V162L256 48Zm0 65L114 195v122l142 82 142-82V195L256 113Z"
-      />
-      {/* The insight glint: one four-point spark, not a network of nodes. */}
-      <path fill="#078FCB" d="m256 133 21 61 62 22-62 21-21 62-21-62-62-21 62-22z" />
-      {/* The horizon, leading the eye down to the opening. */}
-      <path
-        d="M119 305c54-25 96-26 137-7s83 19 137-6"
-        stroke="#078FCB"
-        strokeWidth="19"
-        strokeLinecap="square"
-      />
-      {/* The mine opening itself. */}
-      <path
-        d="M214 365v-32a42 42 0 0 1 84 0v32"
-        stroke="#078FCB"
-        strokeWidth="25"
-        strokeLinecap="square"
-      />
+      <g transform="translate(30.72 30.72) scale(0.88)">
+        {/* The frame opens at the upper right: assistance, not enclosure. */}
+        <path
+          fill="none"
+          stroke="#078FCB"
+          strokeWidth="64"
+          strokeLinejoin="miter"
+          d="M315.4 82.2 256 48 58 162v188l198 114 198-114V162l-39.6-22.8"
+        />
+        {/* The insight spark sits at the centre of the work. */}
+        <path fill="#078FCB" d="m256 144 24 88 88 24-88 24-24 88-24-88-88-24 88-24z" />
+      </g>
     </svg>
   )
 }
@@ -64,7 +54,7 @@ function IamBrandMark({ size }: { readonly size?: number }): JSX.Element {
  * styled div: the slot's owner decides the layout, and this supplies the words.
  */
 function IamBrandName(): JSX.Element {
-  return <span>IAM Harness</span>
+  return <span>IAX</span>
 }
 
 export const inject = ['slots']
