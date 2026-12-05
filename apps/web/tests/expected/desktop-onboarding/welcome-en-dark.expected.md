@@ -1,6 +1,6 @@
-- region "Welcome to IAM Harness":
-  - heading "Welcome to IAM Harness" [level=1]:
+- region "Welcome to IAX":
+  - heading "Welcome to IAX" [level=1]:
     - text: Welcome to
-    - emphasis: IAM Harness
-  - paragraph: IAM Harness works in a local folder and uses tools to read and write files on your computer. It can help you research and organize information, create documents and spreadsheets, write code, troubleshoot issues, and more.
+    - emphasis: IAX
+  - paragraph: IAX works in a local folder and uses tools to read and write files on your computer. It can help you research and organize information, create documents and spreadsheets, write code, troubleshoot issues, and more.
   - button "Get started"

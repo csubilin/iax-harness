@@ -1,6 +1,6 @@
 ﻿<# Remove only owned registrations; independently failed operations leave a diagnostic report. #>
 param([Parameter(Mandatory)][string]$Directory,
-    [string]$ExecutableName = 'IAM Harness.exe',
+    [string]$ExecutableName = 'IAX.exe',
     [Parameter(Mandatory)][string]$EnvironmentKey,
     [Parameter(Mandatory)][string]$OwnerKey,
     [Parameter(Mandatory)][string]$ProtocolKey,

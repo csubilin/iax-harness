@@ -31,13 +31,14 @@ const LISTING_DEADLINE_MS = 8_000
 const LISTING_PAGE_SIZE = 1000
 
 /** Artifact name electron-builder writes for one build, on either platform; unsigned and unnotarized builds add a suffix. */
-const ARTIFACT = /(?:^|\/)(?:iam|deepseek)-harness-(?<version>.+)-(?:mac|win)-(?:arm64|x64)(?:-unsigned|-unnotarized)?\.(?:exe|dmg|zip)$/u
+const ARTIFACT =
+  /(?:^|\/)(?:iax|(?:iam|deepseek)-harness)-(?<version>.+)-(?:mac|win)-(?:arm64|x64)(?:-unsigned|-unnotarized)?\.(?:exe|dmg|zip)$/u
 
 /**
- * Artifact name prefixes read when numbering a build. The IAM Harness rename changed what this
- * repository publishes, and objects published under the former name still occupy version indexes.
+ * Artifact name prefixes read when numbering a build. The IAX rename changed what this
+ * repository publishes, and objects published under the former names still occupy version indexes.
  */
-const ARTIFACT_PREFIXES = ['iam-harness-', 'deepseek-harness-'] as const
+const ARTIFACT_PREFIXES = ['iax-', 'iam-harness-', 'deepseek-harness-'] as const
 
 /** Inputs that decide which versions are already taken. */
 export interface DesktopBuildVersionSuggestionOptions {

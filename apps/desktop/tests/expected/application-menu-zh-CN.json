@@ -1,6 +1,6 @@
 [
   {
-    "label": "关于 IAM Harness",
+    "label": "关于 IAX",
     "role": "about"
   },
   {
@@ -32,7 +32,7 @@
   },
   {
     "role": "hide",
-    "label": "隐藏 IAM Harness"
+    "label": "隐藏 IAX"
   },
   {
     "role": "hideOthers",
@@ -47,6 +47,6 @@
   },
   {
     "role": "quit",
-    "label": "退出 IAM Harness"
+    "label": "退出 IAX"
   }
 ]

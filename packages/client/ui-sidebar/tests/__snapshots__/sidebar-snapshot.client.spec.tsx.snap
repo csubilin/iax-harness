@@ -174,7 +174,7 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
                 <span
                   class="localBuildTitle"
                 >
-                  IAM Harness
+                  IAX
                 </span>
                 <span
                   class="buildVersion"
@@ -479,7 +479,7 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, capsul
                 <span
                   class="localBuildTitle"
                 >
-                  IAM Harness
+                  IAX
                 </span>
                 <span
                   class="buildVersion"
@@ -652,7 +652,7 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
                 <span
                   class="localBuildTitle"
                 >
-                  IAM Harness 本地构建
+                  IAX 本地构建
                 </span>
                 <span
                   class="buildVersion"

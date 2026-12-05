@@ -14,9 +14,9 @@ const packageTarget = resolveDesktopPackageTarget(target)
 const windows = target === 'win-x64'
 const artifacts = desktopArtifactOutput(paths, { unsigned: values.unsigned, skipNotarization: values['skip-notarization'] }).directory
 const application = windows ? join(artifacts, 'win-unpacked')
-  : join(artifacts, target === 'mac-arm64' ? 'mac-arm64' : 'mac', 'IAM Harness.app', 'Contents')
+  : join(artifacts, target === 'mac-arm64' ? 'mac-arm64' : 'mac', 'IAX.app', 'Contents')
 const resources = join(application, windows ? 'resources' : 'Resources')
-const executable = windows ? join(application, 'IAM Harness.exe') : join(application, 'MacOS', 'IAM Harness')
+const executable = windows ? join(application, 'IAX.exe') : join(application, 'MacOS', 'IAX')
 const descriptor = await verifyDesktopRuntime(paths.dsh, readDesktopRuntime(paths.dsh).release.version,
   packageTarget)
 if (windows && !values.unsigned) await verifyWindowsCode(application)

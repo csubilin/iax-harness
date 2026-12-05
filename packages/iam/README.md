@@ -1,7 +1,7 @@
 > The plugin packages described below now live in this directory as `@deepseek-ai/iam-*`.
 > Paths such as `IAM/plugin/Views` refer to the historical IAX checkout layout.
 
-# The platform as IAM Harness plugins
+# The platform as IAX plugins
 
 Eight Harness plugin bundles. Two put the platform's own Drawing 2D and Mining 3D
 views inside the Harness document preview, in both Browse and Edit mode, and

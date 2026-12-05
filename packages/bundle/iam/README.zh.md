@@ -49,7 +49,7 @@ pnpm dsh plugin --profile web add <repo>/IAM/plugin/profile/mining-workspace
 <a id="further-exploration"></a>
 ## 进一步探索
 
-- [作为 IAM Harness 插件的平台](../../iam/README.md)——本层安装的八个包。
+- [作为 IAX 插件的平台](../../iam/README.md)——本层安装的八个包。
 - [组合包索引](../README.zh.md)——其他组合包及各自组合的内容。
 
 -----

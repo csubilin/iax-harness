@@ -49,7 +49,7 @@ The eight inserted rows: `iam-import`, `iam-render`, `iam-views`, `iam-brand`, `
 <a id="further-exploration"></a>
 ## Further Exploration
 
-- [The platform as IAM Harness plugins](../../iam/README.md) — the eight packages this layer installs.
+- [The platform as IAX plugins](../../iam/README.md) — the eight packages this layer installs.
 - [Bundle package map](../README.md) — the other bundles and what each one composes.
 
 -----

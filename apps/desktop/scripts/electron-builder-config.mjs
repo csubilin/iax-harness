@@ -120,7 +120,7 @@ export function createElectronBuilderConfig(
   const packaged = resolveDesktopBuildCommit(env)
   return {
     appId,
-    protocols: [{ name: 'IAM Harness', schemes: ['dsh'] }],
+    protocols: [{ name: 'IAX', schemes: ['dsh'] }],
     extraMetadata: {
       dshDesktopAppId: appId,
       dshDesktopUpdateChannel: update?.channel ?? resolveDesktopUpdateChannel(env),
@@ -128,14 +128,14 @@ export function createElectronBuilderConfig(
       ...buildVersion === productVersion ? {} : { version: buildVersion },
       ...packaged === undefined ? {} : { dshBuildCommit: packaged.commit, dshBuildDirty: packaged.dirty },
     },
-    productName: 'IAM Harness',
+    productName: 'IAX',
     // The UI resolves these dictionaries only (locale.ts); Electron's other
     // 45 locale packs are 40 MiB nobody can select.
     electronLanguages: ['de', 'en-US', 'es', 'fr', 'ja', 'pt-BR', 'pt-PT', 'ru', 'zh-CN'],
     // The default copyright uses author.name; this line names the product instead.
     copyright: `Copyright © ${new Date().getFullYear()} \${productName}`,
     // Unsigned builds carry their own suffix so a shared file can never pass for a release artifact.
-    artifactName: `iam-harness-\${version}-\${os}-\${arch}${output.suffix}.\${ext}`,
+    artifactName: `iax-\${version}-\${os}-\${arch}${output.suffix}.\${ext}`,
     directories: { output: output.directory },
     asar: true,
     electronDist: buildPaths.electron,
@@ -239,7 +239,7 @@ export function createElectronBuilderConfig(
       // macOS matches the application locale against this bundle, not Electron Framework resources.
       extendInfo: {
         CFBundleLocalizations: ['en', 'zh_CN', 'ja', 'es', 'fr', 'de', 'ru', 'pt'],
-        NSMicrophoneUsageDescription: 'IAM Harness uses your microphone to transcribe speech into message drafts.',
+        NSMicrophoneUsageDescription: 'IAX uses your microphone to transcribe speech into message drafts.',
       },
       // Ad-hoc signing keeps the modified Electron executable runnable without a Developer ID.
       identity: unsigned ? '-' : macOSSigning?.signingIdentity,

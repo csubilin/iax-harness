@@ -1,4 +1,4 @@
-/** Build a complete IAM Harness installer with the built-in mining plugins. */
+/** Build a complete IAX installer with the built-in mining plugins. */
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'

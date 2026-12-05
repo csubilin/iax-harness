@@ -1,7 +1,7 @@
-IAM Harness
-IAM Harness
+IAX
+IAX
 Add an API key to get started
-Configure the official DeepSeek models to start using IAM Harness
+Configure the official DeepSeek models to start using IAX
 Enter API key [password]
 Save and continue [disabled]
 Set up later

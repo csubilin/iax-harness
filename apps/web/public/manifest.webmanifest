@@ -1,6 +1,6 @@
 {
-  "name": "IAM Harness",
-  "short_name": "IAM",
+  "name": "IAX",
+  "short_name": "IAX",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

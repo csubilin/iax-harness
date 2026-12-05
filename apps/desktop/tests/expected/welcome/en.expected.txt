@@ -1,6 +1,6 @@
-IAM Harness
-IAM Harness
-Welcome to IAM Harness
-Build potential. Explore intelligence.
+IAX
+IAX
+Welcome to IAX
+Intelligent assistance for everything.
 Sign in
 Add API Key

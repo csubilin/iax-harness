@@ -1,6 +1,6 @@
 [
   {
-    "label": "About IAM Harness",
+    "label": "About IAX",
     "role": "about"
   },
   {
@@ -32,7 +32,7 @@
   },
   {
     "role": "hide",
-    "label": "Hide IAM Harness"
+    "label": "Hide IAX"
   },
   {
     "role": "hideOthers",
@@ -47,6 +47,6 @@
   },
   {
     "role": "quit",
-    "label": "Quit IAM Harness"
+    "label": "Quit IAX"
   }
 ]

@@ -18,5 +18,5 @@ export function OfficialBrandMark({ size }: SidebarBrandMarkOwnerProps) {
  * @returns the product name.
  */
 export function OfficialBrandName() {
-  return <span>IAM Harness</span>
+  return <span>IAX</span>
 }

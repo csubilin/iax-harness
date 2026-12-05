@@ -52,9 +52,9 @@ describe('installer preparation preserves application dependencies', () => {
       })
       const appInfo = new AppInfo(metadataPackager, undefined)
       expect(appInfo.companyName).toBe('Hangzhou DeepSeek Artificial Intelligence Co., Ltd.')
-      expect(appInfo.copyright).toBe(`Copyright © ${new Date().getFullYear()} IAM Harness`)
+      expect(appInfo.copyright).toBe(`Copyright © ${new Date().getFullYear()} IAX`)
       if (platform === 'win32') {
-        expect(expandMacro(config.nsis.uninstallDisplayName, null, appInfo, {}, false)).toBe('IAM Harness')
+        expect(expandMacro(config.nsis.uninstallDisplayName, null, appInfo, {}, false)).toBe('IAX')
         expect(config.nsis.installerLanguages).toEqual(readInstallerLocales().map(locale => locale.id))
         // One Electron pack per UI dictionary in locale.ts; the rest are dead weight.
         expect(config.electronLanguages).toEqual(['de', 'en-US', 'es', 'fr', 'ja', 'pt-BR', 'pt-PT', 'ru', 'zh-CN'])
@@ -104,7 +104,7 @@ describe('installer preparation preserves application dependencies', () => {
       DSH_DESKTOP_TARGET_ARCH: 'x64',
       DSH_DESKTOP_UNSIGNED: '1',
     }, 'win32', 'x64')
-    expect(config.artifactName).toBe('iam-harness-${version}-${os}-${arch}-unsigned.${ext}')
+    expect(config.artifactName).toBe('iax-${version}-${os}-${arch}-unsigned.${ext}')
   })
 
   it('packages every preload entry point the shell loads', async () => {
