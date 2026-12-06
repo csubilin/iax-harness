@@ -37,7 +37,7 @@ For project survey and terrain queries, build `IacProjectTool` and set its absol
 
 #### What the model sees
 
-`iac_alignment_evaluate` accepts an alignment and up to 64 distances with optional left offsets, preserving query order and including the back station at an equation. `iac_alignment_locate_station` pages all matching distances and identifies which label matched at an equation. `iac_alignment_project_point` reports local nearest points and equally distant circular intervals within a plan radius. `iac_check_survey_point` reports measured minus design elevation for centreline profiles and the selected TIN at the observed XY. `iac_terrain_sample` returns elevation and XY grades or reports missing coverage. `iac_cut_tin_section` pages section spans in signed offset order, preserving uncovered gaps.
+`iac_alignment_evaluate` accepts an alignment and up to 64 distances with optional left offsets, preserving query order and including the back station at an equation. `iac_alignment_locate_station` pages all matching distances and identifies which label matched at an equation. `iac_alignment_project_point` reports local nearest points and equally distant circular intervals within a plan radius. `iac_check_survey_point` reports measured minus design elevation for centreline profiles and the selected TIN at the observed XY. `iac_check_survey_points` checks up to 256 observations against one project revision and caller-supplied tolerances. `iac_terrain_sample` returns elevation and XY grades or reports missing coverage. `iac_cut_tin_section` pages section spans in signed offset order, preserving uncovered gaps.
 
 #### Token effect
 

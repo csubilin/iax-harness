@@ -54,6 +54,7 @@ test('a Loader composition exposes Civil queries and unregisters them on disposa
     const project = ctx.tools.get('iac_alignment_project_point')
     assert.ok(project)
     const survey = ctx.tools.get('iac_check_survey_point')
+    const surveyBatch = ctx.tools.get('iac_check_survey_points')
     const terrain = ctx.tools.get('iac_terrain_sample')
     const section = ctx.tools.get('iac_cut_tin_section')
     const args = {
@@ -148,6 +149,7 @@ test('a Loader composition exposes Civil queries and unregisters them on disposa
 
     if (process.env.IAC_PROJECT_TOOL) {
       assert.ok(survey)
+      assert.ok(surveyBatch)
       assert.ok(terrain)
       assert.ok(section)
       const fixture = process.env.IAC_SURVEY_FIXTURE
@@ -165,6 +167,17 @@ test('a Loader composition exposes Civil queries and unregisters them on disposa
       assert.equal(ramp.candidates[0].left_offset_m, -1)
       assert.equal(ramp.next_candidate_offset, undefined)
       assertInvalid(await invoke(survey.name, { ...query, project_path: 'relative.iac' }), /absolute/u)
+      const batch = resultValue(await invoke(surveyBatch.name, {
+        project_path: fixture, design_tin_id: 'ramp-priority', max_plan_distance_m: 1,
+        elevation_basis: 'surface', max_plan_error_m: 0.5, max_elevation_error_m: 0.2,
+        observations: [{ survey_point_id: 'survey-check' }, { x_m: 5, y_m: 2, z_m: 8.1 },
+          { x_m: 5, y_m: 2, z_m: 9 }, { x_m: 20, y_m: 0, z_m: 6 }, { x_m: 10.5, y_m: 0, z_m: 6 }],
+      }))
+      assert.deepEqual(batch.summary, { accepted: 1, ambiguous: 1, no_design_coverage: 1, no_route: 1, outside_tolerance: 1 })
+      assert.deepEqual(batch.results.map(row => row.status),
+        ['ambiguous', 'accepted', 'outside_tolerance', 'no_route', 'no_design_coverage'])
+      assert.match(batch.revision, /^\d+$/u)
+      if (fixture.endsWith('.iach')) assert.equal(batch.terrain_read.indexed, true)
       const sampled = resultValue(await invoke(terrain.name, { project_path: fixture, tin_id: 'ramp-priority', x_m: 5, y_m: 2 }))
       assert.equal(sampled.covered, true)
       assert.equal(sampled.elevation_m, 8)
@@ -178,6 +191,7 @@ test('a Loader composition exposes Civil queries and unregisters them on disposa
       assert.equal(sectionFirst.spans[0].end.offset_m, sectionNext.spans[0].start.offset_m)
     } else {
       assert.equal(survey, undefined)
+      assert.equal(surveyBatch, undefined)
       assert.equal(terrain, undefined)
       assert.equal(section, undefined)
     }
@@ -192,6 +206,7 @@ test('a Loader composition exposes Civil queries and unregisters them on disposa
     assert.equal(ctx.tools.get('iac_alignment_locate_station'), undefined)
     assert.equal(ctx.tools.get('iac_alignment_project_point'), undefined)
     assert.equal(ctx.tools.get('iac_check_survey_point'), undefined)
+    assert.equal(ctx.tools.get('iac_check_survey_points'), undefined)
     assert.equal(ctx.tools.get('iac_terrain_sample'), undefined)
     assert.equal(ctx.tools.get('iac_cut_tin_section'), undefined)
   } finally {

@@ -37,7 +37,7 @@ dsh plugin --profile headless add link:D:/dev/Flatform/iax-harness/packages/iac/
 
 #### 模型可见内容
 
-`iac_alignment_evaluate` 接受路线和最多 64 个沿线距离，可指定左偏距。结果保持查询顺序并包含断链处的后桩号。`iac_alignment_locate_station` 分页返回匹配的沿线距离，并标明断链处命中的桩号侧。`iac_alignment_project_point` 在搜索半径内返回局部最近点和圆心等距区间。`iac_check_survey_point` 返回实测标高减中线纵断面标高，以及实测标高减实测 XY 处的设计 TIN 标高。`iac_terrain_sample` 返回地表高程和 XY 坡度，并报告未覆盖位置。`iac_cut_tin_section` 按带符号偏距分页返回断面线段，保留未覆盖空档。
+`iac_alignment_evaluate` 接受路线和最多 64 个沿线距离，可指定左偏距。结果保持查询顺序并包含断链处的后桩号。`iac_alignment_locate_station` 分页返回匹配的沿线距离，并标明断链处命中的桩号侧。`iac_alignment_project_point` 在搜索半径内返回局部最近点和圆心等距区间。`iac_check_survey_point` 返回实测标高减中线纵断面标高，以及实测标高减实测 XY 处的设计 TIN 标高。`iac_check_survey_points` 使用同一工程修订和调用者传入的容差验收最多 256 个测点。`iac_terrain_sample` 返回地表高程和 XY 坡度，并报告未覆盖位置。`iac_cut_tin_section` 按带符号偏距分页返回断面线段，保留未覆盖空档。
 
 #### Token 影响
 

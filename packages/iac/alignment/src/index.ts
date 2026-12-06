@@ -116,30 +116,61 @@ const projectPointResponse = object({
   ambiguous_intervals: { type: 'array', items: object(intervalFields) },
 }, pageResponseOptional)
 
-const surveyParameters = object({
-  project_path: { type: 'string', description: 'Absolute local path to a Civil .iac or .iach project.' },
-  max_plan_distance_m: planSearch,
-}, {
+const surveyObservationFields: Record<string, JsonSchemaNode> = {
   survey_point_id: { type: 'string', description: 'Saved survey point ID. Supply this, a complete local XYZ triple, or a complete map XYZ triple.' },
   x_m: number, y_m: number, z_m: number,
   map_x: { type: 'number', description: 'X in the project map unit. Use with map_y and map_z.' },
   map_y: number, map_z: number,
+}
+const surveyOptions: Record<string, JsonSchemaNode> = {
   route_id: { type: 'string', description: 'Optional route filter.' },
   profile_id: { type: 'string', description: 'Optional profile filter. Selects its route.' },
   design_tin_id: { type: 'string', description: 'Optional design TIN to compare at the actual survey XY.' },
+}
+const surveyProjectFields: Record<string, JsonSchemaNode> = {
+  project_path: { type: 'string', description: 'Absolute local path to a Civil .iac or .iach project.' },
+  max_plan_distance_m: planSearch,
+}
+const surveyParameters = object(surveyProjectFields, {
+  ...surveyObservationFields, ...surveyOptions,
   ...pageFields,
 })
 const elevationFields = { design_elevation_m: number, measured_minus_design_m: number }
-const surveyResponse = object({
+const surveyResultFields: Record<string, JsonSchemaNode> = {
   observation: object({ x_m: number, y_m: number, z_m: number }), ...pageTotals,
   candidates: { type: 'array', items: object({
     ...projectionFields, route_id: string,
     profiles: { type: 'array', items: object({ profile_id: string, ...elevationFields }) },
   }, { back_station_m: number }) },
   ambiguous_intervals: { type: 'array', items: object({ ...intervalFields, route_id: string }) },
-}, {
+}
+const surveyResultOptional = {
   ...pageResponseOptional, survey_point_id: string,
   surface: object({ tin_id: string, covered: { type: 'boolean' } }, elevationFields),
+}
+const surveyResponse = object(surveyResultFields, surveyResultOptional)
+const elevationBasis: JsonSchemaNode = { type: 'string', enum: ['profile', 'surface'],
+  description: 'Design elevation used for acceptance. Surface checks require design_tin_id.' }
+const surveyBatchParameters = object({
+  ...surveyProjectFields,
+  observations: { type: 'array', description: 'Supply 1 to 256 saved point IDs or complete coordinate triples.',
+    items: object({}, surveyObservationFields) },
+  elevation_basis: elevationBasis,
+  max_plan_error_m: number, max_elevation_error_m: number,
+}, {
+  ...surveyOptions,
+  candidate_limit: { type: 'integer', description: 'Maximum candidate or interval entries per observation. Defaults to 4.' },
+})
+const surveyStatuses = ['accepted', 'outside_tolerance', 'ambiguous', 'no_route', 'no_design_coverage']
+const surveyBatchResponse = object({
+  project_id: string, revision: string, elevation_basis: elevationBasis,
+  max_plan_error_m: number, max_elevation_error_m: number,
+  summary: object({ accepted: integer, outside_tolerance: integer, ambiguous: integer, no_route: integer, no_design_coverage: integer }),
+  results: { type: 'array', items: object({
+    ...surveyResultFields, index: integer, status: { type: 'string', enum: surveyStatuses },
+  }, surveyResultOptional) },
+}, {
+  terrain_read: object({ indexed: { type: 'boolean' }, examined_triangles: integer, read_vertices: integer }),
 })
 
 const terrainParameters = object({
@@ -166,11 +197,12 @@ interface CivilQuery {
   description: string
   parameters: JsonSchemaNode
   response: JsonSchemaNode
-  operation?: 'locate_station' | 'project_point' | 'check_survey_point' | 'terrain_sample' | 'cut_tin_section'
+  operation?: 'locate_station' | 'project_point' | 'check_survey_point' | 'check_survey_points' | 'terrain_sample' | 'cut_tin_section'
 }
 
 function civilTool(executable: string | undefined, query: CivilQuery): ToolDefinition {
-  const isProject = query.operation === 'check_survey_point' || query.operation === 'terrain_sample' || query.operation === 'cut_tin_section'
+  const isProject = ['check_survey_point', 'check_survey_points', 'terrain_sample', 'cut_tin_section']
+    .some(operation => operation === query.operation)
   const adapter = isProject ? 'IacProjectTool' : 'IacAlignmentTool'
   const configuration = isProject ? 'projectExecutable or IAC_PROJECT_TOOL' : 'executable or IAC_ALIGNMENT_TOOL'
   const inputLimit = isProject ? 64 * 1024 : 1024 * 1024
@@ -263,6 +295,13 @@ export function apply(ctx: Context, config: Config): void {
       parameters: terrainParameters,
       response: terrainResponse,
       operation: 'terrain_sample',
+    }))
+    ctx.tools.register(civilTool(projectExecutable, {
+      name: 'iac_check_survey_points',
+      description: 'Check a batch of measured points against one Civil project revision and application-supplied plan and elevation tolerances. Returns acceptance statuses, local candidate details, and any design TIN read counts.',
+      parameters: surveyBatchParameters,
+      response: surveyBatchResponse,
+      operation: 'check_survey_points',
     }))
     ctx.tools.register(civilTool(projectExecutable, {
       name: 'iac_cut_tin_section',
