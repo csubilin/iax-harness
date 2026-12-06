@@ -25,7 +25,7 @@ test('the adapter rejects duplicate keys, excessive input and invalid JSON witho
   }
 })
 
-test('a Loader composition exposes alignment samples and station matches, then unregisters both tools', async () => {
+test('a Loader composition exposes Civil queries and unregisters them on disposal', async () => {
   const executable = process.env.IAC_ALIGNMENT_TOOL
   assert.ok(executable, 'Set IAC_ALIGNMENT_TOOL to the built native adapter.')
   const directory = await mkdtemp(join(tmpdir(), 'iac-alignment-'))
@@ -51,6 +51,11 @@ test('a Loader composition exposes alignment samples and station matches, then u
     assert.ok(tool)
     const locate = ctx.tools.get('iac_alignment_locate_station')
     assert.ok(locate)
+    const project = ctx.tools.get('iac_alignment_project_point')
+    assert.ok(project)
+    const survey = ctx.tools.get('iac_check_survey_point')
+    const terrain = ctx.tools.get('iac_terrain_sample')
+    const section = ctx.tools.get('iac_cut_tin_section')
     const args = {
       alignment: {
         start_x_m: 0, start_y_m: 0, start_heading_rad: 0, start_station_m: 100,
@@ -128,6 +133,55 @@ test('a Loader composition exposes alignment samples and station matches, then u
     assert.deepEqual(lastPage.matches, [{ distance_m: 129, kind: 'regular' }, { distance_m: 131, kind: 'regular' }])
     assert.equal(lastPage.next_after_distance_m, undefined)
 
+    const projected = resultValue(await invoke(project.name, {
+      alignment: args.alignment, x_m: 5, y_m: 2, max_plan_distance_m: 3,
+    }))
+    assert.deepEqual(projected.candidates, [{
+      distance_m: 5, station_m: 200, back_station_m: 105, left_offset_m: 2, plan_distance_m: 2,
+      tangent_offset_m: 0, kind: 'normal', centreline_x_m: 5, centreline_y_m: 0, heading_rad: 0,
+      segment_index: 0, profile: { elevation_m: 20.75, grade: 0.2 },
+    }])
+    assert.equal(projected.total_ambiguous_intervals, 0)
+    assertInvalid(await invoke(project.name, {
+      alignment: args.alignment, x_m: 5, y_m: 2, max_plan_distance_m: -1,
+    }), /nonnegative/u)
+
+    if (process.env.IAC_PROJECT_TOOL) {
+      assert.ok(survey)
+      assert.ok(terrain)
+      assert.ok(section)
+      const fixture = process.env.IAC_SURVEY_FIXTURE
+      assert.ok(fixture, 'Set IAC_SURVEY_FIXTURE to the built Civil SurveyCheck fixture.')
+      const query = { project_path: fixture, survey_point_id: 'survey-check', max_plan_distance_m: 2,
+        design_tin_id: 'ramp-priority', limit: 1 }
+      const main = resultValue(await invoke(survey.name, query))
+      assert.equal(main.total_candidates, 2)
+      assert.equal(main.next_candidate_offset, 1)
+      assert.equal(main.candidates[0].route_id, 'main-route')
+      assert.equal(main.candidates[0].profiles[0].measured_minus_design_m, 2.75)
+      assert.ok(Math.abs(main.surface.measured_minus_design_m - 0.3680232558139531) < 1e-10)
+      const ramp = resultValue(await invoke(survey.name, { ...query, candidate_offset: main.next_candidate_offset }))
+      assert.equal(ramp.candidates[0].route_id, 'ramp-route')
+      assert.equal(ramp.candidates[0].left_offset_m, -1)
+      assert.equal(ramp.next_candidate_offset, undefined)
+      assertInvalid(await invoke(survey.name, { ...query, project_path: 'relative.iac' }), /absolute/u)
+      const sampled = resultValue(await invoke(terrain.name, { project_path: fixture, tin_id: 'ramp-priority', x_m: 5, y_m: 2 }))
+      assert.equal(sampled.covered, true)
+      assert.equal(sampled.elevation_m, 8)
+      const sectionQuery = { project_path: fixture, tin_id: 'ramp-priority', route_id: 'ramp-route',
+        distance_m: 5, left_width_m: 1, right_width_m: 1, limit: 1 }
+      const sectionFirst = resultValue(await invoke(section.name, sectionQuery))
+      assert.equal(sectionFirst.spans.length, 1)
+      assert.equal(sectionFirst.spans[0].start.offset_m, -1)
+      assert.equal(sectionFirst.next_offset, 1)
+      const sectionNext = resultValue(await invoke(section.name, { ...sectionQuery, offset: sectionFirst.next_offset }))
+      assert.equal(sectionFirst.spans[0].end.offset_m, sectionNext.spans[0].start.offset_m)
+    } else {
+      assert.equal(survey, undefined)
+      assert.equal(terrain, undefined)
+      assert.equal(section, undefined)
+    }
+
     const cancellation = new DOMException('Caller canceled', 'AbortError')
     await assert.rejects(tool.execute(args, { signal: AbortSignal.abort(cancellation) }), cancellation)
 
@@ -136,6 +190,10 @@ test('a Loader composition exposes alignment samples and station matches, then u
     await row.fiber.dispose()
     assert.equal(ctx.tools.get('iac_alignment_evaluate'), undefined)
     assert.equal(ctx.tools.get('iac_alignment_locate_station'), undefined)
+    assert.equal(ctx.tools.get('iac_alignment_project_point'), undefined)
+    assert.equal(ctx.tools.get('iac_check_survey_point'), undefined)
+    assert.equal(ctx.tools.get('iac_terrain_sample'), undefined)
+    assert.equal(ctx.tools.get('iac_cut_tin_section'), undefined)
   } finally {
     await ctx.fiber.dispose()
     await rm(directory, { recursive: true, force: true })
