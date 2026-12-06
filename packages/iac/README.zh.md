@@ -1,5 +1,5 @@
 ---
-description: "用于查询土木路线和检查实测点的 Harness 插件组。"
+description: "用于土木工程查询、计算和交付的 Harness 工具。"
 kind: "package-group"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-group"
 
 ## 概述
 
-查询土木路线的距离和桩号，将实测点投影到附近路线，并与设计纵断面或地表对照。可在所需的 Harness 配置中启用这些工具。
+可在 Harness 配置中启用土木路线和工程查询、测点验收、土方计算、出图及 IFC 导出。
 
 ## 目录
 
@@ -22,7 +22,7 @@ kind: "package-group"
 
 | 软件包 | 用途 |
 | --- | --- |
-| [路线查询](alignment/README.zh.md) | 提供原生路线查询和工程测点检查。 |
+| [路线与工程工具](alignment/README.zh.md) | 调用原生路线和工程操作。 |
 
 <a id="related-documentation"></a>
 ## 相关文档

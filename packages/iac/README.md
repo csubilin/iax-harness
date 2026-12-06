@@ -1,5 +1,5 @@
 ---
-description: "Harness packages for querying Civil alignments and checking survey observations."
+description: "Harness tools for Civil project queries, calculations and delivery."
 kind: "package-group"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Query Civil alignment distances and stations. Project measured points onto nearby routes and compare them with design profiles or terrain. A Harness profile can opt into these tools.
+A Harness profile can enable Civil alignment and project queries, survey checks, earthwork calculations, drawings and IFC export.
 
 ## Table of Contents
 
@@ -22,7 +22,7 @@ Query Civil alignment distances and stations. Project measured points onto nearb
 
 | Package | Role |
 | --- | --- |
-| [Alignment](alignment/README.md) | Native alignment queries and project survey checks. |
+| [Alignment](alignment/README.md) | Native alignment and project operations. |
 
 <a id="related-documentation"></a>
 ## Related documentation

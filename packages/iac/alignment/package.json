@@ -1,6 +1,6 @@
 {
   "name": "@deepseek-ai/dsh-iac-alignment",
-  "description": "Expose native Civil alignment evaluation to a Harness profile",
+  "description": "Expose native Civil alignment, project and delivery tools to a Harness profile",
   "version": "0.1.0",
   "private": true,
   "type": "module",

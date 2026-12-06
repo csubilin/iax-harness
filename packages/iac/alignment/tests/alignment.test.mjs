@@ -1,13 +1,20 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
 import Include, { applyEntryPatches, parseEntryYaml, stringifyEntryYaml } from '@deepseek-ai/cordis-plugin-include'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
+
+const projectTools = [
+  'iac_create_project', 'iac_read_project_alignment', 'iac_edit_project_alignment',
+  'iac_read_project_corridor', 'iac_edit_project_design', 'iac_generate_corridor_tin',
+  'iac_inspect_project', 'iac_list_project_resources', 'iac_earthwork', 'iac_tin_earthwork',
+  'iac_plot_plan', 'iac_plot_profile', 'iac_plot_section', 'iac_inspect_plot', 'iac_export_ifc',
+]
 
 test('the adapter rejects duplicate keys, excessive input and invalid JSON without a partial result', () => {
   const executable = process.env.IAC_ALIGNMENT_TOOL
@@ -57,6 +64,7 @@ test('a Loader composition exposes Civil queries and unregisters them on disposa
     const surveyBatch = ctx.tools.get('iac_check_survey_points')
     const terrain = ctx.tools.get('iac_terrain_sample')
     const section = ctx.tools.get('iac_cut_tin_section')
+    for (const name of projectTools) assert.equal(Boolean(ctx.tools.get(name)), Boolean(process.env.IAC_PROJECT_TOOL), name)
     const args = {
       alignment: {
         start_x_m: 0, start_y_m: 0, start_heading_rad: 0, start_station_m: 100,
@@ -189,6 +197,65 @@ test('a Loader composition exposes Civil queries and unregisters them on disposa
       assert.equal(sectionFirst.next_offset, 1)
       const sectionNext = resultValue(await invoke(section.name, { ...sectionQuery, offset: sectionFirst.next_offset }))
       assert.equal(sectionFirst.spans[0].end.offset_m, sectionNext.spans[0].start.offset_m)
+
+      const project_path = join(dirname(fixture), fixture.endsWith('.iach') ? 'ExampleProject.iach' : 'roundtrip.iac')
+      const inspected = resultValue(await invoke('iac_inspect_project', { project_path }))
+      assert.equal(inspected.project_id, 'example-road')
+      assert.equal(inspected.revision, '3')
+      assert.equal(inspected.sample_line_groups, 1)
+
+      const tinQuery = { project_path, resource: 'tins', limit: 1 }
+      const firstTin = resultValue(await invoke('iac_list_project_resources', tinQuery))
+      assert.deepEqual(firstTin, { project_id: 'example-road', resource: 'tins', revision: inspected.revision,
+        total: 3, items: [{ id: 'ground' }], next_offset: 1 })
+      const nextTins = { ...tinQuery, offset: firstTin.next_offset, limit: 64, revision: firstTin.revision }
+      const lastTins = resultValue(await invoke('iac_list_project_resources', nextTins))
+      assert.equal(lastTins.items[0].id, 'grade')
+      assert.equal(lastTins.next_offset, undefined)
+      assertInvalid(await invoke('iac_list_project_resources', { ...nextTins, revision: '2' }), /revision changed/u)
+      assertInvalid(await invoke('iac_list_project_resources', { ...nextTins, limit: 65 }), /Resource limit/u)
+
+      const [group] = resultValue(await invoke('iac_list_project_resources', { project_path, resource: 'sample_line_groups' })).items
+      assert.deepEqual(group, { id: 'mass', route_id: 'main', existing_tin_id: 'ground', design_tin_id: 'grade', line_count: 2 })
+      const [profile] = resultValue(await invoke('iac_list_project_resources', { project_path, resource: 'profiles' })).items
+      assert.equal(profile.route_id, group.route_id)
+      assert.deepEqual(resultValue(await invoke('iac_earthwork', { project_path, group_id: group.id })),
+        { method: 'average_end_area', section_count: 2, cut_m3: 12, fill_m3: 12 })
+      const terrainVolumes = resultValue(await invoke('iac_tin_earthwork', {
+        project_path, existing_tin_id: group.existing_tin_id, design_tin_id: group.design_tin_id,
+      }))
+      assert.deepEqual([terrainVolumes.common_m2, terrainVolumes.cut_m3, terrainVolumes.fill_m3], [40, 20, 20])
+
+      for (const [name, view, details] of [
+        ['iac_plot_plan', 'plan', { route_id: group.route_id, step_m: 2 }],
+        ['iac_plot_profile', 'profile', { route_id: group.route_id, profile_id: profile.id, step_m: 2 }],
+        ['iac_plot_section', 'cross_section', { group_id: group.id, line_index: 0 }],
+      ]) {
+        assertInvalid(await invoke(name, { project_path, ...details, plot_path: 'relative.iacp' }), /absolute local .iacp/u)
+        const plot_path = join(directory, `图-${view}.iacp`)
+        const { output_path, ...plot } = resultValue(await invoke(name, { project_path, ...details, plot_path }))
+        assert.equal(output_path, plot_path)
+        assert.equal(plot.view, view)
+        assert.equal(plot.revision, inspected.revision)
+        assert.ok(plot.polyline_count > 0)
+        const bytes = await readFile(plot_path)
+        assert.deepEqual(resultValue(await invoke('iac_inspect_plot', { plot_path })), plot)
+        assertInvalid(await invoke(name, { project_path, ...details, plot_path }), /Could not publish Civil file|File exists/u)
+        assert.deepEqual(await readFile(plot_path), bytes)
+      }
+
+      const output_path = join(directory, '道路.ifc')
+      const exchange = resultValue(await invoke('iac_export_ifc', { project_path, output_path }))
+      assert.equal(exchange.output_path, output_path)
+      assert.equal(exchange.schema, 'IFC4X3_ADD2')
+      assert.equal(exchange.surfaces, inspected.tins)
+      const ifc = await readFile(output_path, 'utf8')
+      assert.match(ifc, /FILE_SCHEMA\(\('IFC4X3_ADD2'\)\)/u)
+      assert.match(ifc, /IFCTRIANGULATEDIRREGULARNETWORK\(/u)
+      assertInvalid(await invoke('iac_export_ifc', { project_path, output_path }), /Could not publish Civil file|File exists/u)
+      assert.equal(await readFile(output_path, 'utf8'), ifc)
+
+      await verifyProjectEditing(directory, fixture, invoke, resultValue, assertInvalid)
     } else {
       assert.equal(survey, undefined)
       assert.equal(surveyBatch, undefined)
@@ -209,8 +276,147 @@ test('a Loader composition exposes Civil queries and unregisters them on disposa
     assert.equal(ctx.tools.get('iac_check_survey_points'), undefined)
     assert.equal(ctx.tools.get('iac_terrain_sample'), undefined)
     assert.equal(ctx.tools.get('iac_cut_tin_section'), undefined)
+    for (const name of projectTools) assert.equal(ctx.tools.get(name), undefined, name)
   } finally {
     await ctx.fiber.dispose()
     await rm(directory, { recursive: true, force: true })
   }
 })
+
+async function verifyProjectEditing(directory, fixture, invoke, resultValue, assertInvalid) {
+  const format = fixture.endsWith('.iach') ? 'iach' : 'iac'
+  const emptyPath = join(directory, `新工程.${format}`)
+  const designPath = join(directory, `路线设计.${format}`)
+  const invalidPath = join(directory, `无效修订.${format}`)
+  const frame = { id: 'project-frame', vertical_datum: 'local', origin_m: { x: 15, y: 25, z: 3 } }
+  const creation = { project_id: 'new-civil', name: 'Road study', frame, output_path: emptyPath, output_format: format }
+  assertInvalid(await invoke('iac_create_project', { ...creation, output_format: undefined }), /output_format/u)
+  assertInvalid(await invoke('iac_create_project', { ...creation, output_format: format === 'iach' ? 'iac' : 'iach' }), /match the output_path/u)
+  const newlyCreated = resultValue(await invoke('iac_create_project', creation))
+  assert.deepEqual(newlyCreated, { project_id: creation.project_id, revision: '1', output_path: emptyPath, format })
+  const sourceBytes = await readFile(emptyPath)
+
+  const horizontal = {
+    start_x_m: 10, start_y_m: 20, start_heading_rad: 0, start_station_m: 100,
+    segments: [{ length_m: 30, curvature_per_m: 0, end_curvature_per_m: 0.01 }],
+    station_equations: [{ distance_m: 10, ahead_station_m: 1100, increasing: false }],
+  }
+  const vertical = { start_distance_m: 0, start_elevation_m: 8, start_grade: 0.1,
+    segments: [{ length_m: 30, end_grade: 0.2 }] }
+  const route = { id: 'main', alignment: horizontal }
+  const profile = { id: 'grade', route_id: route.id, profile: vertical }
+  const edit = { project_path: emptyPath, expected_project_id: newlyCreated.project_id, expected_revision: newlyCreated.revision,
+    output_path: designPath, output_format: format, routes: [route], profiles: [profile] }
+  const saved = resultValue(await invoke('iac_edit_project_alignment', edit))
+  assert.deepEqual(saved, { project_id: creation.project_id, revision: '2', output_path: designPath, format })
+  const read = { project_path: designPath, route_id: route.id, profile_id: profile.id }
+  assert.deepEqual(resultValue(await invoke('iac_read_project_alignment', read)), {
+    project_id: creation.project_id, revision: '2', route_id: route.id, profile_id: profile.id,
+    alignment: horizontal, profile: vertical,
+  })
+  const plot = resultValue(await invoke('iac_plot_profile', { ...read, step_m: 2, plot_path: join(directory, '新设计纵断面.iacp') }))
+  assert.equal(plot.revision, '2')
+
+  const revision3 = join(directory, '改坡.iac')
+  const changedProfile = { ...vertical, start_elevation_m: 10 }
+  const change = { ...edit, project_path: designPath, expected_revision: saved.revision, output_path: revision3,
+    output_format: 'iac', routes: undefined, profiles: [{ ...profile, profile: changedProfile }] }
+  assert.equal(resultValue(await invoke('iac_edit_project_alignment', change)).revision, '3')
+  assert.deepEqual(resultValue(await invoke('iac_read_project_alignment', { ...read, project_path: revision3 })).profile, changedProfile)
+  assert.deepEqual(resultValue(await invoke('iac_read_project_alignment', read)).profile, vertical)
+  assert.deepEqual(await readFile(emptyPath), sourceBytes)
+
+  assertInvalid(await invoke('iac_edit_project_alignment', { ...change, output_path: invalidPath, output_format: format,
+    expected_revision: '1' }), /does not match expected_revision/u)
+  assertInvalid(await invoke('iac_edit_project_alignment', { ...edit, output_path: invalidPath,
+    expected_project_id: 'another-project' }), /does not match expected_project_id/u)
+  assertInvalid(await invoke('iac_edit_project_alignment', { ...edit, output_path: invalidPath, routes: [route, route] }), /Duplicate resource ID/u)
+  assertInvalid(await invoke('iac_edit_project_alignment', { ...edit, output_path: invalidPath, routes: undefined }), /Missing resource/u)
+  assertInvalid(await invoke('iac_edit_project_alignment', { ...edit, output_path: invalidPath,
+    routes: undefined, profiles: undefined }), /at least one route, profile, section template or corridor edit/u)
+  await assert.rejects(access(invalidPath), { code: 'ENOENT' })
+
+  const revisionBytes = await readFile(designPath)
+  assertInvalid(await invoke('iac_edit_project_alignment', edit), /Could not publish Civil file|File exists/u)
+  assert.deepEqual(await readFile(designPath), revisionBytes)
+
+  await verifyCorridorEditing({ directory, fixture, format, emptyPath, route, profile, invoke, resultValue, assertInvalid })
+}
+
+async function verifyCorridorEditing({ directory, fixture, format, emptyPath, route, profile, invoke, resultValue, assertInvalid }) {
+  const edit = (path, id, revision, name) => ({ project_path: path, expected_project_id: id, expected_revision: revision,
+    output_path: join(directory, `${name}.${format}`), output_format: format })
+  const elevation = async (project_path, tin_id, x_m, y_m) => {
+    const sample = resultValue(await invoke('iac_terrain_sample', { project_path, tin_id, x_m, y_m }))
+    assert.equal(sample.covered, true)
+    return sample.elevation_m
+  }
+  const template = { id: 'deck-section', points: [{ offset_m: -1, elevation_m: 0 }, { offset_m: 1, elevation_m: 0 }],
+    point_codes: [{ point_index: 0, codes: ['EOP'] }], layers: [{ id: 'wearing', material: 'asphalt', thickness_m: 0.1 }] }
+  const region = { id: 'whole', start_distance_m: 0, end_distance_m: 30, section_template_id: template.id }
+  const corridor = { id: 'new-corridor', baselines: [{ id: 'mainline', route_id: route.id, profile_id: profile.id, regions: [region] }] }
+  const ready = resultValue(await invoke('iac_edit_project_design', {
+    ...edit(emptyPath, 'new-civil', '1', '走廊定义'), routes: [route], profiles: [profile], section_templates: [template], corridors: [corridor],
+  }))
+  assert.equal(ready.revision, '2')
+  const list = resultValue(await invoke('iac_list_project_resources', { project_path: ready.output_path, resource: 'corridors' }))
+  assert.deepEqual(list.items, [{ id: corridor.id }])
+  const model = resultValue(await invoke('iac_read_project_corridor', { project_path: ready.output_path, corridor_id: corridor.id }))
+  assert.deepEqual(model.corridor, corridor)
+  assert.deepEqual(model.section_templates, [template])
+
+  const generated = resultValue(await invoke('iac_generate_corridor_tin', {
+    ...edit(ready.output_path, ready.project_id, ready.revision, '初始地表'), corridor_id: corridor.id, tin_id: 'road-top', max_step_m: 2,
+  }))
+  assert.equal(generated.revision, '3')
+  assert.ok(generated.triangles > 0)
+  const originalElevation = await elevation(generated.output_path, 'road-top', 10, 20)
+  assert.equal(originalElevation, 8)
+  const nextTemplate = { ...template, points: template.points.map(point => ({ ...point, elevation_m: 0.5 })) }
+  const updatedCorridor = structuredClone(corridor)
+  updatedCorridor.baselines[0].regions[0].sample_distances_m = [3.5]
+  const next = resultValue(await invoke('iac_edit_project_design', {
+    ...edit(generated.output_path, generated.project_id, generated.revision, '重算地表'),
+    section_templates: [nextTemplate], corridors: [updatedCorridor],
+  }))
+  assert.equal(next.revision, '4')
+  assert.deepEqual(next.rebuilt_tin_ids, ['road-top'])
+  assert.equal(await elevation(next.output_path, 'road-top', 10, 20), 8.5)
+  assert.equal(await elevation(generated.output_path, 'road-top', 10, 20), originalElevation)
+
+  assertInvalid(await invoke('iac_read_project_alignment', { project_path: fixture, route_id: 'main-route',
+    profile_id: 'ramp-profile' }), /belongs to a different route/u)
+  const reference = resultValue(await invoke('iac_read_project_alignment', {
+    project_path: fixture, route_id: 'main-route', profile_id: 'main-profile',
+  }))
+  const change = { ...reference.profile, start_elevation_m: reference.profile.start_elevation_m + 0.1 }
+  const recalculated = resultValue(await invoke('iac_edit_project_alignment', {
+    ...edit(fixture, reference.project_id, reference.revision, '更新互通'),
+    profiles: [{ id: 'main-profile', route_id: 'main-route', profile: change }],
+  }))
+  const rebuilt = recalculated.rebuilt_tin_ids
+  for (const [before, after] of [['main-design', 'main-priority'], ['main-design', 'ramp-priority'],
+    ['main-pavement', 'wearing-bottom'], ['wearing-bottom', 'base-bottom'], ['shoulder-top', 'shoulder-bottom']]) {
+    assert.ok(rebuilt.includes(before) && rebuilt.indexOf(before) < rebuilt.indexOf(after), `${before} before ${after}`)
+  }
+  assert.ok(!rebuilt.includes('ramp-design'))
+  for (const tin of ['main-design', 'main-priority', 'wearing-bottom']) {
+    const before = await elevation(fixture, tin, 5, 0)
+    const after = await elevation(recalculated.output_path, tin, 5, 0)
+    assert.ok(Math.abs(after - before - 0.1) < 1e-9, tin)
+  }
+  assert.equal(await elevation(recalculated.output_path, 'ramp-design', 5, 2), await elevation(fixture, 'ramp-design', 5, 2))
+
+  const savedCorridor = resultValue(await invoke('iac_read_project_corridor', { project_path: fixture, corridor_id: 'interchange' }))
+  const shoulder = savedCorridor.section_templates.find(shape => shape.layers?.some(layer => layer.id === 'left-shoulder'))
+  assert.ok(shoulder)
+  const removedLayer = { ...shoulder, layers: shoulder.layers.filter(layer => layer.id !== 'left-shoulder') }
+  const failedRebuild = edit(fixture, reference.project_id, reference.revision, '重算失败')
+  assertInvalid(await invoke('iac_edit_project_design', { ...failedRebuild, section_templates: [removedLayer] }), /Could not rebuild corridor TIN shoulder-top/u)
+  await assert.rejects(access(failedRebuild.output_path), { code: 'ENOENT' })
+
+  savedCorridor.corridor.baselines[0].regions[0].left_daylight.tin_id = 'ramp-priority'
+  const rejected = edit(fixture, reference.project_id, reference.revision, '循环依赖')
+  assertInvalid(await invoke('iac_edit_project_design', { ...rejected, corridors: [savedCorridor.corridor] }), /Cyclic corridor TIN dependencies/u)
+  await assert.rejects(access(rejected.output_path), { code: 'ENOENT' })
+}

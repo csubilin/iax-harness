@@ -1,10 +1,10 @@
-/** Native Civil alignment queries in a Harness profile. @module */
+/** Native Civil alignment, project and delivery tools in a Harness profile. @module */
 import type { Context } from '@deepseek-ai/cordis'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import { ToolArgsError, validateJsonSchemaValue, type JsonSchemaNode, type ToolDefinition } from '@deepseek-ai/dsh-tools'
 import z from '@deepseek-ai/schemastery'
 import { execa } from 'execa'
-import { isAbsolute } from 'node:path'
+import { extname, isAbsolute } from 'node:path'
 
 /** Loader row ID used by the Civil alignment bundle. */
 export const name = 'iac-alignment'
@@ -15,14 +15,14 @@ export const inject = ['tools']
 export interface Config {
   /** Absolute executable path. Defaults to the host's IAC_ALIGNMENT_TOOL. */
   executable?: string
-  /** Absolute executable path for project queries. Defaults to IAC_PROJECT_TOOL. */
+  /** Absolute executable path for project tools. Defaults to IAC_PROJECT_TOOL. */
   projectExecutable?: string
 }
 
 /** Validate the Loader row before registering tools. */
 export const Config = z.object({
   executable: z.string().description('Absolute path to the IacAlignmentTool executable.'),
-  projectExecutable: z.string().description('Absolute path to the IacProjectTool executable for Civil project queries.'),
+  projectExecutable: z.string().description('Absolute path to the IacProjectTool executable for Civil project operations.'),
 })
 
 function object(requiredFields: Record<string, JsonSchemaNode>, optionalFields: Record<string, JsonSchemaNode> = {}): JsonSchemaNode {
@@ -34,7 +34,7 @@ function object(requiredFields: Record<string, JsonSchemaNode>, optionalFields: 
 
 const number: JsonSchemaNode = { type: 'number' }
 const version: JsonSchemaNode = { type: 'integer', const: 1 }
-const alignment = object({
+const horizontalFields = {
   start_x_m: number,
   start_y_m: number,
   start_heading_rad: { type: 'number', description: 'Measured from +X toward +Y.' },
@@ -45,16 +45,19 @@ const alignment = object({
   }, {
     end_curvature_per_m: { type: 'number', description: 'Optional ending curvature in inverse metres. Curvature varies linearly along the segment. Omit for constant curvature.' },
   }) },
-}, {
+} satisfies Record<string, JsonSchemaNode>
+const stationFields = {
   station_equations: { type: 'array', description: 'Ordered changes in displayed station. At most 4096.', items: object({
     distance_m: number, ahead_station_m: number, increasing: { type: 'boolean' },
   }) },
-  profile: object({
-    start_distance_m: number, start_elevation_m: number, start_grade: number,
-    segments: { type: 'array', description: 'Ordered grade transitions. Supply 1 to 4096. Grades are rise/run.',
-      items: object({ length_m: number, end_grade: number }) },
-  }),
+} satisfies Record<string, JsonSchemaNode>
+const profileDefinition = object({
+  start_distance_m: number, start_elevation_m: number, start_grade: number,
+  segments: { type: 'array', description: 'Ordered grade transitions. Supply 1 to 4096. Grades are rise/run.',
+    items: object({ length_m: number, end_grade: number }) },
 })
+const horizontalAlignment = object(horizontalFields, stationFields)
+const alignment = object(horizontalFields, { ...stationFields, profile: profileDefinition })
 
 const evaluateParameters = object({
   alignment,
@@ -127,10 +130,10 @@ const surveyOptions: Record<string, JsonSchemaNode> = {
   profile_id: { type: 'string', description: 'Optional profile filter. Selects its route.' },
   design_tin_id: { type: 'string', description: 'Optional design TIN to compare at the actual survey XY.' },
 }
-const surveyProjectFields: Record<string, JsonSchemaNode> = {
+const projectFile = {
   project_path: { type: 'string', description: 'Absolute local path to a Civil .iac or .iach project.' },
-  max_plan_distance_m: planSearch,
-}
+} satisfies Record<string, JsonSchemaNode>
+const surveyProjectFields = { ...projectFile, max_plan_distance_m: planSearch }
 const surveyParameters = object(surveyProjectFields, {
   ...surveyObservationFields, ...surveyOptions,
   ...pageFields,
@@ -174,13 +177,13 @@ const surveyBatchResponse = object({
 })
 
 const terrainParameters = object({
-  project_path: { type: 'string', description: 'Absolute local path to a Civil .iac or .iach project.' },
+  ...projectFile,
   tin_id: string,
   x_m: number, y_m: number,
 })
 const terrainResponse = object({ covered: { type: 'boolean' } }, { elevation_m: number, grade_x: number, grade_y: number })
 const sectionParameters = object({
-  project_path: { type: 'string', description: 'Absolute local path to a Civil .iac or .iach project.' },
+  ...projectFile,
   tin_id: string, route_id: string, distance_m: number, left_width_m: number, right_width_m: number,
 }, {
   offset: { type: 'integer', description: 'Pass next_offset from the previous page with the same query.' },
@@ -192,20 +195,212 @@ const sectionResponse = object({
   spans: { type: 'array', items: object({ start: sectionPoint, end: sectionPoint }) },
 }, { next_offset: integer })
 
+const projectRevision = { project_id: string, revision: string }
+const resource: JsonSchemaNode = { type: 'string', enum: ['routes', 'profiles', 'tins', 'sample_line_groups', 'section_templates', 'corridors'] }
+const plotInput: JsonSchemaNode = { type: 'string', description: 'Absolute local path to a Civil .iacp drawing.' }
+const plotOutput: JsonSchemaNode = { type: 'string', description: 'Absolute local path for a new .iacp drawing. The parent directory must exist.' }
+const plotFields = {
+  ...projectRevision, frame_id: string, subject_id: string, polyline_count: integer,
+  view: { type: 'string', enum: ['plan', 'profile', 'cross_section'] } satisfies JsonSchemaNode,
+}
+const plotResponse = object(plotFields, { distance_m: number })
+const createdPlotResponse = object({ ...plotFields, output_path: string }, { distance_m: number })
+const plotStep: JsonSchemaNode = { type: 'number', description: 'Positive sampling step in metres of geometric chainage.' }
+const volumes = { cut_m3: number, fill_m3: number }
+const projectFormat: JsonSchemaNode = { type: 'string', enum: ['iac', 'iach'], description: 'Explicit project format matching the output file extension.' }
+const projectOutput = {
+  output_path: { type: 'string', description: 'Absolute local path for a new .iac or .iach file. The parent directory must exist.' },
+  output_format: projectFormat,
+} satisfies Record<string, JsonSchemaNode>
+const savedFields = { ...projectRevision, output_path: string, format: projectFormat }
+const savedProject = object(savedFields)
+const savedDesign = object(savedFields, { rebuilt_tin_ids: { type: 'array', items: string } })
+const revisionOutput = {
+  ...projectFile, ...projectOutput, expected_project_id: string,
+  expected_revision: { type: 'string', description: 'Exact decimal revision returned by a project read tool.' },
+} satisfies Record<string, JsonSchemaNode>
+const alignmentEdits = {
+  routes: { type: 'array', description: 'Up to 64 route definitions. Put vertical design in profiles.',
+    items: object({ id: string, alignment: horizontalAlignment }) },
+  profiles: { type: 'array', description: 'Up to 64 design profiles with their route IDs.',
+    items: object({ id: string, route_id: string, profile: profileDefinition }) },
+} satisfies Record<string, JsonSchemaNode>
+const pavementLayer = object({ id: string, thickness_m: number }, {
+  material: string,
+  first_point: { type: 'integer', description: 'First template point in the layer, zero based. Also supply last_point.' },
+  last_point: integer, top_depth_m: number,
+})
+const sectionTemplate = object({ id: string, points: { type: 'array', description: 'Template points ordered by increasing signed offset. Elevations are relative to the design profile.',
+  items: object({ offset_m: number, elevation_m: number }) } }, {
+  point_codes: { type: 'array', items: object({ point_index: integer, codes: { type: 'array', items: string } }) },
+  layers: { type: 'array', description: 'Pavement layers from top to bottom.', items: pavementLayer },
+})
+const daylightStages: JsonSchemaNode = { type: 'array', items: object({ run_m: number, grade: number }) }
+const daylightTarget = object({ tin_id: string, cut_grade: number, fill_grade: number, max_run_m: number }, {
+  cut_stages: daylightStages, fill_stages: daylightStages,
+})
+const corridorRegion = object({ start_distance_m: number, end_distance_m: number, section_template_id: string }, {
+  id: { type: 'string', description: 'Stable region ID required for explicit baselines.' },
+  sample_distances_m: { type: 'array', items: number },
+  controls: { type: 'array', items: object({ distance_m: number, left_widening_m: number, right_widening_m: number,
+    left_grade_adjustment: number, right_grade_adjustment: number }) },
+  left_daylight: daylightTarget, right_daylight: daylightTarget,
+})
+const baselineFields = { route_id: string, profile_id: string,
+  regions: { type: 'array', description: 'Ordered regions along the baseline.', items: corridorRegion },
+} satisfies Record<string, JsonSchemaNode>
+const corridorDefinition: JsonSchemaNode = { oneOf: [
+  object({ id: string, baselines: { type: 'array', items: object({ id: string, ...baselineFields }) } }),
+  object({ id: string, ...baselineFields }),
+] }
+const frameDefinition = object({ id: string, vertical_datum: string }, {
+  epsg: { type: 'integer', description: 'Horizontal EPSG code, or zero for local coordinates.' },
+  vertical_epsg: integer, wkt: string, origin_m: object({ x: number, y: number, z: number }),
+  yaw_rad: number, map_unit_m: number, horizontal_scale: number,
+})
+
 interface CivilQuery {
   name: string
   description: string
   parameters: JsonSchemaNode
   response: JsonSchemaNode
-  operation?: 'locate_station' | 'project_point' | 'check_survey_point' | 'check_survey_points' | 'terrain_sample' | 'cut_tin_section'
+  operation?: string
+  acceptsDesign?: true
+  file?: { field: 'plot_path' | 'output_path', extensions: readonly string[], create?: true }
 }
 
-function civilTool(executable: string | undefined, query: CivilQuery): ToolDefinition {
-  const isProject = ['check_survey_point', 'check_survey_points', 'terrain_sample', 'cut_tin_section']
-    .some(operation => operation === query.operation)
+const createPlot = { field: 'plot_path', extensions: ['.iacp'], create: true } as const
+const createProjectFile = { field: 'output_path', extensions: ['.iac', '.iach'], create: true } as const
+const projectTools: readonly CivilQuery[] = [
+  {
+    name: 'iac_create_project', operation: 'create_project',
+    description: 'Create an empty Civil project with an explicit coordinate frame and revision 1. Supply the output format and a new file path.',
+    parameters: object({ project_id: string, name: string, frame: frameDefinition, ...projectOutput }),
+    response: savedProject, file: createProjectFile, acceptsDesign: true,
+  },
+  {
+    name: 'iac_read_project_alignment', operation: 'read_project_alignment',
+    description: 'Read a saved route’s horizontal segments and station equations, along with an optional design profile. Returns the project ID and exact revision for a subsequent edit.',
+    parameters: object({ ...projectFile, route_id: string }, { profile_id: string }),
+    response: object({ ...projectRevision, route_id: string, alignment: horizontalAlignment },
+      { profile_id: string, profile: profileDefinition }),
+  },
+  {
+    name: 'iac_edit_project_alignment', operation: 'edit_project_alignment',
+    description: 'Add or update routes and design profiles by stable ID in one revision. The batch validates all edits and regenerates dependent corridor TINs before writing a new file.',
+    parameters: object(revisionOutput, alignmentEdits),
+    response: savedDesign, file: createProjectFile, acceptsDesign: true,
+  },
+  {
+    name: 'iac_read_project_corridor', operation: 'read_project_corridor',
+    description: 'Read the editable definition of a saved corridor and its referenced section templates, including layers, controls and daylight targets.',
+    parameters: object({ ...projectFile, corridor_id: string }),
+    response: object({ ...projectRevision, corridor: corridorDefinition, section_templates: { type: 'array', items: sectionTemplate } }),
+  },
+  {
+    name: 'iac_edit_project_design', operation: 'edit_project_design',
+    description: 'Add or replace routes, profiles, section templates and corridors by stable ID in one project revision. Pass at least one edit. Each supplied resource is a full replacement. Affected corridor surfaces, pavement interfaces and merges rebuild before the new project is saved.',
+    parameters: object(revisionOutput, {
+      ...alignmentEdits,
+      section_templates: { type: 'array', description: 'Up to 64 section templates.', items: sectionTemplate },
+      corridors: { type: 'array', description: 'Up to 64 corridor definitions.', items: corridorDefinition },
+    }),
+    response: savedDesign, file: createProjectFile, acceptsDesign: true,
+  },
+  {
+    name: 'iac_generate_corridor_tin', operation: 'create_corridor_tin',
+    description: 'Generate a new design surface or pavement interface from a saved corridor. The TIN’s ID and generating parameters are saved with the new project revision.',
+    parameters: object({ ...revisionOutput, corridor_id: string, tin_id: string,
+      max_step_m: { type: 'number', description: 'Positive maximum distance between sampled sections in metres.' },
+    }, {
+      baseline_id: { type: 'string', description: 'Required when the corridor has more than one baseline.' },
+      region_id: string, layer_id: string,
+      layer_top: { type: 'boolean', description: 'Generate the top of the specified pavement layer. Defaults to its bottom.' },
+      include_daylight: { type: 'boolean', description: 'Defaults on for the design surface and off for a pavement interface.' },
+      upper_tin_id: { type: 'string', description: 'For a pavement bottom, link the matching upper TIN to define a closed layer.' },
+    }),
+    response: object({ ...savedFields, tin_id: string, vertices: integer, triangles: integer, baseline_id: string, layer_id: string },
+      { region_id: string, layer_top: { type: 'boolean' } }),
+    file: createProjectFile,
+  },
+  {
+    name: 'iac_inspect_project', operation: 'inspect',
+    description: 'Validate a Civil .iac or .iach project. Returns the exact revision, coordinate frame, EPSG code and resource counts. Use iac_list_project_resources to find resource IDs for calculations and drawings.',
+    parameters: object(projectFile),
+    response: object({
+      ...projectRevision, frame_id: string, epsg: integer, survey_points: integer, tins: integer, routes: integer,
+      profiles: integer, grids: integer, sample_line_groups: integer, corridors: integer, pipe_networks: integer,
+      survey_tin_definitions: integer, roads: integer,
+    }, { ifc_global_id: string }),
+  },
+  {
+    name: 'iac_list_project_resources', operation: 'list_resources',
+    description: 'List IDs of routes, profiles, TINs, sample-line groups, section templates or corridors. Profiles and groups identify their route. Groups include the two TIN IDs and the number of sample lines.',
+    parameters: object({ ...projectFile, resource }, {
+      offset: { type: 'integer', description: 'Pass next_offset from the preceding page.' },
+      limit: { type: 'integer', description: 'Maximum entries from 1 to 64. Defaults to 64.' },
+      revision: { type: 'string', description: 'Pass the previous page revision when continuing a listing.' },
+    }),
+    response: object({ ...projectRevision, resource, total: integer, items: { type: 'array', items: object({ id: string }, {
+      route_id: string, line_count: integer, existing_tin_id: string, design_tin_id: string,
+    }) } }, { next_offset: integer }),
+  },
+  {
+    name: 'iac_earthwork', operation: 'earthwork',
+    description: 'Calculate cut and fill volumes in cubic metres by the average end area method for a saved sample-line group.',
+    parameters: object({ ...projectFile, group_id: string }),
+    response: object({ method: { type: 'string', const: 'average_end_area' }, section_count: integer, ...volumes }),
+  },
+  {
+    name: 'iac_tin_earthwork', operation: 'tin_earthwork',
+    description: 'Calculate cut and fill volumes and areas over the common XY coverage of an existing and a design TIN. Also reports each surface’s exclusive coverage in square metres.',
+    parameters: object({ ...projectFile, existing_tin_id: string, design_tin_id: string }),
+    response: object({ method: { type: 'string', const: 'dual_tin' }, existing_tin_id: string, design_tin_id: string,
+      common_m2: number, existing_only_m2: number, design_only_m2: number, cut_m2: number, fill_m2: number, ...volumes }),
+  },
+  {
+    name: 'iac_plot_plan', operation: 'create_plot_plan',
+    description: 'Generate a plan drawing for a saved route as a new .iacp file. Returns the output path, source revision and drawing summary.',
+    parameters: object({ ...projectFile, route_id: string, step_m: plotStep, plot_path: plotOutput }),
+    response: createdPlotResponse, file: createPlot,
+  },
+  {
+    name: 'iac_plot_profile', operation: 'create_plot_profile',
+    description: 'Generate a longitudinal profile drawing for a saved route and its design profile as a new .iacp file.',
+    parameters: object({ ...projectFile, route_id: string, profile_id: string, step_m: plotStep, plot_path: plotOutput }),
+    response: createdPlotResponse, file: createPlot,
+  },
+  {
+    name: 'iac_plot_section', operation: 'create_plot_section',
+    description: 'Generate an existing and design cross-section drawing at one saved sample line as a new .iacp file.',
+    parameters: object({ ...projectFile, group_id: string, plot_path: plotOutput,
+      line_index: { type: 'integer', description: 'Zero-based index within the sample-line group.' } }),
+    response: createdPlotResponse, file: createPlot,
+  },
+  {
+    name: 'iac_inspect_plot', operation: 'inspect_plot',
+    description: 'Validate an existing .iacp drawing and report its view, source project, revision, subject and polyline count.',
+    parameters: object({ plot_path: plotInput }), response: plotResponse,
+    file: { field: 'plot_path', extensions: ['.iacp'] },
+  },
+  {
+    name: 'iac_export_ifc', operation: 'create_ifc',
+    description: 'Export a Civil project to a new IFC 4.3 ADD2 file with roads, alignments, surfaces and linked pavement layers. Reports the output path and exported object counts.',
+    parameters: object({ ...projectFile,
+      output_path: { type: 'string', description: 'Absolute local path for a new .ifc file. The parent directory must exist.' },
+    }, { compound_epsg: { type: 'integer', description: 'Optional positive 32-bit EPSG code for the compound map CRS.' } }),
+    response: object({ schema: { type: 'string', const: 'IFC4X3_ADD2' }, output_path: string,
+      roads: integer, road_parts: integer, routes: integer, profiles: integer, surfaces: integer, map_conversion: { type: 'boolean' },
+    }, { corridor_layers: integer }),
+    file: { field: 'output_path', extensions: ['.ifc'], create: true },
+  },
+]
+
+function civilTool(executable: string | undefined, query: CivilQuery, kind: 'alignment' | 'project' = 'alignment'): ToolDefinition {
+  const isProject = kind === 'project'
   const adapter = isProject ? 'IacProjectTool' : 'IacAlignmentTool'
   const configuration = isProject ? 'projectExecutable or IAC_PROJECT_TOOL' : 'executable or IAC_ALIGNMENT_TOOL'
-  const inputLimit = isProject ? 64 * 1024 : 1024 * 1024
+  const inputLimit = isProject && !query.acceptsDesign ? 64 * 1024 : 1024 * 1024
   const timeout = isProject ? 60000 : 15000
   return {
     name: query.name,
@@ -215,14 +410,22 @@ function civilTool(executable: string | undefined, query: CivilQuery): ToolDefin
       schema: query.response,
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
     },
-    isConcurrencySafe: () => true,
+    isConcurrencySafe: () => !query.file?.create,
     async execute(args, { signal }) {
       signal.throwIfAborted()
       if (args === null || typeof args !== 'object') throw new ToolArgsError(['Expected an argument object.'])
       const violations = validateJsonSchemaValue(query.parameters, args, 'arguments')
       if (violations.length > 0) throw new ToolArgsError(violations.slice(0, 8))
-      if (isProject && !isAbsolute((args as { project_path: string }).project_path)) {
+      const paths = args as Partial<Record<'project_path' | 'plot_path' | 'output_path', string>>
+      if (paths.project_path !== undefined && !isAbsolute(paths.project_path)) {
         throw new ToolArgsError(['project_path must be an absolute local path.'])
+      }
+      if (query.file) {
+        const { field, extensions } = query.file
+        const path = paths[field]
+        if (!path || !isAbsolute(path) || !extensions.includes(extname(path))) {
+          throw new ToolArgsError([`${field} must be an absolute local ${extensions.join(' or ')} path.`])
+        }
       }
       if (!executable || !isAbsolute(executable)) {
         throw new HarnessError(`Configure an absolute path to ${adapter} in ${configuration}.`, 'IAC_EXECUTABLE_REQUIRED')
@@ -232,7 +435,8 @@ function civilTool(executable: string | undefined, query: CivilQuery): ToolDefin
       if (Buffer.byteLength(input) > inputLimit) throw new ToolArgsError([`Request exceeds ${inputLimit} bytes.`])
       const result = await execa(executable, [], {
         input, maxBuffer: { stdout: isProject ? 1024 * 1024 : 65536, stderr: 4096 }, timeout, cancelSignal: signal,
-        windowsHide: true, reject: false,
+        windowsHide: true, reject: false, extendEnv: false,
+        env: Object.fromEntries(Object.entries(process.env).filter(([key]) => !/key|secret|token|password/iu.test(key))),
       })
       signal.throwIfAborted()
       if (result.timedOut) throw new HarnessError(`${adapter} exceeded ${timeout / 1000} seconds.`, 'IAC_EVALUATION_TIMEOUT')
@@ -242,7 +446,9 @@ function civilTool(executable: string | undefined, query: CivilQuery): ToolDefin
 
       let response: unknown
       try {
-        response = JSON.parse(result.stdout)
+        // Native project and drawing summaries can contain a 64-bit revision.
+        response = JSON.parse(result.stdout, (key, value: unknown, context?: { source: string }) =>
+          key === 'revision' && typeof value === 'number' ? context?.source : value)
       } catch (cause) {
         throw new HarnessError(`${adapter} returned invalid JSON.`, 'IAC_INVALID_RESPONSE', { cause })
       }
@@ -254,7 +460,7 @@ function civilTool(executable: string | undefined, query: CivilQuery): ToolDefin
   }
 }
 
-/** Register the alignment queries and, when configured, project survey and terrain queries.
+/** Register alignment queries and optional Civil project tools.
  * @param ctx - Tool registry scope for this plugin.
  * @param config - Native adapter configuration supplied by the profile.
  */
@@ -288,27 +494,28 @@ export function apply(ctx: Context, config: Config): void {
       parameters: surveyParameters,
       response: surveyResponse,
       operation: 'check_survey_point',
-    }))
+    }, 'project'))
     ctx.tools.register(civilTool(projectExecutable, {
       name: 'iac_terrain_sample',
       description: 'Read elevation and XY grades at a project-local XY point on a Civil TIN. Returns covered=false at holes and outside the surface.',
       parameters: terrainParameters,
       response: terrainResponse,
       operation: 'terrain_sample',
-    }))
+    }, 'project'))
     ctx.tools.register(civilTool(projectExecutable, {
       name: 'iac_check_survey_points',
       description: 'Check a batch of measured points against one Civil project revision and application-supplied plan and elevation tolerances. Returns acceptance statuses, local candidate details, and any design TIN read counts.',
       parameters: surveyBatchParameters,
       response: surveyBatchResponse,
       operation: 'check_survey_points',
-    }))
+    }, 'project'))
     ctx.tools.register(civilTool(projectExecutable, {
       name: 'iac_cut_tin_section',
       description: 'Cut a Civil TIN across the normal of a route at a geometric chainage. Returns paged slope spans ordered by signed left offset. A gap between spans is an uncovered interval.',
       parameters: sectionParameters,
       response: sectionResponse,
       operation: 'cut_tin_section',
-    }))
+    }, 'project'))
+    for (const query of projectTools) ctx.tools.register(civilTool(projectExecutable, query, 'project'))
   }
 }

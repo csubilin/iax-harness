@@ -3,20 +3,20 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/iac/README.md
 /:
-  en: ab9062af4cf85792
-  zh: d4328b8e52ec8041
+  en: ea08b738490a1ea6
+  zh: 5d596b7db9f92715
 /iac-plugins:
   en: 81edcbd1b0af152e
   zh: b8b33fcc43bf080e
 /iac-plugins/summary:
-  en: 29f1256172fdd2dd
-  zh: db68f3d475b74765
+  en: a19957f88f3e6f51
+  zh: d3c9aaf89951ae75
 /iac-plugins/table-of-contents:
   en: 09848f4d056e4fc1
   zh: 0006a5b98e3e4231
 /iac-plugins/packages:
-  en: 7c4fd96c81afaa16
-  zh: 6c8cccdaa16d3720
+  en: 7ff73eaee0f32288
+  zh: d5ff68e83aa65af1
 /iac-plugins/related-documentation:
   en: 700a3060e269747f
   zh: 404e9460e986a673
