@@ -54,12 +54,13 @@ native/system/test/bin/
 /packages/experimental/cua-macos/cua-helper.json
 
 # IAM plugin build output: rebuilt by prepack from workflows-source.
-packages/iam/algorithm-bridge/workflows/
-# IAM wasm views are C++ build output: package:iam copies them from the IAX
+packages/iax/iam/algorithm-bridge/workflows/
+# IAX wasm views are C++ build output: package:iax copies them from the IAX
 # build while packing, so they are never committed.
-packages/iam/views/vendor/
+packages/iax/views/vendor/
+packages/iax/iam/views/vendor/
+packages/iax/iac/views/vendor/
 # Node heap snapshots and fatal-error reports that the source launchers write to the repository root.
 /Heap.*.heapsnapshot
 /report.*.json
-packages/iam/
 docs/patent/

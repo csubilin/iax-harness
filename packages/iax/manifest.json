@@ -1,0 +1,37 @@
+{
+  "manifest_version": 1,
+  "comment": [
+    "What the shared IAX view side contributes to a DeepSeek Harness profile.",
+    "The domain inventories are packages/iax/iam/manifest.json and",
+    "packages/iax/iac/manifest.json; this file covers the view host and the 2D",
+    "preview that both of them install.",
+    "",
+    "kind is the extension point a package attaches to, not the business domain",
+    "it serves. provenance says who supplies it and therefore where its source",
+    "lives."
+  ],
+  "kinds": {
+    "view": "Registers ctx.documentPreviews and a slot body. Needs a browser half.",
+    "service": "A long-lived platform service other packages call."
+  },
+  "packages": [
+    {
+      "name": "@deepseek-ai/iax-views",
+      "directory": "views",
+      "kind": "view",
+      "provenance": "builtin",
+      "status": "active",
+      "answersFor": [
+        ".iaxp"
+      ],
+      "nativePayload": [
+        "IamDrawingView.wasm"
+      ],
+      "profiles": [
+        "web",
+        "desktop"
+      ],
+      "note": "Owns the view host, the event store, the two IAM view tools and the 2D Drawing preview. The Mining and Civil packages register their domains through its services and vendor only their own pages."
+    }
+  ]
+}

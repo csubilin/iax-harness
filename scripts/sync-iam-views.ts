@@ -1,16 +1,22 @@
 /**
- * Copy the IAX wasm view output into the IAM package vendor directory at
+ * Copy the IAX wasm view output into the view packages' vendor directories at
  * packaging time, or verify an existing copy against the IAX build.
+ *
+ * The 2D page belongs to the shared `iax-views` package; the Mining and Civil
+ * pages belong to their own packages. Each row is one package's vendor root.
  */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
 const ROOT = resolve(import.meta.dirname, '..')
-const VENDOR = join(ROOT, 'packages', 'iam', 'views', 'vendor')
-const VIEWS = ['IamDrawingView', 'IamMiningView']
 const SUFFIXES = ['.html', '.js', '.wasm', '.data']
-const FILES = VIEWS.flatMap(view => SUFFIXES.map(suffix => view + suffix))
+const VENDORS = [
+  { view: 'IamDrawingView', directory: join(ROOT, 'packages', 'iax', 'views', 'vendor') },
+  { view: 'IamMiningView', directory: join(ROOT, 'packages', 'iax', 'iam', 'views', 'vendor') },
+  { view: 'IamCivilView', directory: join(ROOT, 'packages', 'iax', 'iac', 'views', 'vendor') },
+] as const
+const FILES = VENDORS.flatMap(({ view }) => SUFFIXES.map(suffix => view + suffix))
 
 // Emscripten embeds the build machine's absolute .data path as a cache key and a
 // run-dependency name; the loader resolves the data file relative to the page.
@@ -34,7 +40,9 @@ const source = resolve(values.source ?? process.env.IAX_WASM_VIEWS
 // it from the IAX build when one is present, and otherwise ships a complete
 // local copy; a checkout with neither is the only skip.
 if (!existsSync(source)) {
-  const absent = FILES.filter(file => !existsSync(join(VENDOR, file)))
+  const absent = VENDORS.flatMap(({ view, directory }) =>
+    SUFFIXES.map(suffix => join(directory, view + suffix)))
+    .filter(file => !existsSync(file))
   if (values.check || absent.length === 0) {
     console.log(`iam views: skipped, no IAX wasm build at ${source}`)
     process.exit(0)
@@ -46,21 +54,28 @@ const missing = FILES.filter(file => !existsSync(join(source, file)))
 if (missing.length > 0) throw new Error(`iam views: ${source} is missing ${missing.join(', ')}`)
 
 if (values.check) {
-  const stale = FILES.filter((file) => {
-    const vendored = join(VENDOR, file)
-    return !existsSync(vendored) || !readFileSync(vendored).equals(portable(file, readFileSync(join(source, file))))
-  })
+  const stale = VENDORS.flatMap(({ view, directory }) =>
+    SUFFIXES.map((suffix) => {
+      const file = view + suffix
+      const vendored = join(directory, file)
+      return !existsSync(vendored) || !readFileSync(vendored).equals(portable(file, readFileSync(join(source, file))))
+        ? file
+        : null
+    })).filter((file): file is string => file !== null)
   if (stale.length > 0) {
     throw new Error(`iam views: the vendor copy is stale (${stale.join(', ')}); run pnpm run sync:iam-views`)
   }
   console.log(`iam views: ${String(FILES.length)} file(s) match ${source}`)
 } else {
-  mkdirSync(VENDOR, { recursive: true })
-  for (const file of FILES) {
-    const destination = join(VENDOR, file)
-    const body = readFileSync(join(source, file))
-    if (file.endsWith('.js')) writeFileSync(destination, portable(file, body))
-    else copyFileSync(join(source, file), destination)
+  for (const { view, directory } of VENDORS) {
+    mkdirSync(directory, { recursive: true })
+    for (const suffix of SUFFIXES) {
+      const file = view + suffix
+      const destination = join(directory, file)
+      const body = readFileSync(join(source, file))
+      if (file.endsWith('.js')) writeFileSync(destination, portable(file, body))
+      else copyFileSync(join(source, file), destination)
+    }
   }
   console.log(`iam views: copied ${String(FILES.length)} file(s) from ${source}`)
 }

@@ -820,6 +820,9 @@ importers:
       '@deepseek-ai/dsh-webhook-github':
         specifier: workspace:*
         version: link:../../packages/experimental/webhook-github
+      '@deepseek-ai/iac-civil-workspace':
+        specifier: workspace:*
+        version: link:../../packages/bundle/iac
       '@deepseek-ai/iam-mining-workspace':
         specifier: workspace:*
         version: link:../../packages/bundle/iam
@@ -3188,32 +3191,47 @@ importers:
         specifier: workspace:*
         version: link:../../interaction/user-approval
 
+  packages/bundle/iac:
+    dependencies:
+      '@deepseek-ai/iac-alignment':
+        specifier: workspace:*
+        version: link:../../iax/iac/alignment
+      '@deepseek-ai/iac-views':
+        specifier: workspace:*
+        version: link:../../iax/iac/views
+      '@deepseek-ai/iax-views':
+        specifier: workspace:*
+        version: link:../../iax/views
+
   packages/bundle/iam:
     dependencies:
       '@deepseek-ai/iam-algorithm-bridge':
         specifier: workspace:*
-        version: link:../../iam/algorithm-bridge
+        version: link:../../iax/iam/algorithm-bridge
       '@deepseek-ai/iam-app-publisher':
         specifier: workspace:*
-        version: link:../../iam/app-publisher
+        version: link:../../iax/iam/app-publisher
       '@deepseek-ai/iam-brand':
         specifier: workspace:*
-        version: link:../../iam/brand
+        version: link:../../iax/iam/brand
       '@deepseek-ai/iam-capability-forge':
         specifier: workspace:*
-        version: link:../../iam/capability-forge
+        version: link:../../iax/iam/capability-forge
       '@deepseek-ai/iam-import':
         specifier: workspace:*
-        version: link:../../iam/import
+        version: link:../../iax/iam/import
       '@deepseek-ai/iam-mining-repository':
         specifier: workspace:*
-        version: link:../../iam/mining-repository
+        version: link:../../iax/iam/mining-repository
       '@deepseek-ai/iam-render':
         specifier: workspace:*
-        version: link:../../iam/render
+        version: link:../../iax/iam/render
       '@deepseek-ai/iam-views':
         specifier: workspace:*
-        version: link:../../iam/views
+        version: link:../../iax/iam/views
+      '@deepseek-ai/iax-views':
+        specifier: workspace:*
+        version: link:../../iax/views
 
   packages/bundle/sdk-app:
     dependencies:
@@ -17218,55 +17236,67 @@ importers:
         specifier: ^4.0.1
         version: 4.0.1
 
-  packages/iac/alignment:
+  packages/iax/iac/alignment:
     dependencies:
       '@deepseek-ai/dsh-error':
         specifier: workspace:*
-        version: link:../../util/error
+        version: link:../../../util/error
       '@deepseek-ai/schemastery':
-        specifier: link:../../../vendor/schemastery
-        version: link:../../../vendor/schemastery
+        specifier: link:../../../../vendor/schemastery
+        version: link:../../../../vendor/schemastery
       execa:
         specifier: ^10.0.1
         version: 10.0.1
     devDependencies:
       '@deepseek-ai/cordis':
         specifier: workspace:~
-        version: link:../../../vendor/cordis
+        version: link:../../../../vendor/cordis
       '@deepseek-ai/cordis-plugin-include':
         specifier: workspace:~
-        version: link:../../../vendor/include
+        version: link:../../../../vendor/include
       '@deepseek-ai/cordis-plugin-loader':
         specifier: workspace:~
-        version: link:../../../vendor/loader
+        version: link:../../../../vendor/loader
       '@deepseek-ai/dsh-session-projection':
         specifier: workspace:*
-        version: link:../../session/session-projection
+        version: link:../../../session/session-projection
       '@deepseek-ai/dsh-system-prompt':
         specifier: workspace:*
-        version: link:../../core/system-prompt
+        version: link:../../../core/system-prompt
       '@deepseek-ai/dsh-tool-registry-native':
         specifier: workspace:*
-        version: link:../../core/tool-registry-native
+        version: link:../../../core/tool-registry-native
       '@deepseek-ai/dsh-tools':
         specifier: workspace:*
-        version: link:../../core/tools
+        version: link:../../../core/tools
 
-  packages/iam/algorithm-bridge: {}
+  packages/iax/iac/views:
+    dependencies:
+      '@deepseek-ai/iax-views':
+        specifier: workspace:*
+        version: link:../../views
 
-  packages/iam/app-publisher: {}
+  packages/iax/iam/algorithm-bridge: {}
 
-  packages/iam/brand: {}
+  packages/iax/iam/app-publisher: {}
 
-  packages/iam/capability-forge: {}
+  packages/iax/iam/brand: {}
 
-  packages/iam/import: {}
+  packages/iax/iam/capability-forge: {}
 
-  packages/iam/mining-repository: {}
+  packages/iax/iam/import: {}
 
-  packages/iam/render: {}
+  packages/iax/iam/mining-repository: {}
 
-  packages/iam/views: {}
+  packages/iax/iam/render: {}
+
+  packages/iax/iam/views:
+    dependencies:
+      '@deepseek-ai/iax-views':
+        specifier: workspace:*
+        version: link:../../views
+
+  packages/iax/views: {}
 
   packages/identity/anonymous-user-id:
     devDependencies:

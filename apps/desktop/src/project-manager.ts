@@ -30,6 +30,12 @@ const DSH_PACKAGE = '@deepseek-ai/dsh'
 const CORE_BUILD_PACKAGE = '@deepseek-ai/dsh-subprocess-local'
 const WEB_PROFILE = PROFILE_TEMPLATES.web as ProfileTemplate
 const DESKTOP_BUNDLES = [...WEB_PROFILE.bundles, DESKTOP_HOST_PACKAGE]
+/** The Civil tool bundle; a shipped profile created before it existed gains it here. */
+const CIVIL_BUNDLE = '@deepseek-ai/iac-civil-workspace'
+/** The shared view host and 2D page; separate so both domain bundles install it once. */
+const VIEWS_BUNDLE = '@deepseek-ai/iax-views'
+/** The mining composition that identifies a profile as a shipped IAX composition. */
+const MINING_BUNDLE = '@deepseek-ai/iam-mining-workspace'
 const WORKSPACE_SETTINGS = 'nodeLinker: hoisted\nautoInstallPeers: false\n'
 function writeJson(path: string, value: unknown): void {
   writeFileSync(path, `${JSON.stringify(value, undefined, 2)}\n`, { mode: 0o600 })
@@ -170,14 +176,28 @@ export function createDevelopmentProjectMetadata(projectDir: string, release: De
   writeFileSync(join(projectDir, 'pnpm-workspace.yaml'), workspaceFile(), { mode: 0o600 })
 }
 
-/** Initialize the desktop profile and retain its private bundle in existing compositions. */
+/** Initialize the desktop profile and retain its private and Civil bundles in existing compositions. */
 export function createPluginProfile(projectDir: string): void {
   initProfile(projectDir, DESKTOP_BUNDLES)
   const manifest = readProfileManifest('dsh', projectDir)
   const bundles = manifest.dsh?.profile?.bundles ?? []
-  if (bundles.includes(DESKTOP_HOST_PACKAGE)) return
-  const hostIndex = bundles.findLastIndex(name => WEB_PROFILE.bundles.includes(name)) + 1
+  const additions = [
+    // A profile written before the shared view bundle existed has the domain
+    // bundles but not the host they register into.
+    ...(bundles.includes(MINING_BUNDLE) || bundles.includes(CIVIL_BUNDLE)) && !bundles.includes(VIEWS_BUNDLE)
+      ? [VIEWS_BUNDLE]
+      : [],
+    // A profile written before the Civil bundle existed is a shipped mining
+    // composition: add the Civil tools beside it rather than requiring a reset.
+    ...bundles.includes(MINING_BUNDLE) && !bundles.includes(CIVIL_BUNDLE) ? [CIVIL_BUNDLE] : [],
+    ...bundles.includes(DESKTOP_HOST_PACKAGE) ? [] : [DESKTOP_HOST_PACKAGE],
+  ]
+  if (additions.length === 0) return
+  const hostIndex = bundles.indexOf(DESKTOP_HOST_PACKAGE)
+  const insertIndex = hostIndex >= 0
+    ? hostIndex
+    : bundles.findLastIndex(name => WEB_PROFILE.bundles.includes(name)) + 1
   writeProfileBundles(projectDir, manifest, [
-    ...bundles.slice(0, hostIndex), DESKTOP_HOST_PACKAGE, ...bundles.slice(hostIndex),
+    ...bundles.slice(0, insertIndex), ...additions, ...bundles.slice(insertIndex),
   ])
 }

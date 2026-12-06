@@ -34,6 +34,10 @@
     - id: iam-render
       name: '@deepseek-ai/iam-render'
 
+    # The Mining domain descriptor. The shared view host and the 2D page are
+    # their own bundle (@deepseek-ai/iax-views), installed by the shipped
+    # profile before this one; inserting it here too would duplicate the row
+    # when the Civil bundle is present.
     - id: iam-views
       name: '@deepseek-ai/iam-views'
 

@@ -12,7 +12,11 @@ export const PROFILE_TEMPLATES: Record<string, ProfileTemplate> = {
     bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-acp-app'],
   },
   web: {
-    bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@deepseek-ai/iam-mining-workspace'],
+    bundles: [
+      '@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app',
+      '@deepseek-ai/iax-views',
+      '@deepseek-ai/iam-mining-workspace', '@deepseek-ai/iac-civil-workspace',
+    ],
   },
   headless: {
     bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-headless'],
@@ -27,12 +31,20 @@ export const PROFILE_TEMPLATES: Record<string, ProfileTemplate> = {
 
 /**
  * Installation-owned bundle tuples that an earlier release wrote into a shipped profile; app-boot replaces an exact
- * match with the {@link PROFILE_TEMPLATES} entry of the same name and leaves every other list untouched.
+ * match with the {@link PROFILE_TEMPLATES} entry of the same name and leaves every other list untouched. A profile may
+ * carry several historical tuples, so the current template replaces each of them.
  */
-export const INSTALLATION_OWNED_PROFILE_TUPLES: Readonly<Record<string, readonly string[]>> = {
-  headless: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@deepseek-ai/dsh-headless'],
-  // Before the IAM mining bundle was built in, a web profile carried only these two.
-  web: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'],
+export const INSTALLATION_OWNED_PROFILE_TUPLES: Readonly<Record<string, readonly (readonly string[])[]>> = {
+  headless: [['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@deepseek-ai/dsh-headless']],
+  web: [
+    // Before the IAM mining bundle was built in, a web profile carried only these two.
+    ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'],
+    // Before the IAC civil bundle was built in, a web profile carried the mining bundle alone.
+    ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@deepseek-ai/iam-mining-workspace'],
+    // Before the shared view bundle was split out, the two domain bundles inserted the view rows.
+    ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app',
+      '@deepseek-ai/iam-mining-workspace', '@deepseek-ai/iac-civil-workspace'],
+  ],
 }
 
 /** Bundles an earlier release shipped and the installation no longer carries; app-boot removes them from profiles. */

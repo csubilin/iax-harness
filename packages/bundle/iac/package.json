@@ -1,0 +1,20 @@
+{
+  "name": "@deepseek-ai/iac-civil-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": ["src/index.js", "cordis.patch.yml"],
+  "dependencies": {
+    "@deepseek-ai/iac-alignment": "workspace:*",
+    "@deepseek-ai/iax-views": "workspace:*",
+    "@deepseek-ai/iac-views": "workspace:*"
+  },
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" }
+  }
+}

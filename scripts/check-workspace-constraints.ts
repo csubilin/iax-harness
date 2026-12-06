@@ -36,6 +36,9 @@ const workspaceGlobs = [
   { dir: 'vendor', depth: 1 },
   { dir: 'vendor/im', depth: 1 },
   { dir: 'packages', depth: 2 },
+  // The IAX umbrella nests its domain groups one level deeper.
+  { dir: 'packages/iax/iam', depth: 1 },
+  { dir: 'packages/iax/iac', depth: 1 },
   { dir: 'native', depth: 1 },
   { dir: 'native/system/packages', depth: 1 },
   { dir: 'apps', depth: 1 },
@@ -499,6 +502,8 @@ export function checkExperimentalNameExceptions(manifests: readonly WorkspaceMan
 function isReleaseMemberDirectory(dir: string): boolean {
   // The SSH carrier is distributed as executable archives, never as an npm application.
   if (dir === 'packages/ssh/ssh-helper-runtime') return false
+  // The IAX platform packages are packed privately into the Desktop install and never published.
+  if (/^packages\/(?:iax|iam|iac)\//u.test(dir) || /^packages\/bundle\/(?:iam|iac)$/u.test(dir)) return false
   return standardReleaseMemberDirectory.test(dir) || isPublicExperimentalPackageDirectory(dir)
 }
 
@@ -656,13 +661,25 @@ export function checkWorkspaceManifest({ dir, manifest }: WorkspaceManifest): st
   return errors.map(error => `${relative(root, join(root, dir, 'package.json'))}: ${error}`)
 }
 
+/** Umbrella groups whose children are either packages or one more group. */
+const nestedGroupDirs = new Set(['iax'])
+/** Non-package directories a nested group may own beside its packages. */
+const nestedGroupAuxiliaryDirs = new Set(['harness', 'tests'])
+
 /**
- * Enforce `packages/<group>/<pkg>`: groups are open-named containers without a
- * package.json, and packages may be neither flat nor more deeply nested.
+ * Enforce the workspace hierarchy: `packages/<group>/<pkg>`, except the IAX
+ * umbrella which allows `packages/iax/<group>/<pkg>` and shared packages at
+ * `packages/iax/<pkg>`. Groups are open-named containers without a package.json;
+ * packages may be neither flat nor more deeply nested.
  */
 function checkHierarchyShape(): string[] {
   const errors: string[] = []
   const packagesRoot = join(root, 'packages')
+  const checkPackage = (dir: string): void => {
+    if (!existsSync(join(root, dir, 'package.json'))) {
+      errors.push(`${dir}: expected a package here (no package.json found) — the hierarchy is exactly packages/<group>/<pkg>, no deeper nesting`)
+    }
+  }
   for (const group of readdirSync(packagesRoot, { withFileTypes: true })) {
     if (!group.isDirectory()) continue
     const groupRel = join('packages', group.name)
@@ -670,12 +687,20 @@ function checkHierarchyShape(): string[] {
       errors.push(`${groupRel}: a group dir must not contain a package.json — packages live at packages/<group>/<pkg>, not directly under packages/`)
       continue
     }
-    for (const pkg of readdirSync(join(packagesRoot, group.name), { withFileTypes: true })) {
-      if (!pkg.isDirectory()) continue
-      if (localArtifactDirs.has(pkg.name)) continue
-      const pkgRel = join(groupRel, pkg.name)
-      if (!existsSync(join(packagesRoot, group.name, pkg.name, 'package.json'))) {
-        errors.push(`${pkgRel}: expected a package here (no package.json found) — the hierarchy is exactly packages/<group>/<pkg>, no deeper nesting`)
+    for (const child of readdirSync(join(packagesRoot, group.name), { withFileTypes: true })) {
+      if (!child.isDirectory()) continue
+      if (localArtifactDirs.has(child.name)) continue
+      const childRel = join(groupRel, child.name)
+      if (existsSync(join(packagesRoot, group.name, child.name, 'package.json'))) continue
+      if (!nestedGroupDirs.has(group.name)) {
+        errors.push(`${childRel}: expected a package here (no package.json found) — the hierarchy is exactly packages/<group>/<pkg>, no deeper nesting`)
+        continue
+      }
+      // The IAX umbrella: one more level of group, then its packages.
+      for (const pkg of readdirSync(join(packagesRoot, group.name, child.name), { withFileTypes: true })) {
+        if (!pkg.isDirectory()) continue
+        if (localArtifactDirs.has(pkg.name) || nestedGroupAuxiliaryDirs.has(pkg.name)) continue
+        checkPackage(join(childRel, pkg.name))
       }
     }
   }

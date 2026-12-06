@@ -1,0 +1,40 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/iax/iac/alignment/README.md
+/:
+  en: bb0e6a87bec8b84f
+  zh: 63f7792aa89847a6
+/iac-alignment:
+  en: 2db4ac9779959d99
+  zh: 87bb431a809f08a8
+/iac-alignment/summary:
+  en: e80fcbf1262f3acf
+  zh: 321ebf19db368578
+/iac-alignment/table-of-contents:
+  en: 333c57837167f5e7
+  zh: 71ee26b6047e32e9
+/iac-alignment/enable-the-plugin:
+  en: 82ff755373c4641b
+  zh: f7fa9f1fdc54cb83
+/iac-alignment/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/iac-alignment/model-experience/tool-declaration-and-result:
+  en: e7dd3df3dab4c60f
+  zh: fee797db0bf568e5
+/iac-alignment/model-experience/tool-declaration-and-result/what-the-model-sees:
+  en: 1a4a38abfaca6d64
+  zh: 7deb18b8e1b3db8d
+/iac-alignment/model-experience/tool-declaration-and-result/token-effect:
+  en: 77ad782710eb00ec
+  zh: f702ae6c327685e3
+/iac-alignment/model-experience/tool-declaration-and-result/kv-cache-effect:
+  en: ccf83f7fab03ec93
+  zh: f64a427ce725ea8d
+/iac-alignment/known-limitations-and-deferred-work:
+  en: 1c95ac15a4b2ae6f
+  zh: 5fa136a07ac3cf16
+/iac-alignment/known-limitations-and-deferred-work/dev-note:
+  en: 0a1253c6f7b5e8b9
+  zh: 9f56528562c7c914

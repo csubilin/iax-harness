@@ -69,7 +69,7 @@ describe('desktop package-set selection', () => {
     ]), { platform: 'win32', arch: 'x64' })).toThrow(/omit @deepseek-ai\/dsh-desktop-host/u)
   })
 
-  it('roots the closure at the IAM mining bundle only when its tarball is packed', () => {
+  it('roots the closure at each packed IAM and IAC platform bundle', () => {
     const available = new Map<string, PackedDesktopPackage>([
       ['@deepseek-ai/dsh', packed('@deepseek-ai/dsh')],
       ['@deepseek-ai/dsh-desktop-host', packed('@deepseek-ai/dsh-desktop-host')],
@@ -77,11 +77,18 @@ describe('desktop package-set selection', () => {
         dependencies: { '@deepseek-ai/iam-views': '0.1.0' },
       })],
       ['@deepseek-ai/iam-views', packed('@deepseek-ai/iam-views')],
+      ['@deepseek-ai/iac-civil-workspace', packed('@deepseek-ai/iac-civil-workspace', {
+        dependencies: { '@deepseek-ai/iac-alignment': '0.1.0' },
+      })],
+      ['@deepseek-ai/iac-alignment', packed('@deepseek-ai/iac-alignment')],
     ])
     const selected = selectDesktopPackageClosure(available, { platform: 'win32', arch: 'x64' })
     expect(selected.map(entry => entry.manifest.name)).toContain('@deepseek-ai/iam-views')
+    expect(selected.map(entry => entry.manifest.name)).toContain('@deepseek-ai/iac-alignment')
     available.delete('@deepseek-ai/iam-mining-workspace')
     available.delete('@deepseek-ai/iam-views')
+    available.delete('@deepseek-ai/iac-civil-workspace')
+    available.delete('@deepseek-ai/iac-alignment')
     expect(selectDesktopPackageClosure(available, { platform: 'win32', arch: 'x64' }))
       .toHaveLength(2)
   })

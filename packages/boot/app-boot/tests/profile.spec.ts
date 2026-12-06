@@ -397,6 +397,29 @@ describe('loadProfile', () => {
     ])
   })
 
+  it('normalizes each historical web tuple to the current template', () => {
+    const anchor = stageInstallation({
+      '@deepseek-ai/dsh-base': { patch: '[]\n' },
+      '@deepseek-ai/dsh-web-app': { patch: '[]\n' },
+      '@deepseek-ai/iax-views': { patch: '[]\n' },
+      '@deepseek-ai/iam-mining-workspace': { patch: '[]\n' },
+      '@deepseek-ai/iac-civil-workspace': { patch: '[]\n' },
+    })
+    for (const retired of [
+      ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'],
+      ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@deepseek-ai/iam-mining-workspace'],
+      ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app',
+        '@deepseek-ai/iam-mining-workspace', '@deepseek-ai/iac-civil-workspace'],
+    ]) {
+      const home = tmp()
+      const profile = resolveProfileDir('web', home)
+      initProfile(profile, retired)
+      expect(loadProfile('t', 'web', anchor, home).skippedBundles).toEqual([])
+      expect(readProfileManifest('t', profile).dsh?.profile?.bundles)
+        .toEqual([...PROFILE_TEMPLATES.web?.bundles ?? []])
+    }
+  })
+
   it.each(['@deepseek-ai/dsh-experimental-schedule-bundle', '@deepseek-ai/dsh-experimental-agent-team-profile'])('removes retired %s and keeps the rest of an application-owned manifest', (retired) => {
     const anchor = stageInstallation({
       '@deepseek-ai/dsh-base': { patch: '[]\n' },

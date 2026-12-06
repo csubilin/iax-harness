@@ -55,12 +55,15 @@ function requireNativeViewers(): void {
     join(native, 'IamImportTool.exe'),
     join(native, 'IaxDrawingImportTool.exe'),
     join(native, 'IaxDrawingQuery.exe'),
+    // The Civil adapters: route queries and project operations.
+    join(native, 'IacProjectTool.exe'),
+    join(native, 'IacAlignmentTool.exe'),
     process.env.IAX_FONTS ?? join(iax, 'Fonts'),
     process.env.IAX_RESOURCE ?? join(iax, 'resource'),
   ]
   const missing = required.filter(path => !existsSync(path))
   if (missing.length > 0) {
-    throw new Error(`package:iax: the Windows installer ships the IAX native viewers, renderer and importers, but ${missing.join(', ')} is missing; `
+    throw new Error(`package:iax: the Windows installer ships the IAX native viewers, renderer, importers and Civil adapters, but ${missing.join(', ')} is missing; `
       + 'build the IAX native target or set IAX_NATIVE_DIR / IAX_FONTS / IAX_RESOURCE')
   }
 }
@@ -73,7 +76,7 @@ function requireNativeViewers(): void {
 function requireIamAlgorithms(environment: NodeJS.ProcessEnv): void {
   const iax = environment.IAX_ROOT ?? join(ROOT, '..', 'IAX')
   const algorithms = environment.IAM_PYTHON_PACKAGE_DIR
-    ?? join(iax, 'build', 'CMakePlatforms', 'win-native', 'IAM', 'Host', 'Python')
+    ?? join(iax, 'build', 'CMakePlatforms', 'win-native', 'IAX', 'IAM', 'Host', 'Python')
   const mining = environment.IAM_MINING_PYTHON_DIR ?? join(iax, 'Mining', 'Host', 'python')
   const runtime = environment.IAM_PYTHON_RUNTIME_DIR
   const python = runtime === undefined ? [] : [

@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 概述
 
-安装本组合包等于装齐整套矿山工作空间：导入、渲染、视图、品牌、算法桥接、能力锻造、应用发布与矿山仓库。本包自身不含代码；`cordis.patch.yml` 插入这八行，每行所属的包负责该插件。有图纸和矿山要处理的 profile 安装一次即可，不必逐行点名。`file:` 依赖只适合本地源码安装；发布到制品库时需要改为版本依赖。
+安装本组合包等于装齐整套矿山工作空间：导入、渲染、矿山视图、品牌、算法桥接、能力锻造、应用发布与矿山仓库。本包自身不含代码；`cordis.patch.yml` 插入这八行，每行所属的包负责该插件。共享视图宿主与二维页面是独立组合包 `@deepseek-ai/iax-views`，随产品交付的模板会把它与本组合包并列列出。`file:` 依赖只适合本地源码安装；发布到制品库时需要改为版本依赖。
 
 ## 目录
 
@@ -28,7 +28,7 @@ kind: "package-bundle"
 ### 安装到 profile
 
 ```sh
-pnpm dsh plugin --profile web add <repo>/IAM/plugin/profile/mining-workspace
+pnpm dsh plugin --profile web add <harness>/packages/bundle/iam
 ```
 
 装一个包等于装齐整套。`file:` 依赖随安装进入 profile，补丁再插入对应八行。安装前先构建八个插件包及 C++ 原生库；桥接包会携带匹配的 Python 绑定与内置工作流。运行时通过 `IAX_PLATFORM_ROOT` 或桥接插件的 `platformRoot` 指向含原生库构建产物的 IAX 根目录。
@@ -49,7 +49,7 @@ pnpm dsh plugin --profile web add <repo>/IAM/plugin/profile/mining-workspace
 <a id="further-exploration"></a>
 ## 进一步探索
 
-- [作为 IAX 插件的平台](../../iam/README.md)——本层安装的八个包。
+- [作为 IAX 插件的平台](../../iax/iam/README.md)——本层安装的八个包。
 - [组合包索引](../README.zh.md)——其他组合包及各自组合的内容。
 
 -----
@@ -67,7 +67,7 @@ pnpm dsh plugin --profile web add <repo>/IAM/plugin/profile/mining-workspace
 
 - **组合包只适合检出内安装**——`file:` 依赖只能从本地源码检出安装；发布到制品库时须改为八个已发布包的版本依赖。
 - **必须先构建平台**——缺少八个插件包的构建产物和 C++ 原生库时，视图与桥接无法使用。
-- **清单记录意图，不执行安装**——`packages/iam/manifest.json` 记录每个包的类别、来源与状态；在那里登记一个包并不会把它加入本组合包。
+- **清单记录意图，不执行安装**——`packages/iax/iam/manifest.json` 记录每个包的类别、来源与状态；在那里登记一个包并不会把它加入本组合包。
 
 <a id="dev-note"></a>
 ### 开发备注
@@ -77,6 +77,6 @@ pnpm dsh plugin --profile web add <repo>/IAM/plugin/profile/mining-workspace
 
 **为什么用 JavaScript 而不是 TypeScript。** 这个包里没有任何逻辑。别的包要编译是因为它们有代码；为了产出 `export {}` 而养一个构建脚本，是在为一个空的东西付维护成本。如果它将来长出 `apply()`，就按邻居的样子改成 TypeScript。
 
-**新增模块时。** `packages/iam/manifest.json` 是清单：插件包、类型、来源、状态都记在那里。新增一个包时先在那里登记一行，再决定要不要进这个 bundle——进 bundle 意味着「有工作空间的场景都需要它」，而不是「它已经能用了」。
+**新增模块时。** `packages/iax/iam/manifest.json` 是清单：插件包、类型、来源、状态都记在那里。新增一个包时先在那里登记一行，再决定要不要进这个 bundle——进 bundle 意味着「有工作空间的场景都需要它」，而不是「它已经能用了」。
 
 </details>

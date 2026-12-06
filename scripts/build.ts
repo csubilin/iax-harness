@@ -140,9 +140,10 @@ export function buildGates(
   const gates: Gate[] = []
   if (scope === 'complete' || scope === 'artifacts') {
     gates.push(pnpmGate('native', 'native addon', ['run', 'build:native-system'], [], env))
-    // The IAM mining packages are private workspace plugins outside the tsdown
-    // graph; their prepack scripts emit the host/client libs the profile loads.
-    gates.push(pnpmGate('iam', 'IAM plugin bundle', ['--filter', './packages/iam/*', 'run', 'prepack'], ['native'], env))
+    // The IAX platform packages (shared views, IAM mining and IAC civil) are
+    // private workspace plugins outside the tsdown graph; their prepack scripts
+    // emit the host/client libs the profile loads.
+    gates.push(pnpmGate('iam', 'IAX plugin bundles', ['--filter', './packages/iax/*', '--filter', './packages/iax/iam/*', '--filter', './packages/iax/iac/*', 'run', 'prepack'], ['native'], env))
     gates.push(pnpmGate('iam-views', 'IAM view assets', ['run', 'check:iam-views'], ['native'], env))
     for (const step of libraryBuildSteps(root, compiler, 'all')) {
       gates.push(libraryGate(step, step.id === 'host-src' ? ['native', ...step.needs] : step.needs, env))

@@ -15,6 +15,7 @@
   "dependencies": {
     "@deepseek-ai/iam-import": "workspace:*",
     "@deepseek-ai/iam-render": "workspace:*",
+    "@deepseek-ai/iax-views": "workspace:*",
     "@deepseek-ai/iam-views": "workspace:*",
     "@deepseek-ai/iam-brand": "workspace:*",
     "@deepseek-ai/iam-algorithm-bridge": "workspace:*",

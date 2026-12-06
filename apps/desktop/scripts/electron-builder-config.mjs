@@ -201,12 +201,13 @@ export function createElectronBuilderConfig(
       // IAM native viewers, their engine DLLs, icon resources and SHX fonts from
       // the IAX build; main.ts points the Host at them with IAM_NATIVE_DIR and
       // IAM_FONTS_DIR. The filter keeps the test programs in that directory out;
-      // the headless renderer and the three importer/query programs are the
-      // production tools that live there too.
+      // the headless renderer, the three importer/query programs and the two
+      // Civil adapters are the production tools that live there too.
       ...(packagesWindows ? [
         { from: iaxNative, to: 'iam-native/win-x64',
           filter: ['*.dll', 'IamDrawing.exe', 'IamMining.exe', 'IamNativeHeadlessMining.exe',
-            'IamImportTool.exe', 'IaxDrawingImportTool.exe', 'IaxDrawingQuery.exe'] },
+            'IamImportTool.exe', 'IaxDrawingImportTool.exe', 'IaxDrawingQuery.exe',
+            'IacProjectTool.exe', 'IacAlignmentTool.exe'] },
         { from: env.IAX_RESOURCE ?? join(iaxRoot, 'resource'), to: 'iam-native/win-x64/resource',
           filter: ['**/*', '!fonts', '!fonts/**'] },
         { from: env.IAX_FONTS ?? join(iaxRoot, 'Fonts'), to: 'iam-native/fonts' },

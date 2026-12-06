@@ -488,12 +488,15 @@ class VendorFamily extends ReleaseFamily {
   readonly installedEntry = undefined
 }
 
-/** IAM mining plugins: private packages packed into the Desktop install, never published. */
+/** IAX platform plugins (IAM mining and IAC civil): private packages packed into the Desktop install, never published. */
 class IamFamily extends ReleaseFamily {
   readonly id = 'iam'
   readonly patterns = [
-    'packages/iam/*/package.json',
+    'packages/iax/*/package.json',
+    'packages/iax/iam/*/package.json',
     'packages/bundle/iam/package.json',
+    'packages/iax/iac/*/package.json',
+    'packages/bundle/iac/package.json',
   ] as const
   readonly tagPrefix = 'iam-v'
   protected override readonly includePrivate = true

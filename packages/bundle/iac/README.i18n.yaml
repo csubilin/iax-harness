@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/bundle/iac/README.md
+/:
+  en: 350dfbf38d5b13c9
+  zh: 1c2bb53e79bfc7ea
+/deepseek-ai-iac-civil-workspace:
+  en: a4c67723535c84b0
+  zh: 1c661d2d2f62af99
+/deepseek-ai-iac-civil-workspace/summary:
+  en: 56014e9b4bbc4b58
+  zh: bd5fc215f4230759
+/deepseek-ai-iac-civil-workspace/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: f9eec6518f31908c
+/deepseek-ai-iac-civil-workspace/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/deepseek-ai-iac-civil-workspace/use-this-package/install-into-a-profile:
+  en: c9dc383bb2525637
+  zh: fb8cb9daca2c10c7
+/deepseek-ai-iac-civil-workspace/use-this-package/what-you-get:
+  en: 265916934c69cc2d
+  zh: 9e8fb959685ff078
+/deepseek-ai-iac-civil-workspace/understand-the-implementation:
+  en: 27f3105df795cbf1
+  zh: 034502385496aa9a
+/deepseek-ai-iac-civil-workspace/further-exploration:
+  en: e442584e42a42acb
+  zh: a8892ae3dc7d15b3
+/deepseek-ai-iac-civil-workspace/model-experience:
+  en: 0ffa11577b2c7d95
+  zh: 3e0ab0cf523eaa1a
+/deepseek-ai-iac-civil-workspace/model-experience/kv-cache-effect:
+  en: 473781c64ea5b051
+  zh: 350a65c65c9a5865
+/deepseek-ai-iac-civil-workspace/known-limitations-and-deferred-work:
+  en: 7b21bf81329e4900
+  zh: 5f7799364fe2a958
+/deepseek-ai-iac-civil-workspace/known-limitations-and-deferred-work/dev-note:
+  en: 8cd0a72f8519ded3
+  zh: a9551c1ade727718

@@ -124,7 +124,7 @@ Optional
                             Default IAX_APP_PYTHON_DIR or IAM_BRIDGE_PYTHON.
   --workflows <a,b>         Names to publish, in ribbon order. All active workflows otherwise.
   --native-dir <dir>        Native build output. Default IAM_NATIVE_DIR or ../IAX/build/exe/<platform>.
-  --bridge <file>           Default IAM_BRIDGE_SCRIPT or packages/iam/algorithm-bridge/python/bridge.py.
+  --bridge <file>           Default IAM_BRIDGE_SCRIPT or packages/iax/iam/algorithm-bridge/python/bridge.py.
   --algorithms <dir>        Directory holding iam_algorithms/. Default IAM_PYTHON_PACKAGE_DIR,
                             the bridge's sibling vendor/, or the IAX build.
   --iam <dir>               Directory holding iam/. Default IAM_MINING_PYTHON_DIR, the bridge's

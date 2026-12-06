@@ -289,6 +289,13 @@ function nativeEditorEnvironment(): NodeJS.ProcessEnv {
       ? { IAX_DRAWING_IMPORT_TOOL: join(bin, 'IaxDrawingImportTool.exe') } : {}),
     ...(process.env.IAX_DRAWING_QUERY_TOOL === undefined
       ? { IAX_DRAWING_QUERY_TOOL: join(bin, 'IaxDrawingQuery.exe') } : {}),
+    // The Civil adapters: the alignment tool serves route queries, the project
+    // tool serves project operations. Without the project variable only the
+    // alignment tools register.
+    ...(process.env.IAC_ALIGNMENT_TOOL === undefined
+      ? { IAC_ALIGNMENT_TOOL: join(bin, 'IacAlignmentTool.exe') } : {}),
+    ...(process.env.IAC_PROJECT_TOOL === undefined
+      ? { IAC_PROJECT_TOOL: join(bin, 'IacProjectTool.exe') } : {}),
   }
 }
 
