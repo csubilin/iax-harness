@@ -9,7 +9,7 @@ const TARGET_NAMES = new Set(['win-x64', 'mac-arm64', 'mac-x64'])
 
 function pnpm(args: readonly string[], env: NodeJS.ProcessEnv): void {
   const entry = process.env.npm_execpath
-  if (entry === undefined || entry === '') throw new Error('package:iam must be invoked through a pnpm package command')
+  if (entry === undefined || entry === '') throw new Error('package:iax must be invoked through a pnpm package command')
   const result = spawnSync(process.execPath, [entry, ...args], { cwd: ROOT, env, stdio: 'inherit' })
   if (result.error !== undefined) throw result.error
   if (result.status !== 0) process.exit(result.status ?? 1)
@@ -23,7 +23,7 @@ function requireNodeFloor(): void {
   const supported = major >= 26 && (major > 26 || minor > 13 || (minor === 13 && patch >= 1))
     || major === 24 && (minor > 22 || (minor === 22 && patch >= 3))
   if (!supported) {
-    throw new Error(`package:iam needs Node ${String(engines)} (current ${process.versions.node}); `
+    throw new Error(`package:iax needs Node ${String(engines)} (current ${process.versions.node}); `
       + 'install a matching Node before running it')
   }
 }
@@ -60,7 +60,7 @@ function requireNativeViewers(): void {
   ]
   const missing = required.filter(path => !existsSync(path))
   if (missing.length > 0) {
-    throw new Error(`package:iam: the Windows installer ships the IAX native viewers, renderer and importers, but ${missing.join(', ')} is missing; `
+    throw new Error(`package:iax: the Windows installer ships the IAX native viewers, renderer and importers, but ${missing.join(', ')} is missing; `
       + 'build the IAX native target or set IAX_NATIVE_DIR / IAX_FONTS / IAX_RESOURCE')
   }
 }
@@ -87,14 +87,14 @@ function requireIamAlgorithms(environment: NodeJS.ProcessEnv): void {
     ...existsSync(join(mining, 'iam')) ? [] : [`${join(mining, 'iam')} is missing`],
   ]
   if (problems.length > 0) {
-    throw new Error(`package:iam: the Windows installer ships the IAM algorithm bridge, but ${problems.join('; ')}; `
+    throw new Error(`package:iax: the Windows installer ships the IAM algorithm bridge, but ${problems.join('; ')}; `
       + 'build the IAX native target or set IAM_PYTHON_RUNTIME_DIR / IAM_PYTHON_PACKAGE_DIR / IAM_MINING_PYTHON_DIR')
   }
   // The staged interpreter must carry its MSYS2 runtime DLLs, not borrow them
   // from the build machine's PATH: the installed application has no MSYS2.
   const interpreter = python[0]
   if (interpreter === undefined) {
-    throw new Error('package:iam: the staged Python runtime has no interpreter')
+    throw new Error('package:iax: the staged Python runtime has no interpreter')
   }
   // PowerShell stores the variable as `Path`; a copied env object reads keys
   // case-sensitively, and this file already normalizes it for the pack step.
@@ -107,7 +107,7 @@ function requireIamAlgorithms(environment: NodeJS.ProcessEnv): void {
     encoding: 'utf8',
   })
   if (probe.status !== 0) {
-    throw new Error(`package:iam: ${interpreter} cannot run its own standard library `
+    throw new Error(`package:iax: ${interpreter} cannot run its own standard library `
       + `(${probe.error?.message ?? probe.stderr.trim()}); re-stage the runtime with pnpm run stage:iam-python`)
   }
 }
@@ -125,7 +125,7 @@ function requireCapabilityForge(): void {
   ]
   const missing = required.filter(path => !existsSync(path))
   if (missing.length > 0) {
-    throw new Error(`package:iam: the Windows installer ships the CapabilityForge Python half, but ${missing.join(', ')} is missing`)
+    throw new Error(`package:iax: the Windows installer ships the CapabilityForge Python half, but ${missing.join(', ')} is missing`)
   }
 }
 
@@ -140,7 +140,7 @@ function requireIamSandbox(): void {
   ]
   const missing = required.filter(path => !existsSync(path))
   if (missing.length > 0) {
-    throw new Error(`package:iam: the Windows installer ships the IAM programRunner, but ${missing.join(', ')} is missing`)
+    throw new Error(`package:iax: the Windows installer ships the IAM programRunner, but ${missing.join(', ')} is missing`)
   }
 }
 
@@ -184,8 +184,8 @@ pnpm(['run', 'package:desktop', '--', ...argumentsToPackage], env)
 
 const artifacts = installerFiles(target)
 console.log(artifacts.length === 0
-  ? `package:iam: no installer found under apps/desktop/.desktop-build/targets/${target}`
-  : `package:iam: installer(s):\n${artifacts.map(file => `  ${relative(ROOT, file)}`).join('\n')}`)
+  ? `package:iax: no installer found under apps/desktop/.desktop-build/targets/${target}`
+  : `package:iax: installer(s):\n${artifacts.map(file => `  ${relative(ROOT, file)}`).join('\n')}`)
 if (!existsSync(process.env.IAX_PLATFORM_ROOT ?? join(ROOT, '..', 'IAX'))) {
-  console.log('package:iam: note: no IAX platform checkout found; iam_* algorithm execution needs IAX_PLATFORM_ROOT at runtime')
+  console.log('package:iax: note: no IAX platform checkout found; iam_* algorithm execution needs IAX_PLATFORM_ROOT at runtime')
 }
