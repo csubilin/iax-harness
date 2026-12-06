@@ -557,6 +557,7 @@
     { "path": "./packages/experimental/auto-review" },
     { "path": "./packages/experimental/claude-code-mods" },
     { "path": "./packages/core/tools" },
+    { "path": "./packages/iac/alignment" },
     { "path": "./packages/core/tool-registry-native" },
     { "path": "./packages/core/tool-registry-ptc" },
     { "path": "./packages/core/agent-tool-presentation" },

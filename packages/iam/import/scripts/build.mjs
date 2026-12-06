@@ -24,7 +24,7 @@ function findHarnessCheckoutCandidates(startDirectory) {
   for (;;) {
     const parentDirectory = dirname(currentDirectory)
     if (parentDirectory === currentDirectory) break
-    for (const checkoutName of ['iam-harness', 'deepseek-harness'])
+    for (const checkoutName of ['iax-harness', 'iam-harness', 'deepseek-harness'])
       checkoutCandidates.push(join(parentDirectory, checkoutName))
     currentDirectory = parentDirectory
   }

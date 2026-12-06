@@ -23,7 +23,7 @@ function harnessRoots(from) {
   for (;;) {
     const parent = dirname(dir)
     if (parent === dir) break
-    for (const name of ['iam-harness', 'deepseek-harness']) roots.push(join(parent, name))
+    for (const name of ['iax-harness', 'iam-harness', 'deepseek-harness']) roots.push(join(parent, name))
     dir = parent
   }
   return roots

@@ -8,7 +8,6 @@ file, a handle or a revision number it did not ask for.
 
 import ctypes
 import json
-import warnings
 from array import array
 from ctypes import (c_char_p, c_double, c_float, c_int, c_int32, c_int64, c_size_t,
                     c_uint8, c_uint32, c_void_p)
@@ -79,20 +78,18 @@ class Port:
                 raise IamError(
                     _abi.INVALID,
                     "container must be 'portable' or 'columnar', not %r" % container)
+        if not isinstance(container, int) or container not in (_abi.CONTAINER_PORTABLE, _abi.CONTAINER_COLUMNAR):
+            raise IamError(_abi.INVALID, "Unknown container; expected portable or columnar.")
         error = ctypes.create_string_buffer(_abi.ERROR_CAPACITY)
-        if container == _abi.CONTAINER_COLUMNAR:
-            if not hasattr(self._lib, "iamSnapshotSaveFileAs"):
-                raise IamError(
-                    _abi.UNSUPPORTED,
-                    "%s writes only the portable .iam container; it has no "
-                    "iamSnapshotSaveFileAs, so it cannot write a columnar store. "
-                    "Rebuild the platform, or save to a .iam." % self._library.path)
+        filename = str(path).encode("utf-8")
+        if hasattr(self._lib, "iamSnapshotSaveFileAs"):
             status = self._lib.iamSnapshotSaveFileAs(
-                self._project, str(path).encode("utf-8"), ctypes.c_int(container),
+                self._project, filename, ctypes.c_int(container),
                 error, _abi.ERROR_CAPACITY)
+        elif container == _abi.CONTAINER_PORTABLE:
+            status = self._lib.iamSnapshotSaveFile(self._project, filename, error, _abi.ERROR_CAPACITY)
         else:
-            status = self._lib.iamSnapshotSaveFile(self._project, str(path).encode("utf-8"),
-                                                       error, _abi.ERROR_CAPACITY)
+            raise IamError(_abi.UNSUPPORTED, "%s has no columnar writer." % self._library.path)
         if status != _abi.OK:
             raise IamError(status, error.value.decode("utf-8", "replace"))
 
@@ -916,14 +913,8 @@ class Port:
 
         The payload is parsed, decoded and checked in full before the edit is
         touched, so a rejected payload leaves the edit exactly as it was.
+        Pass ``chunk_bytes`` explicitly to stream surface rows into a backing store.
         """
-        if chunk_bytes is None and isinstance(payload, dict):
-            candidates = payload.get("surfaces", ())
-            if any(hasattr(surface.get("triangles"), "__len__") and
-                   len(surface["triangles"]) >= 100000 for surface in candidates):
-                chunk_bytes = 786432
-                warnings.warn("Large surfaces are stored externally in chunked HDF5 arrays.",
-                              RuntimeWarning, stacklevel=2)
         if chunk_bytes is not None:
             if not isinstance(payload, dict):
                 raise ValueError("chunk_bytes requires a dict payload")
