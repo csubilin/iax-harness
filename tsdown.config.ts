@@ -20,11 +20,11 @@ function isBuildFaceClient(value: unknown): boolean {
  */
 export default defineConfig(({ env }) => {
   const client = isBuildFaceClient(env?.DSH_BUILD_FACE)
-  // The IAM mining packages build through their own prepack scripts (the `iam`
-  // gate); the generic lib/types entry list does not apply to them.
-  const iamPackage = /^packages\/(?:iam|bundle\/iam)\//u
+  // These build through their own prepack scripts (the `iam` gate); the generic
+  // lib/types entry list does not apply to them.
+  const prepackPackage = /^packages\/(?:iax\/views|bundle\/(?:iam|iac))\//u
   const packages = workspacePackageGlobs(globSync(['vendor/*/package.json', 'vendor/im/*/package.json', 'packages/*/*/package.json'], { cwd: import.meta.dirname })
-    .filter(manifest => !iamPackage.test(manifest.replaceAll('\\', '/'))))
+    .filter(manifest => !prepackPackage.test(manifest.replaceAll('\\', '/'))))
   return {
     workspace: [...packages, 'apps/cli', ...client ? [] : ['apps/desktop-host']],
     entry: client ? '' : ['lib/types/{index,startup}.js'],
