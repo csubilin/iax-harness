@@ -120,7 +120,7 @@ function requireIamAlgorithms(environment: NodeJS.ProcessEnv): void {
  * package root, so the three travel together outside `app.asar`.
  */
 function requireCapabilityForge(): void {
-  const forge = join(ROOT, 'packages', 'iam', 'capability-forge')
+  const forge = join(ROOT, 'packages', 'iax', 'iam', 'capability-forge')
   const required = [
     join(forge, 'python', 'capability.py'),
     join(forge, 'templates'),

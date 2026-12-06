@@ -218,18 +218,18 @@ export function createElectronBuilderConfig(
         ...(env.IAM_PYTHON_RUNTIME_DIR === undefined
           ? [] : [{ from: env.IAM_PYTHON_RUNTIME_DIR, to: 'iam-algorithms/python-runtime' }]),
         { from: join(iaxAlgorithms, 'iam_algorithms'), to: 'iam-algorithms/python/vendor/iam_algorithms' },
-        { from: join(repositoryRoot, 'packages', 'iam', 'mining-repository', 'python', 'vendor', 'iam'),
+        { from: join(repositoryRoot, 'packages', 'iax', 'iam', 'mining-repository', 'python', 'vendor', 'iam'),
           to: 'iam-algorithms/python/vendor/iam' },
-        { from: join(repositoryRoot, 'packages', 'iam', 'algorithm-bridge', 'python', 'bridge.py'),
+        { from: join(repositoryRoot, 'packages', 'iax', 'iam', 'algorithm-bridge', 'python', 'bridge.py'),
           to: 'iam-algorithms/python/bridge.py' },
-        { from: join(repositoryRoot, 'packages', 'iam', 'mining-repository', 'python'),
+        { from: join(repositoryRoot, 'packages', 'iax', 'iam', 'mining-repository', 'python'),
           to: 'iam-algorithms/python', filter: ['repository.py', 'apply_edit.py'] },
         // The forge reads its schemas and templates from its package root, so
         // they travel together rather than as three loose files.
-        { from: join(repositoryRoot, 'packages', 'iam', 'capability-forge'),
+        { from: join(repositoryRoot, 'packages', 'iax', 'iam', 'capability-forge'),
           to: 'iam-algorithms/capability',
           filter: ['python/capability.py', 'templates/**', 'schemas/**'] },
-        { from: join(repositoryRoot, 'packages', 'iam', 'algorithm-bridge', 'workflows'),
+        { from: join(repositoryRoot, 'packages', 'iax', 'iam', 'algorithm-bridge', 'workflows'),
           to: 'iam-algorithms/workflows' },
         // The IAM programRunner adapter: Python spawns it with the target
         // command appended; it invokes the harness ACL runner from app.asar.
