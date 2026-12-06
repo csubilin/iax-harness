@@ -151,7 +151,7 @@ for directory in reversed(PYTHON_PACKAGE_PATHS):
 
 for variable, names in (
         ("IAM_C_LIBRARY", ("IamC.dll", "libIamC.so")),
-        # The .iamp output binding.  It is a separate library from IamC for the
+        # The .iaxp output binding.  It is a separate library from IamC for the
         # reason its header states: writing a drawing needs the Drawing/Plot
         # closure, which the data binding deliberately does not carry.
         ("IAM_PLOT_C_LIBRARY", ("IamPlotC.dll", "libIamPlotC.so", "libIamPlotC.dylib"))):

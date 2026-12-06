@@ -36,7 +36,7 @@ const drawing = await loadHost('views')
 const { ViewEventStore, validateViewEvent } = drawing.events
 const { viewSelectionTool } = drawing.tools
 
-const ADDRESS = 'dsh-resource://file/session/s/sheet.iamp'
+const ADDRESS = 'dsh-resource://file/session/s/sheet.iaxp'
 
 /** The `exec` a tool call receives, whose agent id IS the session id. */
 const EXEC = { agent: { id: 's' } }
@@ -64,9 +64,9 @@ test('the wire: a real selection of 531 arrives as pages the host assembles', { 
   assert.equal(events.length, 3)
 
   const store = new ViewEventStore(() => undefined)
-  const instance = store.openInstance({ kind: 'page', sessionId: 's', address: ADDRESS, documentName: 'sheet.iamp' })
+  const instance = store.openInstance({ kind: 'page', sessionId: 's', address: ADDRESS, documentName: 'sheet.iaxp' })
   const binding = {
-    token: 't', kind: 'page', sessionId: 's', resourceAddress: ADDRESS, documentName: 'sheet.iamp',
+    token: 't', kind: 'page', sessionId: 's', resourceAddress: ADDRESS, documentName: 'sheet.iaxp',
     instanceId: instance.instanceId, purposes: ['events'], expiresAt: Date.now() + 60_000, singleUse: false, spent: false,
   }
 
@@ -93,9 +93,9 @@ test('the wire: a real selection of 531 arrives as pages the host assembles', { 
 
 test('the wire: the tool pages over what the view actually sent', { skip: events === null ? `${BINARY} is not built` : false }, async () => {
   const store = new ViewEventStore(() => undefined)
-  const instance = store.openInstance({ kind: 'page', sessionId: 's', address: ADDRESS, documentName: 'sheet.iamp' })
+  const instance = store.openInstance({ kind: 'page', sessionId: 's', address: ADDRESS, documentName: 'sheet.iaxp' })
   const binding = {
-    token: 't', kind: 'page', sessionId: 's', resourceAddress: ADDRESS, documentName: 'sheet.iamp',
+    token: 't', kind: 'page', sessionId: 's', resourceAddress: ADDRESS, documentName: 'sheet.iaxp',
     instanceId: instance.instanceId, purposes: ['events'], expiresAt: Date.now() + 60_000, singleUse: false, spent: false,
   }
   for (const raw of events) {

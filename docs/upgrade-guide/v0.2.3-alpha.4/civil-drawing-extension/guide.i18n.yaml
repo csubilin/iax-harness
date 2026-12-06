@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.3-alpha.4/civil-drawing-extension/guide.md
+/:
+  en: cb3f91d54eee30e5
+  zh: cb3f91d54eee30e5
+/kind-upgrade-guide-description-mining-and-civil-drawing-tools-now-require-the-shared-iaxp-format-and-the-iaxp-extension:
+  en: 2cb93c14d5bf80b4
+  zh: b33f04f2ed83bd51
+/mining-and-civil-drawings-use-iaxp:
+  en: d7734d829a584427
+  zh: 6f32e3c0c6fdbb6a
+/mining-and-civil-drawings-use-iaxp/change:
+  en: 22f9a46590e9b754
+  zh: f61141f4cd9c93e0
+/mining-and-civil-drawings-use-iaxp/migration:
+  en: af4486f3bad072a7
+  zh: c6fcd204cf3017ec

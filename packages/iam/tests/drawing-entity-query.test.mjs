@@ -16,14 +16,15 @@ const importTools = fakeTools()
 importPlugin.index.apply({ tools: importTools })
 const drawingDescriptionTool = importTools.registered.get('describe_drawing')
 const exec = id => ({ signal: new AbortController().signal, agent: { id } })
-const payload = { source: 'selection', document: 'sheet.iamp', document_digest: 'digest', selection_version: 7,
+const payload = { source: 'selection', document: 'sheet.iaxp', document_digest: 'digest', selection_version: 7,
   counts: { entities: 1 }, entities: [{ handle: 'A1', class: 'AcDbText', text: { plain: 'collar', insertion: [1, 2, 0] } }] }
 const viewModules = await loadToolHost('views', ['native', 'events'])
+const platformRoot = process.env.IAX_PLATFORM_ROOT ?? resolve(pluginRoot, '../../../IAX')
 const nativeExecutable = [
-  '../../build/exe/win-native/IamNativeDrawingEntityQueryTest.exe',
-  '../../build/bin/linux-native/IamNativeDrawingEntityQueryTest',
-  '../../build/exe/linux-native/IamNativeDrawingEntityQueryTest',
-].map(path => resolve(pluginRoot, path)).find(path => existsSync(path))
+  'build/exe/win-native/IamNativeDrawingEntityQueryTest.exe',
+  'build/bin/linux-native/IamNativeDrawingEntityQueryTest',
+  'build/exe/linux-native/IamNativeDrawingEntityQueryTest',
+].map(path => resolve(platformRoot, path)).find(path => existsSync(path))
 const queryExecutable = nativeExecutable && resolve(nativeExecutable, '..',
   process.platform === 'win32' ? 'IaxDrawingQuery.exe' : 'IaxDrawingQuery')
 
@@ -35,10 +36,16 @@ async function run(program, args) {
   return { code, stderr }
 }
 
+test('IAXP drawings route to Drawing 2D and Civil projects route to Civil 3D', () => {
+  const { VIEW_DOMAINS } = views.index
+  assert.deepEqual(VIEW_DOMAINS.find(domain => domain.id === 'drawing').extensions, ['iaxp'])
+  assert.deepEqual(VIEW_DOMAINS.find(domain => domain.id === 'civil').extensions, ['iac', 'iach'])
+})
+
 test('the read-only CLI rejects foreign inputs and resumes handle pages without changing the drawing',
   { skip: !queryExecutable || !existsSync(queryExecutable), timeout: 20_000 }, async () => {
     const space = workspace()
-    const output = resolve(space.root, 'entities.json'), input = resolve(space.root, 'drawing-query.iamp')
+    const output = resolve(space.root, 'entities.json'), input = resolve(space.root, 'drawing-query.iaxp')
     assert.equal((await run(nativeExecutable, [space.root])).code, 0)
     const original = readFileSync(input)
     const all = await run(queryExecutable, [input, '--out', output, '--limit', '5000'])
@@ -48,7 +55,7 @@ test('the read-only CLI rejects foreign inputs and resumes handle pages without 
     // outside the active code page as well as Chinese and spaces in both paths.
     const unicodeDir = resolve(space.root, '中文 目录🙂')
     mkdirSync(unicodeDir)
-    const unicodeInput = resolve(unicodeDir, '钻孔🙂.iamp')
+    const unicodeInput = resolve(unicodeDir, '钻孔🙂.iaxp')
     const unicodeOutput = resolve(unicodeDir, '实体 结果🙂.json')
     writeFileSync(unicodeInput, original)
     writeFileSync(unicodeInput + '.report', 'source=fixture\nlost=0\n')
@@ -62,7 +69,7 @@ test('the read-only CLI rejects foreign inputs and resumes handle pages without 
     assert.equal(filtered.code, 0, filtered.stderr)
     assert.deepEqual(JSON.parse(readFileSync(unicodeOutput, 'utf8')).entities, [])
     assert.match((await run(queryExecutable, [unicodeInput, '--out', unicodeInput])).stderr, /Output must differ/)
-    assert.match((await run(queryExecutable, [resolve(unicodeDir, '不存在🙂.iamp'), '--out', unicodeOutput])).stderr, /does not exist/)
+    assert.match((await run(queryExecutable, [resolve(unicodeDir, '不存在🙂.iaxp'), '--out', unicodeOutput])).stderr, /does not exist/)
     assert.match((await run(queryExecutable, [resolve(unicodeDir, '外部图纸🙂.dwg')])).stderr, /Convert first/)
     let after
     do {
@@ -86,24 +93,24 @@ test('the read-only CLI rejects foreign inputs and resumes handle pages without 
       assert.equal(rejected.code, 2)
       assert.match(rejected.stderr, /Mining project, not a drawing/)
     }
-    assert.match((await run(queryExecutable, [resolve(space.root, 'missing.iamp'), '--out', output])).stderr, /does not exist/)
+    assert.match((await run(queryExecutable, [resolve(space.root, 'missing.iaxp'), '--out', output])).stderr, /does not exist/)
     assert.match((await run(queryExecutable, [input, '--out', input])).stderr, /Output must differ/)
     assert.match((await run(queryExecutable, [input, '--out', output, '--after', document.entities[0].cursor])).stderr, /pagination requires document_digest/)
-    const damaged = resolve(space.root, 'damaged.iamp')
+    const damaged = resolve(space.root, 'damaged.iaxp')
     writeFileSync(damaged, 'invalid native drawing')
     assert.notEqual((await run(queryExecutable, [damaged, '--out', output])).code, 0)
-    const alias = resolve(space.root, 'drawing-copy.iamp')
+    const alias = resolve(space.root, 'drawing-copy.iaxp')
     writeFileSync(alias, original)
     assert.equal((await run(queryExecutable, [alias, '--out', output])).code, 0)
   })
 
 async function mounted() {
   const space = workspace()
-  space.write('sheet.iamp', 'fixture')
+  space.write('sheet.iaxp', 'fixture')
   const ctx = fakeContext({ sessions: fakeSessions({ [space.sessionId]: space.root }), tools: fakeTools() })
   views.index.apply(ctx, { domains: ['drawing'] })
   const capability = (await request(ctx.route, { method: 'POST', url: '/session/capability',
-    body: { address: space.addressOf('sheet.iamp') } })).json()
+    body: { address: space.addressOf('sheet.iaxp') } })).json()
   const headers = { 'x-iam-capability': capability.token }
   await request(ctx.route, { url: '/drawing/query', headers })
   return { ctx, space, headers }
@@ -140,9 +147,9 @@ test('another page capability cannot supply the pending selection result', async
   try {
     const pending = drawingDescriptionTool.execute({ source: 'document' }, exec(space.sessionId))
     const query = (await request(ctx.route, { url: '/drawing/query', headers })).json().request
-    space.write('other.iamp', 'other')
+    space.write('other.iaxp', 'other')
     const other = (await request(ctx.route, { method: 'POST', url: '/session/capability',
-      body: { address: space.addressOf('other.iamp') } })).json()
+      body: { address: space.addressOf('other.iaxp') } })).json()
     const wrong = await request(ctx.route, { method: 'POST', url: '/drawing/query',
       headers: { 'x-iam-capability': other.token }, body: { id: query.id, result: payload } })
     assert.equal(wrong.statusCode, 409)
@@ -222,7 +229,7 @@ test('the native bridge queries the real C++ view and transfers large JSON witho
   { skip: nativeExecutable === undefined, timeout: 20_000 }, async () => {
     const { CapabilityRegistry, ViewEventStore } = viewModules.events
     const capabilities = new CapabilityRegistry(), store = new ViewEventStore(() => undefined)
-    const instance = store.openInstance({ kind: 'native', sessionId: 'native-query', address: 'sheet.iamp', documentName: 'sheet.iamp' })
+    const instance = store.openInstance({ kind: 'native', sessionId: 'native-query', address: 'sheet.iaxp', documentName: 'sheet.iaxp' })
     const binding = capabilities.issue({ kind: 'native', sessionId: instance.sessionId, resourceAddress: instance.address,
       documentName: instance.documentName, instanceId: instance.instanceId, purposes: ['events'],
       singleUse: true, expiresAt: Date.now() + 30_000 })

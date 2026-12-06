@@ -158,7 +158,7 @@ function summarize(value: ForegroundOutcome): string {
  * The product as one markdown link, spelled so that following it lands on the file.
  *
  * WHY THE RESULT CARRIES A LINK AND NOT ONLY A PATH. Measured 2026-10-09: a model
- * writing the path into its own link wrote `D:/…/workspace\+4120m…iamp`, and
+ * writing the path into its own link wrote `D:/…/workspace\+4120m…iaxp`, and
  * CommonMark eats a backslash before PUNCTUATION -- so `\+` became `+`, the
  * separator in front of the name vanished, and the click asked the Host for a file
  * that has never existed. The user saw "File not found. It may have been moved or
@@ -246,8 +246,8 @@ function optionalInteger(args: Record<string, unknown>, key: string, tool: strin
  *
  * `out` USED TO BE REQUIRED, WHICH MADE THE MODEL THE NAMER. Measured 2026-10-09:
  * a user typed 打开dwg文件 for `+4120m中段平面图1.dwg`, the call came back with
- * `out=+4120m_level_plan.iamp`, and the user -- looking for the same name the
- * platform's own flow implies -- got `no entry at "…+4120m中段平面图1.iamp"` from
+ * `out=+4120m_level_plan.iaxp`, and the user -- looking for the same name the
+ * platform's own flow implies -- got `no entry at "…+4120m中段平面图1.iaxp"` from
  * the preview, which the harness renders as "File not found. It may have been
  * moved or deleted." The conversion was never wrong; the name was somebody's
  * choice, and a name nobody can predict is a file nobody can click.
@@ -279,17 +279,17 @@ function productPath(kind: ImportToolKind, args: Record<string, unknown>): strin
 
 /**
  * The extension this platform writes for one source.
- * @param kind - the importer; a drawing is always `.iamp`, whatever it read.
+ * @param kind - the importer; a drawing is always `.iaxp`, whatever it read.
  * @param source - the source path, whose suffix decides the rest.
  * @param part - the part of a `.dmf` or `.dmg` being written, if specified.
  * @returns the extension, or undefined for a source whose product the name alone does not decide.
  */
 function productExtension(kind: ImportToolKind, source: string, part: string | undefined): string | undefined {
-  if (kind === 'drawing') return '.iamp'
+  if (kind === 'drawing') return '.iaxp'
   const cut = source.lastIndexOf('.')
   const extension = cut < 0 ? '' : source.slice(cut).toLowerCase()
   if (extension === '.dmb') return '.iamh'
-  if (extension === '.dmf' || extension === '.dmg') return part === 'drawing' ? '.iamp' : '.iam'
+  if (extension === '.dmf' || extension === '.dmg') return part === 'drawing' ? '.iaxp' : '.iam'
   return undefined
 }
 
@@ -371,9 +371,9 @@ function importParameters(kind: ImportToolKind, extras: Record<string, unknown>)
   const outDescription =
     kind === 'mine'
       ? 'Where to write, absolute. Omit it and the product keeps the source\'s own directory and stem: '
-        + '.dmb becomes .iamh. A .dmf or .dmg becomes .iam (Mining) or .iamp (Drawing) according to part. '
+        + '.dmb becomes .iamh. A .dmf or .dmg becomes .iam (Mining) or .iaxp (Drawing) according to part. '
         + 'The default .dmg product keeps .dmg in its name.'
-      : "Where to write the .iamp, absolute. Omit it and the product keeps the source's own directory and stem, "
+      : "Where to write the .iaxp, absolute. Omit it and the product keeps the source's own directory and stem, "
         + 'so a drawing the user named is a file the user can find again.'
   return {
     type: 'object',
@@ -629,7 +629,7 @@ export function createMiningImportTool(
       description:
         'Convert a Dimine source into a platform store, in a separate process. ' +
         'A .dmb block model becomes an .iamh columnar store. A .dmf or .dmg can carry Mining and Drawing content, ' +
-        'so `part` chooses which one to write (.iam for the mine, .iamp for the drawing) and the other half ' +
+        'so `part` chooses which one to write (.iam for the mine, .iaxp for the drawing) and the other half ' +
         'is reported as dropped. The product is named after the source unless `out` says otherwise, so the ' +
         'name the user already knows is the name of the file to open. ' +
         "Answer with the result's `link` line copied verbatim, and never retype the path into a link: a backslash " +
@@ -682,7 +682,7 @@ export function createDrawingImportTool(
       name: 'import_drawing',
       importKind: 'drawing',
       description:
-        "Convert a DWG or DXF drawing into this platform's own .iamp format, in a separate process. " +
+        "Convert a DWG or DXF drawing into this platform's own .iaxp format, in a separate process. " +
         'The product is named after the source unless `out` says otherwise, so the drawing the user asked for by ' +
         'name is the file that appears beside it and can be opened from the sidebar. ' +
         "Answer with the result's `link` line copied verbatim, and never retype the path into a link: a backslash " +
@@ -729,15 +729,15 @@ export function createDrawingDescriptionTool(config: ImportPluginConfig): RawToo
   return {
     name: 'describe_drawing',
     description:
-      'Read drawing structure or entities from a .iamp file, the current drawing document, or the live view selection. ' +
+      'Read drawing structure or entities from a .iaxp file, the current drawing document, or the live view selection. ' +
       'Entity JSON includes text, coordinates, geometry, loaded database handles, original file record indices, and document digest. Import DWG/DXF explicitly first.',
     parameters: {
       type: 'object',
       additionalProperties: false,
       required: ['source'],
       properties: {
-        source: { type: 'string', description: 'file, document, or selection. A legacy absolute .iamp path is also accepted as file.' },
-        path: { type: 'string', description: 'Absolute .iamp path when source=file.' },
+        source: { type: 'string', description: 'file, document, or selection. An absolute .iaxp path also selects file.' },
+        path: { type: 'string', description: 'Absolute .iaxp path when source=file.' },
         scope: {
           type: 'string', enum: ['structure', 'entities'],
           description: 'Files default to structure; document/selection default to entities. Structure uses the existing file projection.',
@@ -791,7 +791,7 @@ export function createDrawingDescriptionTool(config: ImportPluginConfig): RawToo
           __iamDrawingEntityQuery?: (queryArguments: Record<string, unknown>, executionContext: unknown) => Promise<unknown>
         }).__iamDrawingEntityQuery
         if (queryLiveDrawingEntities === undefined)
-          return { error: { code: 'no_view', message: '没有挂载视图；请先打开图纸视图，或用 source="file" 和 path 查询 .iamp。' } }
+          return { error: { code: 'no_view', message: '没有挂载视图；请先打开图纸视图，或用 source="file" 和 path 查询 .iaxp。' } }
         return queryLiveDrawingEntities(toolArguments, executionContext)
       }
       const executablePath = scope === 'entities'

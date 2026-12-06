@@ -30,7 +30,7 @@ function event(overrides = {}) {
     sequence: 1,
     kind: 'selection.changed',
     view: { id: 'drawing.browse', domain: 'drawing', mode: 'browse', is3d: false },
-    document: { name: 'sheet.iamp', hasRevision: false },
+    document: { name: 'sheet.iaxp', hasRevision: false },
     selection: { version: 1, count: 1, truncated: false, offset: 0, more: false, refs: [{ kind: 'handle', value: 'CE0' }] },
     ...overrides,
   }
@@ -68,20 +68,20 @@ const CAP = 'x-iam-capability'
 
 test('two documents in one session keep two records', async () => {
   const space = workspace()
-  space.write('one.iamp', 'a')
-  space.write('two.iamp', 'b')
+  space.write('one.iaxp', 'a')
+  space.write('two.iaxp', 'b')
   const { ctx, route } = await mount(drawing, space)
   try {
-    const one = space.addressOf('one.iamp')
-    const two = space.addressOf('two.iamp')
+    const one = space.addressOf('one.iaxp')
+    const two = space.addressOf('two.iaxp')
     const first = await handshake(route, one)
     const second = await handshake(route, two)
 
-    await post(route, first.token, [event({ document: { name: 'one.iamp', hasRevision: false } })])
+    await post(route, first.token, [event({ document: { name: 'one.iaxp', hasRevision: false } })])
     await post(route, second.token, [
       event({
         eventId: 'drawing.browse#2',
-        document: { name: 'two.iamp', hasRevision: false },
+        document: { name: 'two.iaxp', hasRevision: false },
         selection: { version: 4, count: 2, truncated: false, offset: 0, more: false, refs: [{ kind: 'handle', value: 'B1' }] },
       }),
     ])
@@ -99,15 +99,15 @@ test('two documents in one session keep two records', async () => {
 
 test('a token for one document cannot write into the other', async () => {
   const space = workspace()
-  space.write('one.iamp', 'a')
-  space.write('two.iamp', 'b')
+  space.write('one.iaxp', 'a')
+  space.write('two.iaxp', 'b')
   const { ctx, route } = await mount(drawing, space)
   try {
-    const one = await handshake(route, space.addressOf('one.iamp'))
-    const two = await handshake(route, space.addressOf('two.iamp'))
+    const one = await handshake(route, space.addressOf('one.iaxp'))
+    const two = await handshake(route, space.addressOf('two.iaxp'))
     // The body names the other document -- and the ADDRESS in the capability is
     // what decides, because the body is the thing a client controls.
-    const answer = await post(route, two.token, [event({ document: { name: 'one.iamp', hasRevision: false } })])
+    const answer = await post(route, two.token, [event({ document: { name: 'one.iaxp', hasRevision: false } })])
     assert.equal(answer.statusCode, 200)
 
     const oneStatus = (await request(route, { url: '/status', headers: { [CAP]: one.token } })).json()
@@ -123,10 +123,10 @@ test('a token for one document cannot write into the other', async () => {
 
 test('a superseded capability is refused, and a new one supersedes it', async () => {
   const space = workspace()
-  space.write('sheet.iamp', 'x')
+  space.write('sheet.iaxp', 'x')
   const { ctx, route } = await mount(drawing, space)
   try {
-    const address = space.addressOf('sheet.iamp')
+    const address = space.addressOf('sheet.iaxp')
     const first = await handshake(route, address)
     const second = await handshake(route, address)
     assert.notEqual(first.instance.id, second.instance.id, 'a remount must be a new view instance')
@@ -148,13 +148,13 @@ test('the store refuses an event whose capability names a superseded instance', 
   // the token, so the only way to present a superseded-but-live binding is to
   // build one -- which is exactly the state a client in flight is in.
   const store = new drawing.events.ViewEventStore(() => undefined)
-  const address = 'dsh-resource://file/session/s/sheet.iamp'
-  const first = store.openInstance({ kind: 'page', sessionId: 's', address, documentName: 'sheet.iamp' })
-  const second = store.openInstance({ kind: 'page', sessionId: 's', address, documentName: 'sheet.iamp' })
+  const address = 'dsh-resource://file/session/s/sheet.iaxp'
+  const first = store.openInstance({ kind: 'page', sessionId: 's', address, documentName: 'sheet.iaxp' })
+  const second = store.openInstance({ kind: 'page', sessionId: 's', address, documentName: 'sheet.iaxp' })
 
   const binding = {
     token: 't', kind: 'page', sessionId: 's', resourceAddress: address,
-    documentName: 'sheet.iamp', instanceId: first.instanceId,
+    documentName: 'sheet.iaxp', instanceId: first.instanceId,
     purposes: ['events'], expiresAt: Date.now() + 1000, singleUse: false, spent: false,
   }
   store.ingest(binding, drawing.events.validateViewEvent(event(), 'wasm').event, 'wasm')
@@ -173,12 +173,12 @@ test('a remounted page starts its own event numbering without colliding', () => 
   // the previous page already used -- and keyed on the id alone, every one of
   // them was swallowed as a duplicate of the page that had gone.
   const store = new drawing.events.ViewEventStore(() => undefined)
-  const address = 'dsh-resource://file/session/s/sheet.iamp'
-  const first = store.openInstance({ kind: 'page', sessionId: 's', address, documentName: 'sheet.iamp' })
-  const second = store.openInstance({ kind: 'page', sessionId: 's', address, documentName: 'sheet.iamp' })
+  const address = 'dsh-resource://file/session/s/sheet.iaxp'
+  const first = store.openInstance({ kind: 'page', sessionId: 's', address, documentName: 'sheet.iaxp' })
+  const second = store.openInstance({ kind: 'page', sessionId: 's', address, documentName: 'sheet.iaxp' })
   const same = event({ eventId: 'drawing.browse#1' })
   const base = {
-    token: 't', kind: 'page', sessionId: 's', resourceAddress: address, documentName: 'sheet.iamp',
+    token: 't', kind: 'page', sessionId: 's', resourceAddress: address, documentName: 'sheet.iaxp',
     purposes: ['events'], expiresAt: Date.now() + 1000, singleUse: false, spent: false,
   }
 
@@ -193,11 +193,11 @@ test('a remounted page starts its own event numbering without colliding', () => 
 
 test('the same event id from two sources is two facts, not one', () => {
   const store = new drawing.events.ViewEventStore(() => undefined)
-  const address = 'dsh-resource://file/session/s/sheet.iamp'
-  const page = store.openInstance({ kind: 'page', sessionId: 's', address, documentName: 'sheet.iamp' })
-  const native = store.openInstance({ kind: 'native', sessionId: 's', address, documentName: 'sheet.iamp' })
+  const address = 'dsh-resource://file/session/s/sheet.iaxp'
+  const page = store.openInstance({ kind: 'page', sessionId: 's', address, documentName: 'sheet.iaxp' })
+  const native = store.openInstance({ kind: 'native', sessionId: 's', address, documentName: 'sheet.iaxp' })
   const same = event({ eventId: 'drawing.browse#1' })
-  const base = { token: 't', sessionId: 's', resourceAddress: address, documentName: 'sheet.iamp', purposes: ['events'], expiresAt: Date.now() + 1000, singleUse: false, spent: false }
+  const base = { token: 't', sessionId: 's', resourceAddress: address, documentName: 'sheet.iaxp', purposes: ['events'], expiresAt: Date.now() + 1000, singleUse: false, spent: false }
 
   assert.equal(store.ingest({ ...base, kind: 'page', instanceId: page.instanceId }, drawing.events.validateViewEvent(same, 'wasm').event, 'wasm').status, 'stored')
   assert.equal(store.ingest({ ...base, kind: 'native', instanceId: native.instanceId }, drawing.events.validateViewEvent(same, 'native').event, 'native').status, 'stored')
@@ -208,10 +208,10 @@ test('a selection version is compared only within one view instance', () => {
   // editor's version 1 arriving after the browser view's version 5 was thrown
   // away as stale -- and the two counters were never measuring the same thing.
   const store = new drawing.events.ViewEventStore(() => undefined)
-  const address = 'dsh-resource://file/session/s/sheet.iamp'
-  const page = store.openInstance({ kind: 'page', sessionId: 's', address, documentName: 'sheet.iamp' })
-  const native = store.openInstance({ kind: 'native', sessionId: 's', address, documentName: 'sheet.iamp' })
-  const base = { token: 't', sessionId: 's', resourceAddress: address, documentName: 'sheet.iamp', purposes: ['events'], expiresAt: Date.now() + 1000, singleUse: false, spent: false }
+  const address = 'dsh-resource://file/session/s/sheet.iaxp'
+  const page = store.openInstance({ kind: 'page', sessionId: 's', address, documentName: 'sheet.iaxp' })
+  const native = store.openInstance({ kind: 'native', sessionId: 's', address, documentName: 'sheet.iaxp' })
+  const base = { token: 't', sessionId: 's', resourceAddress: address, documentName: 'sheet.iaxp', purposes: ['events'], expiresAt: Date.now() + 1000, singleUse: false, spent: false }
 
   const pageBinding = { ...base, kind: 'page', instanceId: page.instanceId }
   const nativeBinding = { ...base, kind: 'native', instanceId: native.instanceId }
@@ -243,16 +243,16 @@ test('a selection version is compared only within one view instance', () => {
 
 test('a view that opened another file behind the pane is refused', () => {
   const store = new drawing.events.ViewEventStore(() => undefined)
-  const address = 'dsh-resource://file/session/s/sheet.iamp'
-  const instance = store.openInstance({ kind: 'page', sessionId: 's', address, documentName: 'sheet.iamp' })
+  const address = 'dsh-resource://file/session/s/sheet.iaxp'
+  const instance = store.openInstance({ kind: 'page', sessionId: 's', address, documentName: 'sheet.iaxp' })
   const binding = {
-    token: 't', kind: 'page', sessionId: 's', resourceAddress: address, documentName: 'sheet.iamp',
+    token: 't', kind: 'page', sessionId: 's', resourceAddress: address, documentName: 'sheet.iaxp',
     instanceId: instance.instanceId, purposes: ['events'], expiresAt: Date.now() + 1000, singleUse: false, spent: false,
   }
   const first = store.ingest(binding, drawing.events.validateViewEvent(event(), 'wasm').event, 'wasm')
   assert.equal(first.status, 'stored')
   const other = store.ingest(binding, drawing.events.validateViewEvent(
-    event({ eventId: 'w#2', document: { name: 'other-drawing.iamp', hasRevision: false } }), 'wasm').event, 'wasm')
+    event({ eventId: 'w#2', document: { name: 'other-drawing.iaxp', hasRevision: false } }), 'wasm').event, 'wasm')
   assert.equal(other.status, 'refused')
   assert.match(other.reason, /other-drawing/)
 })
@@ -278,10 +278,10 @@ test('the Mining projection renaming its document is NOT a refusal', () => {
 
 test('a name the view changes mid-session is refused from the second one on', () => {
   const store = new drawing.events.ViewEventStore(() => undefined)
-  const address = 'dsh-resource://file/session/s/sheet.iamp'
-  const instance = store.openInstance({ kind: 'page', sessionId: 's', address, documentName: 'sheet.iamp' })
+  const address = 'dsh-resource://file/session/s/sheet.iaxp'
+  const instance = store.openInstance({ kind: 'page', sessionId: 's', address, documentName: 'sheet.iaxp' })
   const binding = {
-    token: 't', kind: 'page', sessionId: 's', resourceAddress: address, documentName: 'sheet.iamp',
+    token: 't', kind: 'page', sessionId: 's', resourceAddress: address, documentName: 'sheet.iaxp',
     instanceId: instance.instanceId, purposes: ['events'], expiresAt: Date.now() + 1000, singleUse: false, spent: false,
   }
   // The binding's own name is a different file's; the first event PINS the name,
@@ -297,11 +297,11 @@ test('a name the view changes mid-session is refused from the second one on', ()
 
 test('sameDocument compares stems, case-insensitively, and tolerates silence', () => {
   const { sameDocument } = drawing.events
-  assert.equal(sameDocument('a.iamp', 'a.iamp'), true)
+  assert.equal(sameDocument('a.iaxp', 'a.iaxp'), true)
   assert.equal(sameDocument('地下.iam', '地下.dmf'), true)
-  assert.equal(sameDocument('Sheet.IAMP', 'sheet.iamp'), true)
-  assert.equal(sameDocument('dir/a.iamp', 'a.iamp'), true)
-  assert.equal(sameDocument('a.iamp', 'b.iamp'), false)
+  assert.equal(sameDocument('Sheet.IAXP', 'sheet.iaxp'), true)
+  assert.equal(sameDocument('dir/a.iaxp', 'a.iaxp'), true)
+  assert.equal(sameDocument('a.iaxp', 'b.iaxp'), false)
   assert.equal(sameDocument('', 'anything'), true)
   assert.equal(sameDocument('a', ''), true)
 })
@@ -310,10 +310,10 @@ test('sameDocument compares stems, case-insensitively, and tolerates silence', (
 
 test('an unknown kind, a bad schema and a missing selection are each refused', async () => {
   const space = workspace()
-  space.write('sheet.iamp', 'x')
+  space.write('sheet.iaxp', 'x')
   const { ctx, route } = await mount(drawing, space)
   try {
-    const { token } = await handshake(route, space.addressOf('sheet.iamp'))
+    const { token } = await handshake(route, space.addressOf('sheet.iaxp'))
     const answer = await post(route, token, [
       event({ kind: 'something.else' }),
       event({ eventId: 'x#2', schema: 'iax.iam.view-event/9' }),
@@ -330,10 +330,10 @@ test('an unknown kind, a bad schema and a missing selection are each refused', a
 
 test('a page without an offset is the whole selection, as it was before paging', async () => {
   const space = workspace()
-  space.write('sheet.iamp', 'x')
+  space.write('sheet.iaxp', 'x')
   const { ctx, route } = await mount(drawing, space)
   try {
-    const { token } = await handshake(route, space.addressOf('sheet.iamp'))
+    const { token } = await handshake(route, space.addressOf('sheet.iaxp'))
     const legacy = event()
     delete legacy.selection.offset
     delete legacy.selection.more
@@ -350,10 +350,10 @@ test('a page without an offset is the whole selection, as it was before paging',
 
 test('what a client dropped is recorded and reachable from the status route', async () => {
   const space = workspace()
-  space.write('sheet.iamp', 'x')
+  space.write('sheet.iaxp', 'x')
   const { ctx, route } = await mount(drawing, space)
   try {
-    const { token } = await handshake(route, space.addressOf('sheet.iamp'))
+    const { token } = await handshake(route, space.addressOf('sheet.iaxp'))
     await post(route, token, [event({ kind: 'edit.committed', edit: { operation: 'erase', refs: [], truncated: false } })], {
       gaps: { droppedFacts: 3, droppedByKind: { 'edit.committed': 2, 'document.saved': 1 } },
     })
@@ -378,7 +378,7 @@ test('the two view plugins register distinct tool names into one table', async (
   // The Harness tool table is ONE global layer and a duplicate name throws, which
   // is not a merge but a failure to load the second plugin.
   const space = workspace()
-  space.write('sheet.iamp', 'x')
+  space.write('sheet.iaxp', 'x')
   const tools = fakeTools()
   const { ctx: drawingCtx } = await mount(drawing, { ...space, tools, sessionId: space.sessionId })
   const { ctx: miningCtx } = await mount(mining, { ...space, tools, sessionId: space.sessionId })
@@ -405,11 +405,11 @@ test('the two view plugins register distinct tool names into one table', async (
 
 test('a selection survives the whole path and the agent is told once', async () => {
   const space = workspace()
-  space.write('sheet.iamp', 'x')
+  space.write('sheet.iaxp', 'x')
   const agent = fakeAgent(space.sessionId)
   const { ctx, route } = await mount(drawing, { ...space, agents: fakeAgents([agent]) })
   try {
-    const { token } = await handshake(route, space.addressOf('sheet.iamp'))
+    const { token } = await handshake(route, space.addressOf('sheet.iaxp'))
     await post(route, token, [event()])
     await post(route, token, [event({ eventId: 'w#2' })])
     // The injection is coalesced behind a 1200 ms timer; nothing has been said

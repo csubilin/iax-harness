@@ -607,11 +607,11 @@ test('the shipped function programs name products and encode PPM frames', () => 
     '    raise SystemExit("truncated PPM accepted")',
     'importer = load("import_wf", sys.argv[2])',
     'base = Path(tempfile.mkdtemp())',
-    'assert importer._product(base / "a.dmf", "drawing", {})[0].suffix == ".iamp"',
+    'assert importer._product(base / "a.dmf", "drawing", {})[0].suffix == ".iaxp"',
     'assert importer._product(base / "a.dmf", None, {})[0].suffix == ".iam"',
     'assert importer._product(base / "a.dmb", None, {})[0].suffix == ".iamh"',
     'product, tool, _ = importer._product(base / "a.dwg", "mining", {})',
-    'assert product.suffix == ".iamp" and tool == "IaxDrawingImportTool"',
+    'assert product.suffix == ".iaxp" and tool == "IaxDrawingImportTool"',
     'print("ok")',
   ].join('\n')
   const outcome = spawnSync(python, ['-X', 'utf8', '-c', script,

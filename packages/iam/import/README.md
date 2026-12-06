@@ -6,9 +6,9 @@ script, or a headless run.
 
 | Tool | Reads | Writes |
 |---|---|---|
-| `import_mine` | `.dmb` block model, `.dmf` and `.dmg` drawing databases | `.iamh` store, or `.iam` / `.iamp` for the selected part |
-| `import_drawing` | `.dwg`, `.dxf` | `.iamp`, this platform's own drawing format |
-| `describe_drawing` | `.iamp`, attached Drawing document or selection | nothing — `scope=structure` returns the existing file projection; `scope=entities` returns common paged entity JSON |
+| `import_mine` | `.dmb` block model, `.dmf` and `.dmg` drawing databases | `.iamh` store, or `.iam` / `.iaxp` for the selected part |
+| `import_drawing` | `.dwg`, `.dxf` | `.iaxp`, this platform's own drawing format |
+| `describe_drawing` | `.iaxp`, attached Drawing document or selection | nothing — `scope=structure` returns the existing file projection; `scope=entities` returns common paged entity JSON |
 
 Entity queries accept `source=file|document|selection`. File queries use `path`
 (legacy `source=<absolute path>` still works). Document/selection queries need
@@ -155,7 +155,7 @@ the gap, mirroring the mining one.
 
 Closing that gap immediately exposed a worse one. The tool printed
 `source=N discarded=M reload=N` and the three numbers **did not add up**: a DWG
-holding 9,574 model-space entities converted to a `.iamp` holding 9,572 while
+holding 9,574 model-space entities converted to a `.iaxp` holding 9,572 while
 reporting `discarded=0`, which reads as "nothing was lost" over a file that lost
 two things. The cause is that the writer reports dropped objects through **two
 different channels** — the per-record `kMiningPlotDroppedObject` diagnostics the
@@ -192,8 +192,8 @@ writer:
 
 | `kind` | Written by | Product |
 |---|---|---|
-| `drawing` | `IaxDrawingImportTool` | `.iamp` from a DWG/DXF |
-| `drawingHalf` | `IamImportTool --part drawing` | `.iamp` — the plan geometry in a `.dmf` |
+| `drawing` | `IaxDrawingImportTool` | `.iaxp` from a DWG/DXF |
+| `drawingHalf` | `IamImportTool --part drawing` | `.iaxp` — the plan geometry in a `.dmf` |
 | `miningHalf` | `IamImportTool --part mining` | `.iam` — the mine in a `.dmf` |
 | `blockModel` | `IamImportTool` on a `.dmb` | `.iamh` |
 
@@ -245,9 +245,9 @@ Verified 2026-10-03 against the harness checkout:
   `.report`, reconciling `source - lost == reload` for every file tried
   (`{"source":9574,"reload":9572,"lost":{"AcDbProxyEntity":2}}`);
 - `import_mine` converts a real `.dmf` end to end, both halves: `part=drawing` →
-  `.iamp` in 2.3 s (`kind=drawingHalf`, 82,156 primitives imported,
+  `.iaxp` in 2.3 s (`kind=drawingHalf`, 82,156 primitives imported,
   `nativeDropped=0`), `part=mining` → `.iam` in 0.44 s (`elements=1`, `fields=6`);
-- `describe_drawing` reads a real v12 `.iamp` and returns parsed JSON, including
+- `describe_drawing` reads a real v12 `.iaxp` and returns parsed JSON, including
   `--verbose` on a 5,725-entity drawing whose 700 KB projection overflowed the
   log bound before the payload bound was introduced;
 - `describe_drawing` with `scope=entities` delegates to the separate read-only
@@ -268,17 +268,17 @@ Changed 2026-10-09 (Windows): **`out` is optional, and its default is the source
 own name beside it.**
 
 - The default keeps the source's directory and stem and takes the extension this
-  tool writes — `.iamp` for a drawing, `.iamh` for a `.dmb`, `.iam` or `.iamp` for
+  tool writes — `.iaxp` for a drawing, `.iamh` for a `.dmb`, `.iam` or `.iaxp` for
   a `.dmf` half by `part` — and a call whose source answers to none of those is
   refused by name rather than given a guess;
 - `import_drawing` with only `source` turned `+4120m中段平面图1.dwg` into
-  `+4120m中段平面图1.iamp` beside it, **byte-identical** to the same conversion
+  `+4120m中段平面图1.iaxp` beside it, **byte-identical** to the same conversion
   asked for with `out` spelled out (`cmp`, 240,774 bytes, `source=4040
   reload=4040 lost=0 status=0`) — so the default changes the name and nothing else;
 - why it stopped being optional: in the session that prompted it, a call for
-  「打开dwg文件」 came back `out=+4120m_level_plan.iamp` for a source named
+  「打开dwg文件」 came back `out=+4120m_level_plan.iaxp` for a source named
   `+4120m中段平面图1.dwg`. The user, looking for the name this flow implies, got
-  the preview's `no entry at "…+4120m中段平面图1.iamp"` — the harness's "File not
+  the preview's `no entry at "…+4120m中段平面图1.iaxp"` — the harness's "File not
   found. It may have been moved or deleted." The conversion was never wrong; the
   name was the model's to pick, and a name nobody can predict is a file nobody can
   click. The default is what makes the name something the tool decides.
@@ -289,7 +289,7 @@ slashes.
 
 - Why a link and not just a path: the user's click goes through a **markdown link
   destination**, and CommonMark eats a backslash before *punctuation*. The model
-  had written `D:/…/workspace\+4120m中段平面图1.iamp`, so `\+` became `+`, the
+  had written `D:/…/workspace\+4120m中段平面图1.iaxp`, so `\+` became `+`, the
   separator in front of the name disappeared, and the preview asked the Host for
   a file that has never existed — "File not found. It may have been moved or
   deleted." for a file sitting on disk, byte-for-byte what a fresh conversion

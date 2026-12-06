@@ -21,7 +21,7 @@ from pathlib import Path
 
 DRAWING_SOURCES = {'.dwg', '.dxf'}
 MINE_SOURCES = {'.dmb', '.dmf', '.dmg'}
-PRODUCT_SUFFIX = {'.dwg': '.iamp', '.dxf': '.iamp', '.dmb': '.iamh'}
+PRODUCT_SUFFIX = {'.dwg': '.iaxp', '.dxf': '.iaxp', '.dmb': '.iamh'}
 LOG_TAIL_LENGTH = 4000
 
 
@@ -85,13 +85,13 @@ def _product(source: Path, part, kwargs):
     suffix = source.suffix.lower()
     if suffix in DRAWING_SOURCES:
         tool = 'IaxDrawingImportTool'
-        extension = '.iamp'
+        extension = '.iaxp'
         part = None
     elif suffix in MINE_SOURCES:
         tool = 'IamImportTool'
         extension = PRODUCT_SUFFIX.get(suffix)
         if extension is None:  # .dmf / .dmg carry both halves
-            extension = '.iamp' if part == 'drawing' else '.iam'
+            extension = '.iaxp' if part == 'drawing' else '.iam'
     else:
         raise WorkflowError(
             'cannot import %s: expected .dwg, .dxf, .dmb, .dmf or .dmg' % source.name)

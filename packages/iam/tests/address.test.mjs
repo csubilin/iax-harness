@@ -12,12 +12,12 @@ const address = await loadHost('views').then((host) => host.address)
 
 test('a file inside the workspace resolves to itself', () => {
   const space = workspace()
-  const file = space.write('sheet.iamp', 'drawing')
-  const resolved = address.resolveWorkspaceFile(space.roots, space.addressOf('sheet.iamp'))
+  const file = space.write('sheet.iaxp', 'drawing')
+  const resolved = address.resolveWorkspaceFile(space.roots, space.addressOf('sheet.iaxp'))
   assert.ok(!address.isAddressFailure(resolved), JSON.stringify(resolved))
   assert.equal(resolved.realPath, file)
   assert.equal(resolved.path, file)
-  assert.equal(resolved.relative, 'sheet.iamp')
+  assert.equal(resolved.relative, 'sheet.iaxp')
   assert.equal(resolved.size, 'drawing'.length)
 })
 
@@ -36,7 +36,7 @@ test('a name with a space and a Chinese name both travel', () => {
 
 test('a path that climbs out with .. is refused', () => {
   const space = workspace()
-  const resolved = address.resolveWorkspaceFile(space.roots, space.addressOf('../outside.iamp'))
+  const resolved = address.resolveWorkspaceFile(space.roots, space.addressOf('../outside.iaxp'))
   assert.ok(address.isAddressFailure(resolved))
   assert.match(resolved.error, /越出/)
 })
@@ -51,7 +51,7 @@ test('an absolute path is refused', () => {
 
 test('a NUL byte is refused rather than truncating the open', () => {
   const space = workspace()
-  const smuggled = `dsh-resource://file/session/${space.sessionId}/sheet.iamp%00.txt`
+  const smuggled = `dsh-resource://file/session/${space.sessionId}/sheet.iaxp%00.txt`
   const resolved = address.resolveWorkspaceFile(space.roots, smuggled)
   assert.ok(address.isAddressFailure(resolved))
   assert.match(resolved.error, /空字节/)
@@ -60,44 +60,44 @@ test('a NUL byte is refused rather than truncating the open', () => {
 test('a symlink inside the workspace pointing OUT of it is refused', () => {
   const space = workspace()
   const outside = workspace('other-session')
-  const secret = outside.write('secret.iamp', 'not yours')
-  symlinkSync(secret, join(space.root, 'innocent.iamp'))
+  const secret = outside.write('secret.iaxp', 'not yours')
+  symlinkSync(secret, join(space.root, 'innocent.iaxp'))
 
-  const resolved = address.resolveWorkspaceFile(space.roots, space.addressOf('innocent.iamp'))
+  const resolved = address.resolveWorkspaceFile(space.roots, space.addressOf('innocent.iaxp'))
   assert.ok(address.isAddressFailure(resolved), 'the symlink was followed out of the workspace')
   assert.match(resolved.error, /符号链接/)
 })
 
 test('a symlink pointing INSIDE the workspace is still readable', () => {
   const space = workspace()
-  space.write('real.iamp', 'real bytes')
-  symlinkSync(join(space.root, 'real.iamp'), join(space.root, 'link.iamp'))
+  space.write('real.iaxp', 'real bytes')
+  symlinkSync(join(space.root, 'real.iaxp'), join(space.root, 'link.iaxp'))
 
-  const resolved = address.resolveWorkspaceFile(space.roots, space.addressOf('link.iamp'))
+  const resolved = address.resolveWorkspaceFile(space.roots, space.addressOf('link.iaxp'))
   assert.ok(!address.isAddressFailure(resolved), JSON.stringify(resolved))
-  assert.equal(resolved.realPath, join(space.root, 'real.iamp'))
+  assert.equal(resolved.realPath, join(space.root, 'real.iaxp'))
 })
 
 test('a workspace reached through a symlinked root still confines', () => {
   // The root itself is a symlink; `resolve` alone would compare the wrong two
   // strings and either refuse everything or admit everything.
   const real = workspace()
-  real.write('sheet.iamp', 'bytes')
+  real.write('sheet.iaxp', 'bytes')
   const alias = workspace('session-alias')
   const linkedRoot = join(alias.root, 'workspace')
   symlinkSync(real.root, linkedRoot)
 
   const lookup = (id) => (id === 'session-alias' ? linkedRoot : undefined)
-  const good = address.resolveWorkspaceFile(lookup, alias.addressOf('sheet.iamp'))
+  const good = address.resolveWorkspaceFile(lookup, alias.addressOf('sheet.iaxp'))
   assert.ok(!address.isAddressFailure(good), JSON.stringify(good))
-  const bad = address.resolveWorkspaceFile(lookup, alias.addressOf('../escape.iamp'))
+  const bad = address.resolveWorkspaceFile(lookup, alias.addressOf('../escape.iaxp'))
   assert.ok(address.isAddressFailure(bad))
 })
 
 test('a missing file, a directory and a device are each refused', () => {
   const space = workspace()
-  space.write('sub/inner.iamp', 'x')
-  const missing = address.resolveWorkspaceFile(space.roots, space.addressOf('nope.iamp'))
+  space.write('sub/inner.iaxp', 'x')
+  const missing = address.resolveWorkspaceFile(space.roots, space.addressOf('nope.iaxp'))
   assert.ok(address.isAddressFailure(missing))
   assert.match(missing.error, /没有这个文件/)
 
@@ -108,8 +108,8 @@ test('a missing file, a directory and a device are each refused', () => {
 
 test('an address for a session this host does not have is refused', () => {
   const space = workspace()
-  space.write('sheet.iamp', 'x')
-  const foreign = `dsh-resource://file/session/session-elsewhere/sheet.iamp`
+  space.write('sheet.iaxp', 'x')
+  const foreign = `dsh-resource://file/session/session-elsewhere/sheet.iaxp`
   const resolved = address.resolveWorkspaceFile(space.roots, foreign)
   assert.ok(address.isAddressFailure(resolved))
   assert.match(resolved.error, /工作区/)
@@ -123,17 +123,17 @@ test('a non-address is refused rather than passed through', () => {
 
 test('the session id and the basename are read back out of an address', () => {
   const space = workspace()
-  const url = space.addressOf('folder/a sheet.iamp')
+  const url = space.addressOf('folder/a sheet.iaxp')
   assert.equal(address.resourceAddressSession(url), space.sessionId)
-  assert.equal(address.basenameOf(url), 'a sheet.iamp')
+  assert.equal(address.basenameOf(url), 'a sheet.iaxp')
   assert.equal(address.resourceAddressSession('dsh-resource://file/other/1/x'), null)
   assert.equal(address.basenameOf('dsh-resource://file/session/s/%E4%B8%AD.iam?x=1'), '中.iam')
 })
 
 test('the read holds a handle proven to be the file that was resolved', async () => {
   const space = workspace()
-  space.write('sheet.iamp', 'the real bytes')
-  const opened = await address.openWorkspaceFile(space.roots, space.addressOf('sheet.iamp'))
+  space.write('sheet.iaxp', 'the real bytes')
+  const opened = await address.openWorkspaceFile(space.roots, space.addressOf('sheet.iaxp'))
   assert.ok(!address.isAddressFailure(opened), JSON.stringify(opened))
   try {
     assert.equal((await opened.handle.readFile()).toString('utf8'), 'the real bytes')
@@ -154,8 +154,8 @@ test('a file swapped between the check and the open is refused', async () => {
   // passed it. That is why the comparison is not dev/ino alone.
   const space = workspace()
   const elsewhere = workspace('other-session')
-  const secret = elsewhere.write('secret.iamp', 'not yours')
-  const target = space.write('sheet.iamp', 'the real bytes')
+  const secret = elsewhere.write('secret.iaxp', 'not yours')
+  const target = space.write('sheet.iaxp', 'the real bytes')
 
   const original = fsPromises.open
   let interposed = false
@@ -168,7 +168,7 @@ test('a file swapped between the check and the open is refused', async () => {
     return original.call(fsPromises, path, ...rest)
   }
   try {
-    const opened = await address.openWorkspaceFile(space.roots, space.addressOf('sheet.iamp'))
+    const opened = await address.openWorkspaceFile(space.roots, space.addressOf('sheet.iaxp'))
     assert.ok(address.isAddressFailure(opened), 'the swapped file was read')
     assert.match(opened.error, /被替换/)
   } finally {
@@ -181,7 +181,7 @@ test('a file rewritten between the check and the open is refused', async () => {
   // The same window, with the replacement happening in place: the same inode,
   // different bytes. Identity alone would not notice.
   const space = workspace()
-  const target = space.write('sheet.iamp', 'the real bytes')
+  const target = space.write('sheet.iaxp', 'the real bytes')
 
   const original = fsPromises.open
   let interposed = false
@@ -193,7 +193,7 @@ test('a file rewritten between the check and the open is refused', async () => {
     return original.call(fsPromises, path, ...rest)
   }
   try {
-    const opened = await address.openWorkspaceFile(space.roots, space.addressOf('sheet.iamp'))
+    const opened = await address.openWorkspaceFile(space.roots, space.addressOf('sheet.iaxp'))
     assert.ok(address.isAddressFailure(opened), 'the rewritten file was read')
     assert.match(opened.error, /被替换/)
   } finally {
@@ -204,20 +204,20 @@ test('a file rewritten between the check and the open is refused', async () => {
 
 test('verifyWorkspaceFile re-proves the same file before a launch', () => {
   const space = workspace()
-  const file = space.write('sheet.iamp', 'bytes')
-  const first = address.verifyWorkspaceFile(space.roots, space.addressOf('sheet.iamp'))
+  const file = space.write('sheet.iaxp', 'bytes')
+  const first = address.verifyWorkspaceFile(space.roots, space.addressOf('sheet.iaxp'))
   assert.ok(!address.isAddressFailure(first))
   assert.equal(first.realPath, file)
   // And once the file is gone, the second answer follows it.
   unlinkSync(file)
-  const second = address.verifyWorkspaceFile(space.roots, space.addressOf('sheet.iamp'))
+  const second = address.verifyWorkspaceFile(space.roots, space.addressOf('sheet.iaxp'))
   assert.ok(address.isAddressFailure(second))
 })
 
 test('a directory that exists but holds no such file is refused, not created', () => {
   const space = workspace()
   mkdirSync(join(space.root, 'empty'))
-  const resolved = address.resolveWorkspaceFile(space.roots, space.addressOf('empty/new.iamp'))
+  const resolved = address.resolveWorkspaceFile(space.roots, space.addressOf('empty/new.iaxp'))
   assert.ok(address.isAddressFailure(resolved))
-  assert.throws(() => readFileSync(join(space.root, 'empty', 'new.iamp')))
+  assert.throws(() => readFileSync(join(space.root, 'empty', 'new.iaxp')))
 })

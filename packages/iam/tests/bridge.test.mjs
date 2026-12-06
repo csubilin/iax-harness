@@ -21,7 +21,7 @@ const { zh } = await loadClientModule('views', 'client/locales.ts')
 const t = translator(zh)
 
 const ROUTE = '/iam-drawingview'
-const ADDRESS = 'dsh-resource://file/session/s/sheet.iamp'
+const ADDRESS = 'dsh-resource://file/session/s/sheet.iaxp'
 
 /** A view event in the schema the bridge admits. */
 function event(eventId, overrides = {}) {
@@ -31,7 +31,7 @@ function event(eventId, overrides = {}) {
     sequence: 1,
     kind: 'edit.committed',
     view: { id: 'drawing.browse', domain: 'drawing', mode: 'browse', is3d: false },
-    document: { name: 'sheet.iamp', hasRevision: false },
+    document: { name: 'sheet.iaxp', hasRevision: false },
     edit: { operation: 'erase', refs: [], truncated: false },
     ...overrides,
   }
@@ -75,7 +75,7 @@ function deliver(bus, frame, payload) {
 }
 
 /** A capability answer, so `start()` succeeds before the scripted failures. */
-const CAPABILITY = { status: 200, body: { token: 'cap-1', expiresAt: Date.now() + 60000, sessionId: 's', document: { name: 'sheet.iamp' }, schema: 'iax.iam.view-event/1' } }
+const CAPABILITY = { status: 200, body: { token: 'cap-1', expiresAt: Date.now() + 60000, sessionId: 's', document: { name: 'sheet.iaxp' }, schema: 'iax.iam.view-event/1' } }
 
 test('a batch the host cannot be reached with is kept and retried', async () => {
   const failures = []
@@ -215,7 +215,7 @@ test('an event from another frame, or another origin, never reaches the queue', 
 test('a rehandshake asks for a new instance and keeps what is queued', async () => {
   await bridgeOn([
     CAPABILITY,
-    { status: 200, body: { token: 'cap-2', expiresAt: Date.now() + 60000, sessionId: 's', document: { name: 'sheet.iamp' }, instance: { id: 'instance-2' }, schema: 'iax.iam.view-event/1' } },
+    { status: 200, body: { token: 'cap-2', expiresAt: Date.now() + 60000, sessionId: 's', document: { name: 'sheet.iaxp' }, instance: { id: 'instance-2' }, schema: 'iax.iam.view-event/1' } },
   ], {}, async ({ bridge, bus, frame, fetchImpl, calls }) => {
     await bridge.start()
     deliver(bus, frame, event('e#1'))

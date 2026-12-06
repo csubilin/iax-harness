@@ -31,19 +31,22 @@
       "provenance": "builtin",
       "status": "active",
       "answersFor": [
-        ".iamp",
+        ".iaxp",
         ".iam",
-        ".iamh"
+        ".iamh",
+        ".iac",
+        ".iach"
       ],
       "nativePayload": [
         "IamDrawingView.wasm",
-        "IamMiningView.wasm"
+        "IamMiningView.wasm",
+        "IamCivilView.wasm"
       ],
       "profiles": [
         "web",
         "desktop"
       ],
-      "note": "One package, both domains: host/domains.ts is the table, and config.domains on the bundle row trims it to a subset."
+      "note": "host/domains.ts maps each file extension to its viewer. Set config.domains on the bundle row to enable a subset."
     },
     {
       "name": "@deepseek-ai/iam-import",

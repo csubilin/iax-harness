@@ -9,10 +9,10 @@ const drawing = await loadHost('views')
 const { ViewEventStore, validateViewEvent, VIEW_EVENT_SCHEMA } = drawing.events
 const { viewSelectionTool, viewRecentEditsTool } = drawing.tools
 
-const ADDRESS = 'dsh-resource://file/session/s/sheet.iamp'
+const ADDRESS = 'dsh-resource://file/session/s/sheet.iaxp'
 
 /** A store with one live page instance, and the binding that may write to it. */
-function harness(documentName = 'sheet.iamp') {
+function harness(documentName = 'sheet.iaxp') {
   const store = new ViewEventStore(() => undefined)
   const instance = store.openInstance({ kind: 'page', sessionId: 's', address: ADDRESS, documentName })
   const binding = {
@@ -30,7 +30,7 @@ function page(version, offset, refs, options = {}) {
     sequence: offset + 1,
     kind: 'selection.changed',
     view: { id: 'drawing.browse', domain: 'drawing', mode: 'browse', is3d: false },
-    document: { name: 'sheet.iamp', hasRevision: false },
+    document: { name: 'sheet.iaxp', hasRevision: false },
     selection: {
       version,
       count: options.count ?? refs.length,
@@ -250,7 +250,7 @@ test('the edits tool carries the gap a client had to report', async () => {
     eventId: 'e#1',
     kind: 'edit.committed',
     view: { id: 'drawing.browse', domain: 'drawing', mode: 'browse', is3d: false },
-    document: { name: 'sheet.iamp', hasRevision: false },
+    document: { name: 'sheet.iaxp', hasRevision: false },
     edit: { operation: 'erase', before: '1 object(s) affected', after: 'erase of 1 object', refs: [{ kind: 'handle', value: 'CE5' }], truncated: false },
   })
   const answer = await toolFor(store).edits.execute({}, EXEC)
@@ -267,7 +267,7 @@ test('an edit is never superseded by a newer selection', () => {
     eventId: 'e#1',
     kind: 'edit.committed',
     view: { id: 'drawing.browse', domain: 'drawing', mode: 'browse', is3d: false },
-    document: { name: 'sheet.iamp', hasRevision: false },
+    document: { name: 'sheet.iaxp', hasRevision: false },
     edit: { operation: 'erase', refs: [], truncated: false },
   })
   feed(store, binding, page(9, 0, ['A'], { count: 1, more: false }))

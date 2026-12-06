@@ -62,7 +62,7 @@
   限制在应用目录内，清除 `PYTHONHOME`/`PYTHONSTARTUP`，并拒绝超过 16 MiB 的
   workflow stdout；stderr 只保留尾部 1 MiB。
 - **成功运行后直接打开成果。** 结果里的 `run.result_path` 或 `artifacts[]` 指向
-  `.iam/.iamh/.iamp` 时，APP 自动用对应的查看器打开它（当前 exe
+  `.iam/.iamh/.iaxp` 时，APP 自动用对应的查看器打开它（当前 exe
   类型不符时用目录里的另一个），用户不需要手工去找文件；CSV/JSON/PNG 这类查看器
   画不了的结果仍留在结果对话框里（渲染功能的路径与尺寸写在结果里）。两个 exe 都在
   发布目录内，发布时缺一个就拒绝。
@@ -83,7 +83,7 @@
 
 | 功能 id | 来源插件 | 做什么 | 随包工具 |
 |---|---|---|---|
-| `import-document` | `@deepseek-ai/iam-import` | `.dwg/.dxf` → `.iamp`；`.dmb/.dmf/.dmg` → `.iamh/.iam/.iamp`，返回转换计数 | `IamImportTool`、`IaxDrawingImportTool` |
+| `import-document` | `@deepseek-ai/iam-import` | `.dwg/.dxf` → `.iaxp`；`.dmb/.dmf/.dmg` → `.iamh/.iam/.iaxp`，返回转换计数 | `IamImportTool`、`IaxDrawingImportTool` |
 | `render-document` | `@deepseek-ai/iam-render` | `.iam/.iamh` → PNG，可给尺寸、视角与整幅取景 | `IamNativeHeadlessMining` |
 
 生成的工作流自带 `source_sha256`，运行端按同一规则核对；程序被改过就拒绝运行。

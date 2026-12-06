@@ -19,7 +19,7 @@ and add it as `lib/client.js`.
 
 | Plugin | Kind | Answers for |
 |---|---|---|
-| `Views` | view | `.iamp` `.iam` `.iamh`, two wasm views |
+| `Views` | view | `.iaxp` `.iam` `.iamh`, two wasm views |
 | `Import` | **tool** | `import_mine`, `import_drawing`, `describe_drawing` |
 | `Render` | **tool** | `iam_render_document` |
 | `AlgorithmBridge` | **tool** | `iam_algorithm_search`, `iam_algorithm_describe`, `iam_mine_describe`, `iam_workflow_list`, `iam_workflow_run`, `iam_program_run` |
@@ -301,7 +301,7 @@ object per event:
   "sequence": 12,
   "kind": "edit.committed",
   "view":     { "id": "drawing.edit", "domain": "drawing", "mode": "edit", "is3d": false },
-  "document": { "name": "sheet.iamp", "hasRevision": false },
+  "document": { "name": "sheet.iaxp", "hasRevision": false },
   "edit":     { "operation": "erase", "before": "1 object(s) affected",
                 "after": "erase of 1 object", "refs": [...], "truncated": false }
 }
@@ -498,7 +498,7 @@ each is checkable in the sources named.
    available and the definitions are plain JSON Schema — the same arrangement
    `Import/host/import-and-describe-tools.ts` uses. The cost is that these files own their argument
    validation.
-6. **Formats are the platform's own, not DWG/OBJ.** `.iamp` for Drawing;
+6. **Formats are the platform's own, not DWG/OBJ.** `.iaxp` for Drawing;
    `.iam`/`.iamh` for Mining. `.iamh` is refused on the WebAssembly path
    with an explicit message, because that build links no HDF5.
 7. **The host half NAMES its refusals; it does not write them.** Anything the
@@ -683,7 +683,7 @@ Working and verified
   reaches nothing, and neither does a spent one);
 - **the real native editor reports through the real wire.** Measured 2026-10-07
   under Xvfb + lavapipe, listening exactly as `host/native.ts` listens and
-  spawning `IamDrawing --editable <a 5,725-entity .iamp>` with
+  spawning `IamDrawing --editable <a 5,725-entity .iaxp>` with
   `--iam-ipc`/`--iam-token`: the process connected and greeted, and then, driven
   with synthesized input, sent
 
@@ -728,7 +728,7 @@ The platform was brought up on Windows 11 against the fork at
   answers `200 application/wasm` at 10.6 MB.
 - **the `Import` tools resolve and run.** `resolveImportExecutablePath` finds both `.exe`s
   in `build\exe\win-native`, and through the plugin — not merely by hand —
-  `describe_drawing` projected a real 2,645-polyline `.iamp`, and `import_mine`
+  `describe_drawing` projected a real 2,645-polyline `.iaxp`, and `import_mine`
   converted a real 87 MB `.dmb` into an 8.1 MB `.iamh`, reporting
   `cells=1890967 fields=5 maxLevel=9` and `self-check: reload=0 storeBacked=1`.
 - **the importer names its product after the source.** `out` became optional and
@@ -737,13 +737,13 @@ The platform was brought up on Windows 11 against the fork at
   a name the model chose. Measured on a real DWG: the default product is
   byte-identical to the same conversion asked for with `out` spelled out. It is
   recorded here because the Windows session that found it did so through this
-  symptom — a call came back `+4120m_level_plan.iamp` for
+  symptom — a call came back `+4120m_level_plan.iaxp` for
   `+4120m中段平面图1.dwg`, and the preview's "File not found. It may have been
   moved or deleted." was that name, not a path: the same four documents resolve
   through `workspaceFiles.stat` and `readBytes` unchanged.
 - **a Windows path must not carry a backslash into a markdown link destination.**
   The same session then produced a second, subtler miss of the same kind: the
-  model linked `D:/…/workspace\+4120m中段平面图1.iamp`, and CommonMark eats a
+  model linked `D:/…/workspace\+4120m中段平面图1.iaxp`, and CommonMark eats a
   backslash before punctuation, so the `/` before the `+4120m` name vanished and
   the click asked for a path that has never existed. `<…>` does not protect it.
   The import tool now answers with a finished `link:` line (forward slashes, whole

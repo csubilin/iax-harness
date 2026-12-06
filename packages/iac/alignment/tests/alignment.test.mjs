@@ -231,14 +231,16 @@ test('a Loader composition exposes Civil queries and unregisters them on disposa
         ['iac_plot_profile', 'profile', { route_id: group.route_id, profile_id: profile.id, step_m: 2 }],
         ['iac_plot_section', 'cross_section', { group_id: group.id, line_index: 0 }],
       ]) {
-        assertInvalid(await invoke(name, { project_path, ...details, plot_path: 'relative.iacp' }), /absolute local .iacp/u)
-        const plot_path = join(directory, `图-${view}.iacp`)
+        assertInvalid(await invoke(name, { project_path, ...details, plot_path: 'relative.iaxp' }), /absolute local [.]iaxp/u)
+        assertInvalid(await invoke(name, { project_path, ...details, plot_path: join(directory, 'drawing.dwg') }), /absolute local [.]iaxp/u)
+        const plot_path = join(directory, `图-${view}.iaxp`)
         const { output_path, ...plot } = resultValue(await invoke(name, { project_path, ...details, plot_path }))
         assert.equal(output_path, plot_path)
         assert.equal(plot.view, view)
         assert.equal(plot.revision, inspected.revision)
         assert.ok(plot.polyline_count > 0)
         const bytes = await readFile(plot_path)
+        assert.equal(bytes.toString('ascii', 0, 4), 'IAXP')
         assert.deepEqual(resultValue(await invoke('iac_inspect_plot', { plot_path })), plot)
         assertInvalid(await invoke(name, { project_path, ...details, plot_path }), /Could not publish Civil file|File exists/u)
         assert.deepEqual(await readFile(plot_path), bytes)
@@ -314,7 +316,7 @@ async function verifyProjectEditing(directory, fixture, invoke, resultValue, ass
     project_id: creation.project_id, revision: '2', route_id: route.id, profile_id: profile.id,
     alignment: horizontal, profile: vertical,
   })
-  const plot = resultValue(await invoke('iac_plot_profile', { ...read, step_m: 2, plot_path: join(directory, '新设计纵断面.iacp') }))
+  const plot = resultValue(await invoke('iac_plot_profile', { ...read, step_m: 2, plot_path: join(directory, '新设计纵断面.iaxp') }))
   assert.equal(plot.revision, '2')
 
   const revision3 = join(directory, '改坡.iac')

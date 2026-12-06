@@ -197,8 +197,8 @@ const sectionResponse = object({
 
 const projectRevision = { project_id: string, revision: string }
 const resource: JsonSchemaNode = { type: 'string', enum: ['routes', 'profiles', 'tins', 'sample_line_groups', 'section_templates', 'corridors'] }
-const plotInput: JsonSchemaNode = { type: 'string', description: 'Absolute local path to a Civil .iacp drawing.' }
-const plotOutput: JsonSchemaNode = { type: 'string', description: 'Absolute local path for a new .iacp drawing. The parent directory must exist.' }
+const plotInput: JsonSchemaNode = { type: 'string', description: 'Absolute local path to a Civil .iaxp drawing.' }
+const plotOutput: JsonSchemaNode = { type: 'string', description: 'Absolute local path for a new .iaxp drawing. The parent directory must exist.' }
 const plotFields = {
   ...projectRevision, frame_id: string, subject_id: string, polyline_count: integer,
   view: { type: 'string', enum: ['plan', 'profile', 'cross_section'] } satisfies JsonSchemaNode,
@@ -269,7 +269,7 @@ interface CivilQuery {
   file?: { field: 'plot_path' | 'output_path', extensions: readonly string[], create?: true }
 }
 
-const createPlot = { field: 'plot_path', extensions: ['.iacp'], create: true } as const
+const createPlot = { field: 'plot_path', extensions: ['.iaxp'], create: true } as const
 const createProjectFile = { field: 'output_path', extensions: ['.iac', '.iach'], create: true } as const
 const projectTools: readonly CivilQuery[] = [
   {
@@ -360,28 +360,28 @@ const projectTools: readonly CivilQuery[] = [
   },
   {
     name: 'iac_plot_plan', operation: 'create_plot_plan',
-    description: 'Generate a plan drawing for a saved route as a new .iacp file. Returns the output path, source revision and drawing summary.',
+    description: 'Generate a plan drawing for a saved route as a new .iaxp file. Returns the output path, source revision and drawing summary.',
     parameters: object({ ...projectFile, route_id: string, step_m: plotStep, plot_path: plotOutput }),
     response: createdPlotResponse, file: createPlot,
   },
   {
     name: 'iac_plot_profile', operation: 'create_plot_profile',
-    description: 'Generate a longitudinal profile drawing for a saved route and its design profile as a new .iacp file.',
+    description: 'Generate a longitudinal profile drawing for a saved route and its design profile as a new .iaxp file.',
     parameters: object({ ...projectFile, route_id: string, profile_id: string, step_m: plotStep, plot_path: plotOutput }),
     response: createdPlotResponse, file: createPlot,
   },
   {
     name: 'iac_plot_section', operation: 'create_plot_section',
-    description: 'Generate an existing and design cross-section drawing at one saved sample line as a new .iacp file.',
+    description: 'Generate an existing and design cross-section drawing at one saved sample line as a new .iaxp file.',
     parameters: object({ ...projectFile, group_id: string, plot_path: plotOutput,
       line_index: { type: 'integer', description: 'Zero-based index within the sample-line group.' } }),
     response: createdPlotResponse, file: createPlot,
   },
   {
     name: 'iac_inspect_plot', operation: 'inspect_plot',
-    description: 'Validate an existing .iacp drawing and report its view, source project, revision, subject and polyline count.',
+    description: 'Validate an existing .iaxp drawing and report its view, source project, revision, subject and polyline count.',
     parameters: object({ plot_path: plotInput }), response: plotResponse,
-    file: { field: 'plot_path', extensions: ['.iacp'] },
+    file: { field: 'plot_path', extensions: ['.iaxp'] },
   },
   {
     name: 'iac_export_ifc', operation: 'create_ifc',

@@ -59,7 +59,7 @@ export const VIEW_DOMAINS: readonly ViewDomain[] = [
     id: 'drawing',
     route: '/iam-drawingview',
     page: 'IamDrawingView.html',
-    extensions: ['iamp'],
+    extensions: ['iaxp'],
     toolPrefix: 'iam_drawing',
     describeTool: 'describe_drawing',
     previewId: '@deepseek-ai/iam-drawingview',
@@ -84,12 +84,12 @@ export const VIEW_DOMAINS: readonly ViewDomain[] = [
   },
   {
     // Read-only: the Civil view has no edit mode and no harness tools. Its
-    // `.iach` store is read in the browser by the wasm HDF5 path, so all three
+    // `.iach` store is read in the browser by the wasm HDF5 path, so both
     // containers go to the ordinary preview rather than a columnar pane.
     id: 'civil',
     route: '/iam-civilview',
     page: 'IamCivilView.html',
-    extensions: ['iac', 'iach', 'iacp'],
+    extensions: ['iac', 'iach'],
     toolPrefix: 'iam_civil',
     previewId: '@deepseek-ai/iam-civilview',
     frameTitle: { browse: 'Civil 3D Browse', edit: 'Civil 3D Browse' },

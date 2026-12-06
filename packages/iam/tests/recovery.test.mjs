@@ -6,10 +6,11 @@ import { test } from 'node:test'
 import vm from 'node:vm'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const repoRoot = resolve(here, '..', '..', '..')
+const platformRoot = process.env.IAX_PLATFORM_ROOT ?? resolve(here, '../../../../IAX')
+const viewsDirectory = process.env.IAX_WASM_VIEWS ?? join(platformRoot, 'build', 'bin', 'wasm', 'views')
 const PAGES = {
-  drawing: join(repoRoot, 'build', 'bin', 'wasm', 'views', 'IamDrawingView.html'),
-  mining: join(repoRoot, 'build', 'bin', 'wasm', 'views', 'IamMiningView.html'),
+  drawing: join(viewsDirectory, 'IamDrawingView.html'),
+  mining: join(viewsDirectory, 'IamMiningView.html'),
 }
 
 /**
@@ -168,10 +169,10 @@ test('an autosave made after Browse→Edit is found by a reload in Edit', { skip
 
   // ---- the session: opened in Browse, switched to Edit, worked in ----
   const first = loadPage(drawingPage, { search: '?editable=0', indexedDB })
-  first.shell.setDocument('sheet.iamp')
+  first.shell.setDocument('sheet.iaxp')
   first.shell.setEditable(true)
   assert.equal(first.shell.isEditable(), true)
-  await first.shell.storeDocument(new Uint8Array([1, 2, 3]), 'sheet.iamp', 1)
+  await first.shell.storeDocument(new Uint8Array([1, 2, 3]), 'sheet.iaxp', 1)
   await settle()
 
   const keys = [...indexedDB.records.keys()]
@@ -180,48 +181,48 @@ test('an autosave made after Browse→Edit is found by a reload in Edit', { skip
     keys[0].endsWith(':edit'),
     `the autosave was filed under ${JSON.stringify(keys[0])}, so a reload in Edit would not find it`,
   )
-  assert.ok(keys[0].includes('sheet.iamp'), 'the record is not bound to the document')
+  assert.ok(keys[0].includes('sheet.iaxp'), 'the record is not bound to the document')
 
   // ---- the reload: a fresh page, in Edit, on the same document ----
   const second = loadPage(drawingPage, { search: '?editable=1', indexedDB })
   assert.equal(second.shell.isEditable(), true)
   // What the embedder does when it opens the document, and what re-checks the
   // store for this document and mode.
-  second.shell.setDocument('sheet.iamp')
+  second.shell.setDocument('sheet.iaxp')
   await settle()
 
   assert.equal(second.element('recovery').hidden, false, 'the reload in Edit did not offer the recovery')
-  assert.match(second.element('recovery-text').textContent, /sheet\.iamp/)
+  assert.match(second.element('recovery-text').textContent, /sheet\.iaxp/)
 })
 
 test('two documents in one mode do not share a recovery slot', { skip }, async () => {
   const indexedDB = fakeIndexedDb()
   const page = loadPage(drawingPage, { search: '?editable=1', indexedDB })
 
-  page.shell.setDocument('first.iamp')
-  await page.shell.storeDocument(new Uint8Array([1]), 'first.iamp', 1)
+  page.shell.setDocument('first.iaxp')
+  await page.shell.storeDocument(new Uint8Array([1]), 'first.iaxp', 1)
   await settle()
-  page.shell.setDocument('second.iamp')
-  await page.shell.storeDocument(new Uint8Array([2]), 'second.iamp', 1)
+  page.shell.setDocument('second.iaxp')
+  await page.shell.storeDocument(new Uint8Array([2]), 'second.iaxp', 1)
   await settle()
 
   const keys = [...indexedDB.records.keys()].sort()
   assert.equal(keys.length, 2, 'the second document overwrote the first one\'s recovery copy')
-  assert.ok(keys.some((key) => key.includes('first.iamp')))
-  assert.ok(keys.some((key) => key.includes('second.iamp')))
+  assert.ok(keys.some((key) => key.includes('first.iaxp')))
+  assert.ok(keys.some((key) => key.includes('second.iaxp')))
 
   // And the prompt follows the document the page is showing.
   const reload = loadPage(drawingPage, { search: '?editable=1', indexedDB })
-  reload.shell.setDocument('first.iamp')
+  reload.shell.setDocument('first.iaxp')
   await settle()
   assert.equal(reload.element('recovery').hidden, false)
-  assert.match(reload.element('recovery-text').textContent, /first\.iamp/)
+  assert.match(reload.element('recovery-text').textContent, /first\.iaxp/)
 })
 
 test('a mode switch with nothing to recover leaves the prompt down', { skip }, async () => {
   const indexedDB = fakeIndexedDb()
   const page = loadPage(drawingPage, { search: '?editable=0', indexedDB })
-  page.shell.setDocument('sheet.iamp')
+  page.shell.setDocument('sheet.iaxp')
   await settle()
   page.shell.setEditable(true)
   await settle()

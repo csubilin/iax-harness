@@ -164,7 +164,7 @@ export function resolveWorkspaceFile(sessionRootOf: SessionRootLookup, address: 
   } catch {
     return { error: `工作区里没有这个文件：${relative}` }
   }
-  // The check a symlink makes necessary: `note.iamp` inside the workspace may BE
+  // The check a symlink makes necessary: `note.iaxp` inside the workspace may BE
   // a symlink to `~/.ssh/id_rsa`, and `resolve` cannot see that.
   if (!within(realRoot, realPath)) {
     return { error: '这个路径是一个指向工作区之外的符号链接。' }
