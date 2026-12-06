@@ -21,6 +21,7 @@ import { en, NAMESPACE, zh } from './locales'
 const TITLE_KEY: Record<ViewDomain['id'], string> = {
   drawing: 'previewTitleDrawing',
   mining: 'previewTitleMining',
+  civil: 'previewTitleCivil',
 }
 
 export const inject = ['slots', 'documentPreviews', 'locale', 'sidebarRight']

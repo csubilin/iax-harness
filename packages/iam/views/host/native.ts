@@ -29,6 +29,7 @@ const GREETING_TIMEOUT_MS = 10_000
 const EXECUTABLES = {
   drawing: 'IamDrawing',
   mining: 'IamMining',
+  civil: 'IamCivil',
 } as const
 
 export type NativeDomain = keyof typeof EXECUTABLES

@@ -15,6 +15,7 @@ export const zh = {
   // The preview's title, in the document pane's tab bar.
   previewTitleDrawing: '绘图 2D',
   previewTitleMining: '矿山 3D',
+  previewTitleCivil: '土木 3D',
 
   // Starting up, and the three ways a view can fail to.
   preparing: '正在准备视图…',
@@ -124,6 +125,7 @@ export const zh = {
 export const en = {
   previewTitleDrawing: 'Drawing 2D',
   previewTitleMining: 'Mining 3D',
+  previewTitleCivil: 'Civil 3D',
 
   preparing: 'Preparing the view…',
   failedNoAdapter:

@@ -1,6 +1,6 @@
 export interface ViewDomain {
   /** The domain token the event schema, the tools and the native bridge use. */
-  readonly id: 'drawing' | 'mining'
+  readonly id: 'drawing' | 'mining' | 'civil'
   /** The route prefix this domain's files and endpoints are served under. */
   readonly route: string
   /** The page in `vendor/` that the preview embeds. */
@@ -29,7 +29,7 @@ export interface ViewDomain {
    * would send a model after a tool that is not in its table. That is the same
    * shape as the two bugs this file exists to stop, so the names live here.
    */
-  readonly describeTool: string
+  readonly describeTool?: string
   /**
    * The tool that OPENS one of this domain's documents in the pane, where the
    * domain's repository publishes one.
@@ -81,6 +81,18 @@ export const VIEW_DOMAINS: readonly ViewDomain[] = [
     previewId: '@deepseek-ai/iam-miningview',
     columnarPreviewId: '@deepseek-ai/iam-miningview-columnar',
     frameTitle: { browse: 'Mining 3D Browse', edit: 'Mining 3D Edit' },
+  },
+  {
+    // Read-only: the Civil view has no edit mode and no harness tools. Its
+    // `.iach` store is read in the browser by the wasm HDF5 path, so all three
+    // containers go to the ordinary preview rather than a columnar pane.
+    id: 'civil',
+    route: '/iam-civilview',
+    page: 'IamCivilView.html',
+    extensions: ['iac', 'iach', 'iacp'],
+    toolPrefix: 'iam_civil',
+    previewId: '@deepseek-ai/iam-civilview',
+    frameTitle: { browse: 'Civil 3D Browse', edit: 'Civil 3D Browse' },
   },
 ]
 

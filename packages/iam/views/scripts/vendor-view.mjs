@@ -8,9 +8,9 @@ const root = resolve(here, '..')
 
 const SOURCE =
   process.argv[2] ?? process.env.IAX_WASM_VIEWS ?? resolve(root, '..', '..', '..', 'build', 'bin', 'wasm', 'views')
-// Both domains, because one package serves both.  The list mirrors
-// host/domains.ts; each name is a wasm target's own output name.
-const VIEWS = ['IamDrawingView', 'IamMiningView']
+// Every domain this package serves.  The list mirrors host/domains.ts; each
+// name is a wasm target's own output name.
+const VIEWS = ['IamDrawingView', 'IamMiningView', 'IamCivilView']
 const SUFFIXES = ['.html', '.js', '.wasm', '.data']
 
 // Emscripten embeds the build machine's absolute .data path as a cache key and a
