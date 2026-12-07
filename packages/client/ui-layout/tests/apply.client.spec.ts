@@ -27,6 +27,7 @@ beforeEach(() => {
   originalDarkTheme = document.body.getAttribute('data-ds-dark-theme')
   originalThemeMetadata = [...document.head.querySelectorAll('meta[name="theme-color"]')]
   originalThemeMetadata.forEach((node) => { node.remove() })
+  localStorage.clear()
   vi.stubGlobal('innerWidth', 1920)
 })
 
@@ -146,6 +147,25 @@ describe('ui-layout client apply', () => {
     const pending = layout.beginNavigation()
     await fiber.dispose()
     expect(pending.aborted).toBe(true)
+  })
+
+  it('restores column widths and the collapsed sidebar on the next load', async () => {
+    const first = await bench()
+    const firstFiber = first.ctx.plugin({ inject: [...inject], apply })
+    await firstFiber.await()
+    const firstHandle = first.slots.entries('root')[0]!.store as ReturnType<typeof createLayoutStore>
+    const instance = firstHandle.create()
+    instance.actions.setSidebar(360)
+    instance.actions.setRightbar(520)
+    instance.actions.toggleSidebar()
+    await firstFiber.dispose()
+
+    const second = await bench()
+    const secondFiber = second.ctx.plugin({ inject: [...inject], apply })
+    await secondFiber.await()
+    const restored = (second.slots.entries('root')[0]!.store as ReturnType<typeof createLayoutStore>)
+      .create().getSnapshot().layoutInfo
+    expect(restored).toMatchObject({ sidebar: 0, sidebarWidth: 360, rightbar: 520 })
   })
 
   it('theme presenter applies the initial snapshot, follows theme/change, and unwinds on dispose', async () => {

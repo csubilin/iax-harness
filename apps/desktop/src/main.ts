@@ -23,6 +23,7 @@ import {
   nativeImage,
   nativeTheme,
   protocol,
+  screen,
   session,
   shell,
   type IpcMainEvent,
@@ -74,6 +75,10 @@ import { DesktopUpdateOverlays } from './update-overlay.ts'
 import { DesktopQuitConfirmation } from './quit-confirmation.ts'
 import { DesktopTray } from './tray.ts'
 import { DesktopBackgroundNotice } from './background-notice.ts'
+import {
+  overlapsAnyDisplay, readWindowState, WINDOW_DEFAULT_HEIGHT, WINDOW_DEFAULT_WIDTH, WINDOW_MIN_HEIGHT, WINDOW_MIN_WIDTH,
+  writeWindowState,
+} from './window-state.ts'
 
 let focusPrimaryWindow = (): void => {}
 let stopForRecovery = async (): Promise<void> => { await stopOperationReports() }
@@ -400,11 +405,17 @@ function platformLoginUrl(authorizeUrl: string): string {
 
 function createWindow(preload: string, show = false, primary = false): BrowserWindow {
   const icon = windowIconPath()
+  // The primary window reopens where it was left. A saved position that no
+  // connected display shows is dropped (its monitor may be gone); the size is
+  // still restored because the window remains usable at any position.
+  const saved = primary ? readWindowState(app.getPath('userData')) : undefined
+  const visible = saved !== undefined && overlapsAnyDisplay(saved.bounds, screen.getAllDisplays().map(display => display.workArea))
   const window = new BrowserWindow({
-    width: 1280,
-    height: 820,
-    minWidth: 520,
-    minHeight: 600,
+    width: saved?.bounds.width ?? WINDOW_DEFAULT_WIDTH,
+    height: saved?.bounds.height ?? WINDOW_DEFAULT_HEIGHT,
+    ...(saved === undefined || !visible ? {} : { x: saved.bounds.x, y: saved.bounds.y }),
+    minWidth: WINDOW_MIN_WIDTH,
+    minHeight: WINDOW_MIN_HEIGHT,
     show,
     ...(icon === undefined ? {} : { icon }),
     ...(process.platform === 'win32' && primary ? {
@@ -437,6 +448,15 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
       devTools: true,
     },
   })
+  if (saved?.maximized === true) window.maximize()
+  if (primary) {
+    // The close event also fires when the window only hides; recording the
+    // normal bounds there keeps the next show and the next launch consistent.
+    window.on('close', () => {
+      if (window.isDestroyed()) return
+      writeWindowState(app.getPath('userData'), { bounds: window.getNormalBounds(), maximized: window.isMaximized() })
+    })
+  }
   window.webContents.setWindowOpenHandler(({ url }) => {
     if (['http:', 'https:'].includes(new URL(url).protocol)) void shell.openExternal(url)
     return { action: 'deny' }

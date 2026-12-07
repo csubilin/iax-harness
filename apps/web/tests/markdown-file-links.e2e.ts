@@ -23,9 +23,16 @@ const PNG = Buffer.from(
   'base64',
 )
 
+/** The frame remembers a collapsed sidebar across reloads; these cases navigate its Session tree. */
+async function reload(page: Page): Promise<void> {
+  await page.reload({ waitUntil: 'load' })
+  const open = page.getByRole('button', { name: 'Open sidebar', exact: true })
+  if (await open.isVisible()) await open.click()
+}
+
 /** A restored preview resolves its Host path after the document's load event. */
 async function reloadPreview(page: Page, column: Locator, absolutePath: string): Promise<void> {
-  await page.reload({ waitUntil: 'load' })
+  await reload(page)
   await column.getByText(absolutePath, { exact: true }).waitFor()
   expect(await column.locator('[data-textpreview-path]').textContent()).toBe(absolutePath)
 }
@@ -239,7 +246,7 @@ describe('web e2e: Markdown file links', () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-colon-file-links'))
     const fixture = new URL('./fixtures/markdown-colon-file-links/session.v3.jsonl', import.meta.url)
     const id = await seedSession(scaffold, await readFile(fixture, 'utf8'), 'colon-file-links')
-    await page.reload({ waitUntil: 'load' })
+    await reload(page)
     const workspace = page.getByRole('treeitem').first()
     await workspace.waitFor()
     if (await workspace.getAttribute('aria-expanded') !== 'true') await workspace.click()
@@ -290,7 +297,7 @@ describe('web e2e: Markdown file links', () => {
     await writeFile(join(scaffold.workspaceCwd, 'parent.txt'),
       Array.from({ length: 60 }, (_, i) => `parent line ${i + 1}\n`).join(''))
     const id = await seedSession(scaffold, await parentPathFixture(path), 'parent-file-links')
-    await page.reload({ waitUntil: 'load' })
+    await reload(page)
     const workspace = page.getByRole('treeitem').first()
     await workspace.waitFor()
     if (await workspace.getAttribute('aria-expanded') !== 'true') await workspace.click()
@@ -337,7 +344,7 @@ describe('web e2e: Markdown file links', () => {
     const id = await seedSession(scaffold, await movedDirectoryFixture('Directory links', [
       { reply: '[Source directory](src)' },
     ]), 'directory-file-links')
-    await page.reload({ waitUntil: 'load' })
+    await reload(page)
     const workspace = page.getByRole('treeitem').first()
     await workspace.waitFor()
     if (await workspace.getAttribute('aria-expanded') !== 'true') await workspace.click()
@@ -375,7 +382,7 @@ describe('web e2e: Markdown file links', () => {
     const id = await seedSession(scaffold, await movedDirectoryFixture('Changed directory links', [
       { cwd: '{{cwd}}/.agents/worktrees/w', reply: '[Worktree notes](notes.txt)\n\n![Worktree chart](chart.png)' },
     ]), 'changed-directory-file-links')
-    await page.reload({ waitUntil: 'load' })
+    await reload(page)
     const workspace = page.getByRole('treeitem').first()
     await workspace.waitFor()
     if (await workspace.getAttribute('aria-expanded') !== 'true') await workspace.click()
@@ -408,7 +415,7 @@ describe('web e2e: Markdown file links', () => {
       },
       { cwd: '{{cwd}}', reply: 'Back in the original checkout.' },
     ]), 'moved-directory-file-links')
-    await page.reload({ waitUntil: 'load' })
+    await reload(page)
     const workspace = page.getByRole('treeitem').first()
     await workspace.waitFor()
     if (await workspace.getAttribute('aria-expanded') !== 'true') await workspace.click()

@@ -118,11 +118,15 @@ const harness = await vi.hoisted(async () => {
     readonly restore = vi.fn()
     readonly setSize = vi.fn()
     readonly getBounds = vi.fn(() => ({ x: 0, y: 0, width: 800, height: 700 }))
+    readonly getNormalBounds = vi.fn(() => this.getBounds())
+    maximized = false
+    isMaximized() { return this.maximized }
+    readonly maximize = vi.fn(() => { this.maximized = true })
     readonly setMinimumSize = vi.fn()
     readonly setTitleBarOverlay = vi.fn()
     readonly setVibrancy = vi.fn()
     readonly setBackgroundColor = vi.fn()
-    constructor(readonly options: { show: boolean; modal?: boolean }) {
+    constructor(readonly options: { show: boolean; modal?: boolean; width?: number; height?: number; x?: number; y?: number }) {
       super(); if (windowFailure !== undefined) throw windowFailure; windows.push(this)
     }
     isDestroyed() { return this.destroyed }
@@ -352,6 +356,7 @@ vi.mock('electron', () => ({
     setPermissionCheckHandler: vi.fn(), setPermissionRequestHandler: vi.fn(), webRequest: { onBeforeSendHeaders: harness.socketHeaders },
   } },
   protocol: { registerSchemesAsPrivileged: vi.fn(), handle: harness.protocolHandle },
+  screen: { getAllDisplays: () => [{ workArea: { x: 0, y: 0, width: 1920, height: 1080 } }] },
   powerMonitor: harness.powerMonitor,
   Tray: harness.FakeTray,
   nativeImage: { createFromPath: (path: string) => ({ path }) },
@@ -1769,6 +1774,39 @@ describe('desktop main startup', () => {
     await harness.navigated.promise
     return harness.hosts[0]!
   }
+
+  it('restores the primary window bounds and maximized state', async () => {
+    writeFileSync(join(harness.app.getPath('userData'), 'window-state.json'), JSON.stringify({
+      bounds: { x: 40, y: 50, width: 1100, height: 700 }, maximized: true,
+    }))
+    await readyForUpdate()
+    const window = harness.windows[0]!
+    expect(window.options).toMatchObject({ x: 40, y: 50, width: 1100, height: 700 })
+    expect(window.maximize).toHaveBeenCalledOnce()
+  })
+
+  it('restores the saved size but drops a position no display shows', async () => {
+    writeFileSync(join(harness.app.getPath('userData'), 'window-state.json'), JSON.stringify({
+      bounds: { x: 5000, y: 5000, width: 1000, height: 700 }, maximized: false,
+    }))
+    await readyForUpdate()
+    const window = harness.windows[0]!
+    expect(window.options).toMatchObject({ width: 1000, height: 700 })
+    expect(window.options).not.toHaveProperty('x')
+    expect(window.options).not.toHaveProperty('y')
+    expect(window.maximize).not.toHaveBeenCalled()
+  })
+
+  it('saves the primary window normal bounds when it closes', async () => {
+    await readyForUpdate()
+    const window = harness.windows[0]!
+    window.getBounds.mockReturnValue({ x: 12, y: 34, width: 1000, height: 720 })
+    window.maximized = true
+    window.close()
+    expect(JSON.parse(readFileSync(join(harness.app.getPath('userData'), 'window-state.json'), 'utf8'))).toEqual({
+      bounds: { x: 12, y: 34, width: 1000, height: 720 }, maximized: true,
+    })
+  })
 
   it.each([
     ['win32', ['--updated'], true],

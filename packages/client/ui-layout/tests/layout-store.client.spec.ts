@@ -14,6 +14,7 @@ describe('createLayoutStore', () => {
       panelInfo: { activePanelId: null },
       layoutInfo: {
         sidebar: 280,
+        sidebarWidth: 280,
         viewportWidth: 1920,
         narrowExpanded: false,
         rightbar: null,
@@ -44,13 +45,13 @@ describe('createLayoutStore', () => {
     expect(store.getSnapshot().layoutInfo.sidebar).toBe(420)
   })
 
-  it('toggles the wide sidebar between closed and default width', () => {
+  it('toggles the wide sidebar between closed and its last expanded width', () => {
     const { store, actions } = createLayoutStore().create()
     actions.setSidebar(400)
     actions.toggleSidebar()
-    expect(store.getSnapshot().layoutInfo.sidebar).toBe(0)
+    expect(store.getSnapshot().layoutInfo).toMatchObject({ sidebar: 0, sidebarWidth: 400 })
     actions.toggleSidebar()
-    expect(store.getSnapshot().layoutInfo.sidebar).toBe(280)
+    expect(store.getSnapshot().layoutInfo).toMatchObject({ sidebar: 400, sidebarWidth: 400 })
   })
 
   it('keeps the sidebar preference while toggling its narrow override', () => {

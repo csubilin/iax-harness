@@ -16,6 +16,7 @@ import type { HostObservable, SnapshotSelectorHook } from '@deepseek-ai/dsh-clie
 import type { PanelInfo } from './service.ts'
 import { AppFrame } from './AppFrame.tsx'
 import type { AppFrameInjected } from './AppFrame.tsx'
+import { readFrameLayout, writeFrameLayout } from './persistence.ts'
 import { createLayoutStore } from './stores.ts'
 import { LayoutController } from './service.ts'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
@@ -181,6 +182,23 @@ export function apply(ctx: ClientContext): void {
     }
     const handle = createLayoutStore()
     const instance = handle.create()
+    // Column widths and the collapsed sidebar are browser-local preferences;
+    // the right panel's expansion stays with each Session's layout.
+    const saved = readFrameLayout()
+    if (saved !== undefined) {
+      instance.store.set({
+        ...instance.getSnapshot(),
+        layoutInfo: { ...instance.getSnapshot().layoutInfo, ...saved },
+      })
+    }
+    const initial = instance.getSnapshot().layoutInfo
+    let persisted = { sidebar: initial.sidebar, sidebarWidth: initial.sidebarWidth, rightbar: initial.rightbar }
+    const disposePersistence = instance.subscribe(() => {
+      const { sidebar, sidebarWidth, rightbar } = instance.getSnapshot().layoutInfo
+      if (persisted.sidebar === sidebar && persisted.sidebarWidth === sidebarWidth && persisted.rightbar === rightbar) return
+      persisted = { sidebar, sidebarWidth, rightbar }
+      writeFrameLayout(persisted)
+    })
     const store: typeof handle = { ...handle, create: () => instance }
     const retainMainPanels = (): void => {
       instance.actions.retainMainPanels(ctx.slots.entries('main').flatMap(entry =>
@@ -232,6 +250,7 @@ export function apply(ctx: ClientContext): void {
       disposeShortcut()
       layout.dispose()
       disposePanels()
+      disposePersistence()
       disposeRegistration()
       disposePanelInfo()
       // provide()'s disposer settles asynchronously; teardown is synchronous fire-and-forget.
