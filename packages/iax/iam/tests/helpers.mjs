@@ -29,10 +29,9 @@ export const VIEW_PACKAGES = ['views']
  * Separate from VIEW_PACKAGES because they are a different SHAPE, not a
  * different kind of thing: a tool package has no `lib/events.js` and no
  * `lib/address.js`, so `loadHost` below -- which imports those four by name --
- * cannot load one. `Import` is deliberately absent: it needs a build's native
- * executables, and the suite does not have them.
+ * cannot load one.
  */
-export const TOOL_PACKAGES = ['algorithm-bridge', 'capability-forge', 'app-publisher', 'mining-repository', 'render']
+export const TOOL_PACKAGES = ['algorithm-bridge', 'capability-forge', 'app-publisher', 'mining-repository', 'render', 'import']
 
 /**
  * Locate the TypeScript compiler, the same way `scripts/build.mjs` does.

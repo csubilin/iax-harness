@@ -51,8 +51,9 @@ function requireNativeViewers(): void {
     join(native, 'IamMining.exe'),
     // iam_render_document resolves this one from the same directory.
     join(native, 'IamNativeHeadlessMining.exe'),
-    // import_mine and describe_drawing resolve these three from it too.
+    // The import and drawing-query tools resolve their executables here.
     join(native, 'IamImportTool.exe'),
+    join(native, 'IaxMiningDataImportTool.exe'),
     join(native, 'IaxDrawingImportTool.exe'),
     join(native, 'IaxDrawingQuery.exe'),
     // The Civil adapters: route queries and project operations.

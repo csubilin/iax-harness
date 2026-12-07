@@ -70,6 +70,7 @@ const COMPILER_OPTIONS = {
 const HOST_MODULE_SOURCE_PATHS = [
   'host/index.ts',
   'host/import-and-describe-tools.ts',
+  'host/mining-import-request.ts',
   'host/native-tool-process.ts',
   'host/native-tool-paths.ts',
 ]

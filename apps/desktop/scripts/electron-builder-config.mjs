@@ -206,7 +206,7 @@ export function createElectronBuilderConfig(
       ...(packagesWindows ? [
         { from: iaxNative, to: 'iax-native/win-x64',
           filter: ['*.dll', 'IamDrawing.exe', 'IamMining.exe', 'IamCivil.exe', 'IamNativeHeadlessMining.exe',
-            'IamImportTool.exe', 'IaxDrawingImportTool.exe', 'IaxDrawingQuery.exe',
+            'IamImportTool.exe', 'IaxMiningDataImportTool.exe', 'IaxDrawingImportTool.exe', 'IaxDrawingQuery.exe',
             'IacProjectTool.exe', 'IacAlignmentTool.exe'] },
         { from: env.IAX_RESOURCE ?? join(iaxRoot, 'resource'), to: 'iax-native/win-x64/resource',
           filter: ['**/*', '!fonts', '!fonts/**'] },

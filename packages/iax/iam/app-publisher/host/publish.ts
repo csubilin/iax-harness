@@ -77,7 +77,7 @@ export const APP_FUNCTIONS: readonly AppFunction[] = [
     id: 'import-document',
     label: { en: 'Import', zh: '导入' },
     group: { en: 'Tools', zh: '工具' },
-    executables: ['IamImportTool', 'IaxDrawingImportTool'],
+    executables: ['IamImportTool', 'IaxDrawingImportTool', 'IaxMiningDataImportTool'],
   },
   {
     id: 'render-document',
@@ -208,7 +208,7 @@ export const APP_SCHEMA_VERSION = 1
 
 /** The input kinds the native dialog draws. Mirrors the forge's kind list. */
 const SUPPORTED_INPUT_KINDS = new Set([
-  'path', 'resource-id', 'enum', 'number', 'list', 'material-label', 'boolean',
+  'path', 'resource-id', 'enum', 'number', 'list', 'material-label', 'boolean', 'text',
 ])
 
 function isObject(value: unknown): value is Record<string, unknown> {

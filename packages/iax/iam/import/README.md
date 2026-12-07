@@ -1,12 +1,11 @@
 # The platform's importers as a DeepSeek Harness plugin
 
-One Harness plugin bundle that puts the two out-of-process importers —
-`IamImportTool` and `IaxDrawingImportTool` — in front of an agent, a PTC
-script, or a headless run.
+One Harness plugin bundle exposes the native mining and drawing importers to
+agents, PTC scripts and headless runs.
 
 | Tool | Reads | Writes |
 |---|---|---|
-| `import_mine` | `.dmb` block model, `.dmf` and `.dmg` drawing databases | `.iamh` store, or `.iam` / `.iaxp` for the selected part |
+| `import_mine` | Dimine, DataMine, MicroMine, Surpac, MineSight and 3DMine | `.iam`, `.iamh`, or `.iaxp` for the Dimine drawing part |
 | `import_drawing` | `.dwg`, `.dxf` | `.iaxp`, this platform's own drawing format |
 | `describe_drawing` | `.iaxp`, attached Drawing document or selection | nothing — `scope=structure` returns the existing file projection; `scope=entities` returns common paged entity JSON |
 
@@ -14,6 +13,41 @@ Entity queries accept `source=file|document|selection`. File queries use `path`
 (legacy `source=<absolute path>` still works). Document/selection queries need
 the Views plugin and a mounted Drawing view; absence returns `no_view`.
 See [entity query parameters, provenance and reproduction](../../../Mining/Plot/README.entity-query.md).
+
+## Mining import arguments
+
+| `format` | Inputs and companion handling |
+|---|---|
+| `dimine` | One `.dmb`, `.dmf` or `.dmg`. Use `part: "drawing"` for the drawing half of a `.dmf` or `.dmg`. |
+| `datamine` | One `.dm` point table with a `.dm` triangle table in `companion`. |
+| `micromine` | A `.dat` point table with its `.dat` triangle table in `companion`, `.str` files, or a directory containing discoverable pairs and strings. |
+| `surpac` | `.str` and `.dtm`. A DTM resolves its STR from the same directory. |
+| `minesight` | `.msr` and its optional color map XML when present beside it. |
+| `3dmine` | `.3dm` surfaces and solids, `.3ds` strings, and `.blk` block models. A block-only file selection defaults to `.iamh`. Use `.iam` for mixed geometry. |
+
+Pass an absolute `source` path. Auto-detection uses the extension. A `.str`
+file needs an explicit `format` because two providers use that extension.
+Use `sourceMode: "directory"` with an explicit format for recursive discovery
+in MicroMine, Surpac, MineSight and 3DMine. Use `additionalSources` for a
+file selection. Both modes that can combine multiple files require `out`.
+Single-file imports default to the source stem and an appropriate extension.
+
+`projectId`, `projectName` and `metresPerUnit` apply to the five external
+formats. Setting the scale records the physical size of each coordinate unit
+and preserves source coordinate values. `maxCells` and `batchRows` apply to
+3DMine `.blk` and Dimine `.dmb`. Use `overwrite: true` to replace an existing
+external-format result. Dimine keeps its previous default of replacing it.
+
+```json
+{
+  "format": "datamine",
+  "source": "D:/data/points.dm",
+  "companion": "D:/data/triangles.dm",
+  "out": "D:/data/mine.iam",
+  "projectName": "Mine survey",
+  "metresPerUnit": 1
+}
+```
 
 ## Why a tool plugin and not a preview
 
@@ -56,11 +90,9 @@ watcher is off by default in the shipped profiles.
 
 In order, and the first hit wins:
 
-1. `IAM_IMPORT_TOOL` / `IAX_DRAWING_IMPORT_TOOL` — the same two variables
-   `IamNativeHost.cpp`'s `importToolPath()` reads, spelled identically so one
-   variable moves both callers. **An explicit but wrong path fails immediately**
-   rather than falling through to the guess below, because a typo that silently
-   works is worse than one that does not.
+1. `IAM_IMPORT_TOOL` for Dimine, `IAX_MINING_DATA_IMPORT_TOOL` for the other
+   mining formats and `IAX_DRAWING_IMPORT_TOOL` for drawings. An invalid
+   explicit path causes lookup to fail immediately.
 2. `config.toolsDir` from this bundle's row in a profile patch.
 3. The native build's executable directory, derived from this file's own
    location — `<repo>/build/bin/linux-native/` on Linux, and
@@ -93,7 +125,7 @@ plugin calls `spawn` and reads an exit code, and does nothing else with the chil
 Three consequences worth stating, because each is a finding rather than a
 preference:
 
-1. **stdout is not parsed.** Both importers write `key=value` counts to
+1. The importers write `key=value` counts to
    `<out>.report` beside their product. The vendor reader prints to stdout on its
    own schedule and in its own encoding — measured, two GBK lines arrived before
    the tool's first line on the missing-file path. The report is the protocol;
@@ -102,10 +134,9 @@ preference:
    `ok` is false, with `exitCode` or `signal` explaining which. Only an import
    that could not be *attempted* throws — a missing executable, or a malformed
    call.
-3. **The report is deleted before the run, not only after it.** Otherwise a run
-   that fails before writing one would report the previous run's counts as its
-   own — the stale-product failure `IamNativeHost.cpp` defends against with a
-   modification-time check, settled here for free.
+3. Each import stages its document and report in a private directory beside the
+   destination. A successful process publishes the document in one filesystem
+   operation. Failure and cancellation clean up the current run's staging files.
 
 ## The background branch
 
@@ -196,6 +227,7 @@ writer:
 | `drawingHalf` | `IamImportTool --part drawing` | `.iaxp` — the plan geometry in a `.dmf` |
 | `miningHalf` | `IamImportTool --part mining` | `.iam` — the mine in a `.dmf` |
 | `blockModel` | `IamImportTool` on a `.dmb` | `.iamh` |
+| `miningData` | `IaxMiningDataImportTool` | `.iam` or `.iamh`, with geometry and cell counts |
 
 `miningHalf` was `drawing` until this was straightened out, which was wrong
 twice: that branch reports `elements` and `fields` — mine data — so the label

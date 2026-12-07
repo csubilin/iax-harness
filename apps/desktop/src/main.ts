@@ -285,6 +285,8 @@ function nativeEditorEnvironment(): NodeJS.ProcessEnv {
     // The importer and drawing-query programs are resolved the same way.
     ...(process.env.IAM_IMPORT_TOOL === undefined
       ? { IAM_IMPORT_TOOL: join(bin, 'IamImportTool.exe') } : {}),
+    ...(process.env.IAX_MINING_DATA_IMPORT_TOOL === undefined
+      ? { IAX_MINING_DATA_IMPORT_TOOL: join(bin, 'IaxMiningDataImportTool.exe') } : {}),
     ...(process.env.IAX_DRAWING_IMPORT_TOOL === undefined
       ? { IAX_DRAWING_IMPORT_TOOL: join(bin, 'IaxDrawingImportTool.exe') } : {}),
     ...(process.env.IAX_DRAWING_QUERY_TOOL === undefined

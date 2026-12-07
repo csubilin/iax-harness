@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { readdirSync, readFileSync, rmSync } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
+import { existsSync, linkSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs'
+import { basename, dirname, join, resolve } from 'node:path'
 
 /**
  * How much of the child's output is kept, PER STREAM, when it is a LOG.
@@ -45,15 +45,10 @@ export interface NativeToolProcessOptions {
   executablePath: string
   /** Everything after the program name, in the tool's own words. */
   commandArguments: readonly string[]
-  /**
-   * The product path, which is also where the `.report` sidecar lands.
-   *
-   * Omitted by a run that produces nothing -- `--describe` converts no file and
-   * writes no note. Passing a made-up path instead would have this module
-   * deleting and looking for files beside a drawing that no run was ever going
-   * to create.
-   */
+  /** Final product path. The child writes its product and report to a private staging directory. */
   conversionOutputPath?: string
+  /** Whether a complete conversion can replace an existing product. */
+  overwrite?: boolean
   timeoutMs: number
   abortSignal?: AbortSignal
   /** Per-stream capture bound. Defaults to the log bound. */
@@ -151,88 +146,86 @@ class CapturedProcessStream {
  * against (see IaxDrawingImportTool.cpp's DropReport).
  */
 export function parseConversionReport(reportText: string): Record<string, unknown> {
-  const report: Record<string, unknown> = {}
-  const countsByCategoryAndClass: Record<string, Record<string, number>> = { dropped: {}, lost: {} }
-  for (const reportLine of reportText.split('\n')) {
+  const report = new Map<string, unknown>()
+  const countsByCategoryAndClass = { dropped: new Map<string, number>(), lost: new Map<string, number>() }
+  for (const reportLine of reportText.split(/\r?\n/u)) {
     const equalsOffset = reportLine.indexOf('=')
     if (equalsOffset <= 0) continue
     const key = reportLine.slice(0, equalsOffset)
     const rawValue = reportLine.slice(equalsOffset + 1)
-    const value = /^-?\d+$/.test(rawValue) ? Number(rawValue) : rawValue
+    const numeric = /^-?\d+$/.test(rawValue) ? Number(rawValue) : NaN
+    const value = Number.isSafeInteger(numeric) ? numeric : rawValue
     const prefix = CONVERSION_REPORT_CLASS_KEY_PREFIXES.find(candidate => key.startsWith(candidate))
     if (prefix !== undefined) {
-      if (typeof value === 'number') countsByCategoryAndClass[prefix.slice(0, -1)][key.slice(prefix.length)] = value
+      if (typeof value === 'number') {
+        const group = prefix === 'dropped.' ? countsByCategoryAndClass.dropped : countsByCategoryAndClass.lost
+        group.set(key.slice(prefix.length), value)
+      }
       continue
     }
-    report[key] = value
+    report.set(key, value)
   }
   for (const [group, counts] of Object.entries(countsByCategoryAndClass)) {
-    if (Object.keys(counts).length > 0) report[group] = counts
+    if (counts.size > 0) report.set(group, Object.fromEntries(counts))
   }
-  return report
+  return Object.fromEntries(report)
 }
 
 /**
- * The store writer's debris, left behind when a child is killed mid-write.
- *
- * It writes `<out>.tmp-<n>-<m>` and renames it into place, so a killed child
- * leaves one of those beside the source with nothing that will ever read it.
- * The windowed host removes them for the same reason and says it better: "the
- * caller is about to tell the user the import failed; leaving files next to
- * their data that no one can explain is not part of that sentence."
+ * The report lives inside the conversion's private staging directory.
  */
-function removeTemporaryConversionFiles(conversionOutputPath: string): void {
-  const directory = dirname(conversionOutputPath)
-  const prefix = `${basename(conversionOutputPath)}.tmp-`
-  let entries: string[]
-  try {
-    entries = readdirSync(directory)
-  } catch {
-    // The directory is gone, so there is nothing beside the product to remove.
-    return
-  }
-  for (const entry of entries) {
-    if (entry.startsWith(prefix)) rmSync(join(directory, entry), { force: true })
-  }
+function readConversionReport(reportPath: string): Record<string, unknown> | undefined {
+  if (!existsSync(reportPath)) return undefined
+  if (statSync(reportPath).size > 1024 * 1024) throw new Error('The conversion report exceeds 1 MiB.')
+  return parseConversionReport(readFileSync(reportPath, 'utf8'))
 }
 
-/**
- * The `.report` a run wrote, or undefined when it wrote none.
- *
- * Absence is the normal case for a failed run, not an error: both tools write
- * the note only on the path that reaches their conclusion, so the exit code is
- * what carries a failure and this is what carries the counts.
- */
-function readAndRemoveConversionReport(reportPath: string): Record<string, unknown> | undefined {
-  let reportText: string
-  try {
-    reportText = readFileSync(reportPath, 'utf8')
-  } catch {
-    return undefined
-  }
-  rmSync(reportPath, { force: true })
-  return parseConversionReport(reportText)
+interface Staging {
+  directory: string
+  target: string
+  product: string
+  argv: string[]
+}
+
+function stageConversion(options: NativeToolProcessOptions): Staging | undefined {
+  if (options.conversionOutputPath === undefined) return undefined
+  const target = resolve(options.conversionOutputPath)
+  if (options.overwrite === false && existsSync(target))
+    throw new Error(`Output already exists: ${target}. Set overwrite to replace it.`)
+  const outputIndex = options.commandArguments.findIndex((argument, index) =>
+    argument === '--out' && options.commandArguments[index + 1] === options.conversionOutputPath)
+  if (outputIndex < 0) throw new Error('Conversion arguments do not name the requested output.')
+  const directory = mkdtempSync(join(dirname(target), '.iax-convert-'))
+  const product = join(directory, basename(target))
+  const argv = [...options.commandArguments]
+  argv[outputIndex + 1] = product
+  return { directory, target, product, argv }
+}
+
+function removeStage(stage: Staging | undefined): void {
+  if (stage !== undefined)
+    rmSync(stage.directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 })
 }
 
 export function startNativeToolProcess(options: NativeToolProcessOptions): RunningNativeToolProcess {
-  const conversionOutputPath = options.conversionOutputPath
-  const reportPath = conversionOutputPath === undefined ? undefined : `${conversionOutputPath}.report`
-
-  // Removed BEFORE the run, never after only. Reading it afterwards without
-  // this leaves the previous run's counts to be reported as this run's whenever
-  // the new run fails early -- the same stale-product failure the windowed host
-  // defends against with a modification-time check. A text note settles it for
-  // free because, unlike the product, it can simply be deleted first.
-  if (reportPath !== undefined) rmSync(reportPath, { force: true })
+  options.abortSignal?.throwIfAborted()
+  const stage = stageConversion(options)
 
   const captureLimitBytes = options.streamCaptureLimitBytes ?? DEFAULT_STREAM_CAPTURE_LIMIT_BYTES
   const capturedStdout = new CapturedProcessStream(captureLimitBytes)
   const capturedStderr = new CapturedProcessStream(captureLimitBytes)
   let timedOut = false
+  let cancelled = false
 
-  const child: ChildProcess = spawn(options.executablePath, [...options.commandArguments], {
-    stdio: ['ignore', 'pipe', 'pipe'],
-  })
+  let child: ChildProcess
+  try {
+    child = spawn(options.executablePath, stage?.argv ?? [...options.commandArguments], {
+      stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
+    })
+  } catch (error) {
+    removeStage(stage)
+    throw error
+  }
 
   child.stdout?.on('data', (chunk: Buffer) => capturedStdout.append(chunk))
   child.stderr?.on('data', (chunk: Buffer) => capturedStderr.append(chunk))
@@ -251,6 +244,7 @@ export function startNativeToolProcess(options: NativeToolProcessOptions): Runni
 
   const onAbort = (): void => killChild()
   options.abortSignal?.addEventListener('abort', onAbort, { once: true })
+  if (options.abortSignal?.aborted === true) onAbort()
 
   const completion = new Promise<{ exitCode: number | null; signal: string | null }>((resolve, reject) => {
     // `close` and not `exit`: it fires after the stdio streams have ended, so
@@ -264,10 +258,24 @@ export function startNativeToolProcess(options: NativeToolProcessOptions): Runni
     child.on('error', reject)
   })
     .then((childExit): NativeToolProcessOutcome => {
-      const conversionReport = reportPath === undefined ? undefined : readAndRemoveConversionReport(reportPath)
-      if (conversionOutputPath !== undefined) removeTemporaryConversionFiles(conversionOutputPath)
+      options.abortSignal?.throwIfAborted()
+      const ok = childExit.exitCode === 0 && !timedOut && !cancelled
+      const conversionReport = stage === undefined ? undefined : readConversionReport(`${stage.product}.report`)
+      if (ok && stage !== undefined) {
+        if (!existsSync(stage.product) || !statSync(stage.product).isFile())
+          throw new Error(`The importer exited successfully without writing ${stage.target}.`)
+        if (options.overwrite === false) {
+          try {
+            linkSync(stage.product, stage.target)
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code === 'EEXIST')
+              throw new Error(`Output already exists: ${stage.target}. Set overwrite to replace it.`, { cause: error })
+            throw error
+          }
+        } else renameSync(stage.product, stage.target)
+      }
       return {
-        ok: childExit.exitCode === 0,
+        ok,
         exitCode: childExit.exitCode,
         signal: childExit.signal,
         timedOut,
@@ -277,20 +285,20 @@ export function startNativeToolProcess(options: NativeToolProcessOptions): Runni
         outputTruncated: capturedStdout.wasTruncated || capturedStderr.wasTruncated,
       }
     })
-    .catch((error: unknown): never => {
-      if (conversionOutputPath !== undefined) removeTemporaryConversionFiles(conversionOutputPath)
-      throw error
-    })
     .finally(() => {
       clearTimeout(timeoutTimer)
       options.abortSignal?.removeEventListener('abort', onAbort)
+      removeStage(stage)
     })
 
   return {
     completion,
     readStdout: byteOffset => capturedStdout.readFromByteOffset(byteOffset),
     readStderr: byteOffset => capturedStderr.readFromByteOffset(byteOffset),
-    cancel: killChild,
+    cancel() {
+      cancelled = true
+      killChild()
+    },
   }
 }
 

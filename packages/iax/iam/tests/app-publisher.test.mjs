@@ -481,7 +481,7 @@ test('fails the call when the deployment has no base executable', async () => {
 
 /** The native tools the shipped app functions run. */
 function addFunctionTools(nativeDirectory) {
-  for (const stem of ['IamImportTool', 'IaxDrawingImportTool', 'IamNativeHeadlessMining']) {
+  for (const stem of ['IamImportTool', 'IaxDrawingImportTool', 'IaxMiningDataImportTool', 'IamNativeHeadlessMining']) {
     writeFileSync(join(nativeDirectory, process.platform === 'win32' ? `${stem}.exe` : stem), 'exe')
   }
 }
@@ -501,7 +501,7 @@ test('publishes app functions as workflows that carry their native tools', async
   // The explicit empty workflow selection is honored: only functions ship.
   assert.deepEqual(value.workflows, [])
   const output = value.output
-  for (const stem of ['IamImportTool', 'IaxDrawingImportTool', 'IamNativeHeadlessMining']) {
+  for (const stem of ['IamImportTool', 'IaxDrawingImportTool', 'IaxMiningDataImportTool', 'IamNativeHeadlessMining']) {
     assert.ok(existsSync(join(output, process.platform === 'win32' ? `${stem}.exe` : stem)), stem)
   }
   const program = join(output, 'workflows', 'render-document', 'workflow.py')

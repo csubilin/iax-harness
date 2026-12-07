@@ -1,22 +1,73 @@
 {
   "name": "import-document",
   "title": "导入图纸或矿山数据",
-  "answers": "把一张 .dwg/.dxf 图纸或 .dmf/.dmg/.dmb 矿山数据转换成平台自己的 .iaxp/.iam/.iamh 文档，并报告转换计数。",
+  "answers": "将 DWG/DXF 图纸或 Dimine、DataMine、MicroMine、Surpac、MineSight、3DMine 数据转为 .iaxp、.iam 或 .iamh，并返回导入计数。",
   "inputs": {
     "required": [
       {
         "name": "source",
         "kind": "path",
-        "means": "要导入的文件：.dwg/.dxf（图纸）或 .dmb/.dmf/.dmg（矿山数据）。相对路径按 APP 的 workspace 目录解析。",
-        "refused_when": "文件不存在、后缀不认识，或导入器拒绝该文件。"
+        "means": "源文件路径。目录导入时填目录路径，并选择格式和目录模式。相对路径从应用的 workspace 解析。",
+        "refused_when": "路径不存在、格式与文件不匹配，或导入器无法读取。"
       }
     ],
     "optional": [
       {
         "name": "out",
         "kind": "path",
-        "means": "产物路径。省略时写在源文件旁：图纸→.iaxp，.dmb→.iamh，.dmf/.dmg→.iam（part=mining）或 .iaxp（part=drawing）。",
-        "why_not_inferred": "省略时产物名由源文件的后缀决定，不必填。"
+        "means": "输出路径。目录或多源文件导入必须填写。块模型默认写 .iamh，矿山几何写 .iam，图纸写 .iaxp。"
+      },
+      {
+        "name": "format",
+        "kind": "enum",
+        "choices": ["auto", "drawing", "dimine", "datamine", "micromine", "surpac", "minesight", "3dmine"],
+        "means": "按扩展名自动识别，或指定导入格式。目录和 .str 文件必须指定格式。"
+      },
+      {
+        "name": "sourceMode",
+        "kind": "enum",
+        "choices": ["file", "directory"],
+        "means": "默认导入单个文件。选择 directory 时递归读取支持的文件。"
+      },
+      {
+        "name": "companion",
+        "kind": "path",
+        "means": "DataMine 或 MicroMine 点表对应的三角面表路径。"
+      },
+      {
+        "name": "additionalSources",
+        "kind": "list",
+        "means": "同次导入的其他源文件路径，用逗号分隔。"
+      },
+      {
+        "name": "projectId",
+        "kind": "text",
+        "means": "外部矿山格式的项目标识。"
+      },
+      {
+        "name": "projectName",
+        "kind": "text",
+        "means": "外部矿山格式的项目名称。"
+      },
+      {
+        "name": "metresPerUnit",
+        "kind": "number",
+        "means": "外部矿山格式每个源坐标单位对应的米数。保留源坐标数值。"
+      },
+      {
+        "name": "maxCells",
+        "kind": "number",
+        "means": "Dimine .dmb 或 3DMine .blk 的单元上限。"
+      },
+      {
+        "name": "batchRows",
+        "kind": "number",
+        "means": "块模型每批处理的行数，范围 1 至 65536。"
+      },
+      {
+        "name": "overwrite",
+        "kind": "boolean",
+        "means": "是否替换已有输出。省略时外部矿山格式保护已有输出，Dimine 和图纸沿用覆盖行为。"
       },
       {
         "name": "part",

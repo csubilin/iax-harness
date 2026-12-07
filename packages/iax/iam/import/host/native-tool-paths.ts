@@ -3,18 +3,20 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 /** Which importer, in this plugin's words rather than in a file's. */
-export type ImportToolKind = 'mine' | 'drawing'
+export type ImportToolKind = 'mine' | 'drawing' | 'externalMine'
 
 const WINDOWS = process.platform === 'win32'
 
 /** The executable's name without its extension, which only Windows adds. */
 const IMPORT_EXECUTABLE_STEMS: Record<ImportToolKind, string> = {
   mine: 'IamImportTool',
+  externalMine: 'IaxMiningDataImportTool',
   drawing: 'IaxDrawingImportTool',
 }
 
 const IMPORT_EXECUTABLE_ENVIRONMENT_VARIABLES: Record<ImportToolKind, string> = {
   mine: 'IAM_IMPORT_TOOL',
+  externalMine: 'IAX_MINING_DATA_IMPORT_TOOL',
   drawing: 'IAX_DRAWING_IMPORT_TOOL',
 }
 

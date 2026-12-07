@@ -75,7 +75,7 @@ STAGES = ("ingest", "model", "report")
 # The controlled input vocabulary.  A free-text kind is what made "resource id"
 # and "resource-id" two different declarations of one thing; the validator can
 # only enforce a closed set, so the set is closed.
-INPUT_KINDS = ("path", "resource-id", "enum", "number", "list", "material-label", "boolean")
+INPUT_KINDS = ("path", "resource-id", "enum", "number", "list", "material-label", "boolean", "text")
 RESERVED_MANIFEST_KEYS = ("workflow_version", "name", "entry", "provenance",
                           "source_sha256", "confirmed_from_run", "acceptance_evidence")
 LOCK_TIMEOUT_SECONDS = 60.0

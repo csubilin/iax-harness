@@ -11,8 +11,8 @@ import { join } from 'node:path'
 import {
   resolveDrawingEntityQueryExecutablePath,
   resolveImportExecutablePath,
-  type ImportToolKind,
 } from './native-tool-paths.js'
+import { resolveMiningImport, type MiningImportRequest } from './mining-import-request.js'
 
 /** What the plugin's patch row may configure. */
 export interface ImportPluginConfig {
@@ -255,54 +255,20 @@ function optionalInteger(args: Record<string, unknown>, key: string, tool: strin
  * The default keeps the source's directory and stem and takes the extension from
  * what this tool writes -- never from the source's own, which is the one thing
  * about the name the conversion does change.
- * @param kind - which importer is asking; the product's format is that tool's gift.
  * @param args - the call's arguments.
  * @returns the path to write, or undefined when neither `out` nor a source to name it after exists.
  */
-function productPath(kind: ImportToolKind, args: Record<string, unknown>): string | undefined {
+function drawingProductPath(args: Record<string, unknown>): string | undefined {
   const given = optionalString(args, 'out')
   if (given !== undefined) return given
   const source = optionalString(args, 'source')
   if (source === undefined) return undefined
-  const extension = productExtension(kind, source, optionalString(args, 'part'))
-  if (extension === undefined) return undefined
   // Both separators, because the source may be spelled either way on a Host that
   // accepts both -- and a stem that ends in a dot is no stem at all.
   const cut = Math.max(source.lastIndexOf('/'), source.lastIndexOf('\\'))
   const file = source.slice(cut + 1)
   const stem = file.replace(/\.[^./\\]*$/, '')
-  // A .dmg and a .dmf often share a stem. Keep .dmg in the product name
-  // so its default destination cannot replace the corresponding .dmf import.
-  const productStem = kind === 'mine' && /\.dmg$/i.test(file) ? file : stem
-  return stem.length === 0 ? undefined : `${source.slice(0, cut + 1)}${productStem}${extension}`
-}
-
-/**
- * The extension this platform writes for one source.
- * @param kind - the importer; a drawing is always `.iaxp`, whatever it read.
- * @param source - the source path, whose suffix decides the rest.
- * @param part - the part of a `.dmf` or `.dmg` being written, if specified.
- * @returns the extension, or undefined for a source whose product the name alone does not decide.
- */
-function productExtension(kind: ImportToolKind, source: string, part: string | undefined): string | undefined {
-  if (kind === 'drawing') return '.iaxp'
-  const cut = source.lastIndexOf('.')
-  const extension = cut < 0 ? '' : source.slice(cut).toLowerCase()
-  if (extension === '.dmb') return '.iamh'
-  if (extension === '.dmf' || extension === '.dmg') return part === 'drawing' ? '.iaxp' : '.iam'
-  return undefined
-}
-
-/** {@link productPath} for the callers that cannot proceed without an answer. */
-function requireProduct(kind: ImportToolKind, args: Record<string, unknown>, tool: string): string {
-  const path = productPath(kind, args)
-  if (path === undefined) {
-    throw new Error(
-      `${tool}: "out" is required here -- it defaults to the source's own directory and stem with the `
-      + 'extension this tool writes, and this call names no source that answers to that',
-    )
-  }
-  return path
+  return stem.length === 0 ? undefined : `${source.slice(0, cut + 1)}${stem}.iaxp`
 }
 
 /** An import that reached a conclusion, whether or not it succeeded. */
@@ -363,16 +329,15 @@ const IMPORT_OUTPUT_SCHEMA: Record<string, unknown> = {
   ],
 }
 
-function importParameters(kind: ImportToolKind, extras: Record<string, unknown>): Record<string, unknown> {
+function importParameters(kind: 'mine' | 'drawing', extras: Record<string, unknown>): Record<string, unknown> {
   const sourceDescription =
     kind === 'mine'
-      ? 'Absolute path to the source: a .dmb block model or a .dmf or .dmg Dimine drawing database.'
+      ? 'Absolute path to the primary mining file or directory.'
       : 'Absolute path to the source: a .dwg or .dxf drawing.'
   const outDescription =
     kind === 'mine'
-      ? 'Where to write, absolute. Omit it and the product keeps the source\'s own directory and stem: '
-        + '.dmb becomes .iamh. A .dmf or .dmg becomes .iam (Mining) or .iaxp (Drawing) according to part. '
-        + 'The default .dmg product keeps .dmg in its name.'
+      ? 'Absolute product path. Required for directories and supplemental files. '
+        + 'Single-file imports default beside the source. Block-only 3DMine and Dimine .dmb default to .iamh.'
       : "Where to write the .iaxp, absolute. Omit it and the product keeps the source's own directory and stem, "
         + 'so a drawing the user named is a file the user can find again.'
   return {
@@ -391,15 +356,11 @@ function importParameters(kind: ImportToolKind, extras: Record<string, unknown>)
 
 interface ImportToolSpecification {
   name: string
-  importKind: ImportToolKind
   description: string
   parameters: Record<string, unknown>
-  /** The child's argv, in the importer's own words. */
-  buildImportCommandArguments: (args: Record<string, unknown>) => string[]
+  resolve: (args: Record<string, unknown>) => MiningImportRequest
   /** The command line as a user would read it, for the pending card. */
   formatImportCommandPreview: (args: Record<string, unknown>) => string
-  /** The product path, for the `.report` sidecar. */
-  resolveConversionOutputPath: (args: Record<string, unknown>) => string
 }
 
 /** The handle a background import returns, in the shape the schema declares. */
@@ -449,6 +410,7 @@ function createImportToolDefinition(
     executablePath: string,
     commandArguments: readonly string[],
     conversionOutputPath: string,
+    overwrite: boolean,
     record: Record<string, unknown>,
     owner: string | undefined,
   ): BackgroundOutcome => {
@@ -464,7 +426,7 @@ function createImportToolDefinition(
       ],
       run: (job: JobHandle) => {
         job.updateProgress('converting')
-        importerProcess = startNativeToolProcess({ executablePath, commandArguments, conversionOutputPath, timeoutMs })
+        importerProcess = startNativeToolProcess({ executablePath, commandArguments, conversionOutputPath, timeoutMs, overwrite })
         return {
           cancel: () => importerProcess?.cancel(),
           // `done` must not reject, and the registry converts a rejection into
@@ -564,12 +526,10 @@ function createImportToolDefinition(
       // Resolved per call and not once at load: a tool that is installed later,
       // or a build that finishes while the harness is up, should be found
       // without a restart -- and the failure names every path it tried.
-      const executablePath = resolveImportExecutablePath(importSpec.importKind, config.toolsDir)
-      // The arguments first: `buildImportCommandArguments` validates `source`, and a call carrying
-      // neither argument must be told about the source rather than about the
-      // product name it could not derive without one.
-      const commandArguments = importSpec.buildImportCommandArguments(record)
-      const conversionOutputPath = importSpec.resolveConversionOutputPath(record)
+      const request = importSpec.resolve(record)
+      const executablePath = resolveImportExecutablePath(request.kind, config.toolsDir)
+      const commandArguments = request.arguments
+      const conversionOutputPath = request.output
 
       if (record.run_in_background === true) {
         // Checked at runtime as well as left out of the schema, because an
@@ -589,13 +549,15 @@ function createImportToolDefinition(
         // arrives before that point is the only one this call can honour.
         if (exec.signal.aborted) throw new Error(`${importSpec.name}: cancelled before it started`)
         const owner = (exec as { agent?: { id?: string } }).agent?.id
-        return startBackgroundImport(registry, executablePath, commandArguments, conversionOutputPath, record, owner)
+        return startBackgroundImport(registry, executablePath, commandArguments, conversionOutputPath,
+          request.overwrite, record, owner)
       }
 
       const outcome: NativeToolProcessOutcome = await runNativeToolProcess({
         executablePath,
         commandArguments,
         conversionOutputPath,
+        overwrite: request.overwrite,
         timeoutMs,
         abortSignal: exec.signal,
       })
@@ -625,20 +587,21 @@ export function createMiningImportTool(
   return createImportToolDefinition(
     {
       name: 'import_mine',
-      importKind: 'mine',
       description:
-        'Convert a Dimine source into a platform store, in a separate process. ' +
-        'A .dmb block model becomes an .iamh columnar store. A .dmf or .dmg can carry Mining and Drawing content, ' +
-        'so `part` chooses which one to write (.iam for the mine, .iaxp for the drawing) and the other half ' +
-        'is reported as dropped. The product is named after the source unless `out` says otherwise, so the ' +
-        'name the user already knows is the name of the file to open. ' +
-        "Answer with the result's `link` line copied verbatim, and never retype the path into a link: a backslash " +
-        'in a markdown destination is eaten before the link is followed, and the file it names stops existing. ' +
-        "The result's `report` carries what the conversion counted and what it could " +
-        'not carry; read it rather than the log, because the vendor reader writes to the log on its own schedule ' +
-        'and in its own encoding. A non-zero exit is still a completed call -- inspect `signal` to tell a crash ' +
-        'from a refusal.',
+        'Convert Dimine, DataMine, MicroMine, Surpac, MineSight or 3DMine files in an isolated native process. ' +
+        'Supply the triangle companion for DataMine .dm and MicroMine .dat point tables. ' +
+        'Select MicroMine or Surpac explicitly for .str. Surpac finds the companion of a .dtm beside it. ' +
+        'Dimine .dmb and 3DMine .blk can write pageable .iamh block stores. ' +
+        'Read report for the conversion counts and copy the result link verbatim.',
       parameters: importParameters('mine', {
+        format: {
+          type: 'string', enum: ['auto', 'dimine', 'datamine', 'micromine', 'surpac', 'minesight', '3dmine'],
+          description: 'Defaults to auto for unambiguous file suffixes. Required for .str and directories.',
+        },
+        sourceMode: { type: 'string', enum: ['file', 'directory'], description: 'Defaults to file. Directory mode scans recursively.' },
+        additionalSources: { type: 'array', items: { type: 'string' },
+          description: 'Up to 255 additional absolute files of the same format. Requires out.' },
+        companion: { type: 'string', description: 'Absolute triangle-table path for a DataMine .dm or MicroMine .dat point table.' },
         part: {
           type: 'string',
           enum: ['mining', 'drawing'],
@@ -647,26 +610,20 @@ export function createMiningImportTool(
         },
         maxCells: {
           type: 'integer',
-          description: 'Refuse a block model with more cells than this, rather than importing a model too large to be useful.',
+          description: 'Cell limit for block models, from 1 to 100,000,000.',
         },
         batchRows: {
           type: 'integer',
-          description: 'How many rows to write per batch when producing the store. A tuning knob; the default is rarely wrong.',
+          description: 'Rows per block-model batch, from 1 to 65,536.',
         },
+        projectId: { type: 'string', description: 'Override the project ID for external mining formats.' },
+        projectName: { type: 'string', description: 'Override the project name for external mining formats.' },
+        metresPerUnit: { type: 'number',
+          description: 'Positive metres per supplied coordinate unit for external formats. Raw coordinates are preserved.' },
+        overwrite: { type: 'boolean', description: 'Replace an existing product. Defaults to false for external formats and true for Dimine.' },
       }),
-      buildImportCommandArguments: (args) => {
-        const argv = ['--import', requireString(args, 'source', 'import_mine'), '--out', requireProduct('mine', args, 'import_mine')]
-        const part = optionalString(args, 'part')
-        if (part !== undefined) argv.push('--part', part)
-        const maxCells = optionalInteger(args, 'maxCells', 'import_mine')
-        if (maxCells !== undefined) argv.push('--max-cells', String(maxCells))
-        const batchRows = optionalInteger(args, 'batchRows', 'import_mine')
-        if (batchRows !== undefined) argv.push('--batch-rows', String(batchRows))
-        return argv
-      },
-      formatImportCommandPreview: args =>
-        `IamImportTool --import ${String(args.source ?? '?')} --out ${productPath('mine', args) ?? '?'}`,
-      resolveConversionOutputPath: args => requireProduct('mine', args, 'import_mine'),
+      resolve: resolveMiningImport,
+      formatImportCommandPreview: args => `Import mining data: ${String(args.source ?? '?')}`,
     },
     config,
     jobsOf,
@@ -680,7 +637,6 @@ export function createDrawingImportTool(
   return createImportToolDefinition(
     {
       name: 'import_drawing',
-      importKind: 'drawing',
       description:
         "Convert a DWG or DXF drawing into this platform's own .iaxp format, in a separate process. " +
         'The product is named after the source unless `out` says otherwise, so the drawing the user asked for by ' +
@@ -698,8 +654,11 @@ export function createDrawingImportTool(
         revision: { type: 'integer', description: 'Revision number to record on the converted sheet.' },
         viewSpec: { type: 'string', description: 'View specification text to record on the converted sheet.' },
       }),
-      buildImportCommandArguments: (args) => {
-        const argv = ['--import', requireString(args, 'source', 'import_drawing'), '--out', requireProduct('drawing', args, 'import_drawing')]
+      resolve: (args) => {
+        const source = requireString(args, 'source', 'import_drawing')
+        const output = drawingProductPath(args)
+        if (output === undefined) throw new Error('import_drawing: specify out when the source does not have a stem')
+        const argv = ['--import', source, '--out', output]
         const project = optionalString(args, 'project')
         if (project !== undefined) argv.push('--project', project)
         const sheetId = optionalString(args, 'sheetId')
@@ -707,12 +666,11 @@ export function createDrawingImportTool(
         const revision = optionalInteger(args, 'revision', 'import_drawing')
         if (revision !== undefined) argv.push('--revision', String(revision))
         const viewSpec = optionalString(args, 'viewSpec')
-        if (viewSpec !== undefined) argv.push('--view-importSpec', viewSpec)
-        return argv
+        if (viewSpec !== undefined) argv.push('--view-spec', viewSpec)
+        return { kind: 'drawing', arguments: argv, output, overwrite: true }
       },
       formatImportCommandPreview: args =>
-        `IaxDrawingImportTool --import ${String(args.source ?? '?')} --out ${productPath('drawing', args) ?? '?'}`,
-      resolveConversionOutputPath: args => requireProduct('drawing', args, 'import_drawing'),
+        `IaxDrawingImportTool --import ${String(args.source ?? '?')} --out ${drawingProductPath(args) ?? '?'}`,
     },
     config,
     jobsOf,
@@ -745,15 +703,15 @@ export function createDrawingDescriptionTool(config: ImportPluginConfig): RawToo
         class: { type: 'string', description: 'Optional serialized entity class filter, such as AcDbText.' },
         layer: { type: 'string', description: 'Optional exact layer name filter.' },
         bbox: {
-          type: 'array', minItems: 6, maxItems: 6, items: { type: 'number' },
+          type: 'array', items: { type: 'number' },
           description: 'Optional [minX,minY,minZ,maxX,maxY,maxZ] model-space bounds.',
         },
-        limit: { type: 'integer', minimum: 1, maximum: 5000, description: 'Entity page size; defaults to 1000.' },
+        limit: { type: 'integer', description: 'Entity page size, from 1 to 5000. Defaults to 1000.' },
         after_handle: { type: 'string', description: 'Continue after page.next_after_handle, including its block instance path.' },
         document_digest: { type: 'string', description: 'Required with after_handle: copy the same source previous page token verbatim. Scoped to source and font environment; use origin_digest for loaded-file provenance.' },
-        selection_version: { type: 'integer', minimum: 0, description: 'Required for selection pagination: previous page selection_version; reject if the user changed the selection.' },
+        selection_version: { type: 'integer', description: 'For selection pagination, copy the nonnegative selection_version from the previous page.' },
         expand_blocks: { type: 'boolean', default: true, description: 'Recursively expand block references with instance transforms.' },
-        max_bytes: { type: 'integer', minimum: 4096, maximum: MAX_DRAWING_JSON_BYTES, description: 'Maximum JSON bytes, defaults to 4 MiB; pages also stop at this bound.' },
+        max_bytes: { type: 'integer', description: 'Maximum JSON bytes per page, from 4096 to 67108864. Defaults to 4 MiB.' },
         verbose: { type: 'boolean', description: 'Include the fuller projection, not only the summary.' },
       },
     },

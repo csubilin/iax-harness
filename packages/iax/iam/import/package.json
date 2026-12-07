@@ -11,6 +11,7 @@
   "files": [
     "lib/index.js",
     "lib/import-and-describe-tools.js",
+    "lib/mining-import-request.js",
     "lib/native-tool-process.js",
     "lib/native-tool-paths.js",
     "cordis.patch.yml"
