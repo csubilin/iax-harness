@@ -46,17 +46,13 @@ function miningDomain(config: ViewPluginConfig): MiningDomain {
     id: 'mining',
     route: '/iam-miningview',
     page: 'IamMiningView.html',
-    // `.iamh` is in the list even though the WebAssembly build cannot read it:
-    // the browser half splits it into its own `renderer` preview, so opening one
-    // reads nothing and offers the native editor immediately instead of waiting
-    // on a read that cannot produce a picture.
+    // Both containers go to the ordinary preview: the browser build links an
+    // HDF5 reader, so the same WebAssembly view draws a `.iamh` and a `.iam`.
     extensions: ['iam', 'iamh'],
-    columnarExtensions: ['iamh'],
     toolPrefix: 'iam_mining',
     describeTool: 'iam_mine_describe',
     openTool: 'iam_mining_show',
     previewId: '@deepseek-ai/iam-miningview',
-    columnarPreviewId: '@deepseek-ai/iam-miningview-columnar',
     frameTitle: { browse: 'Mining 3D Browse', edit: 'Mining 3D Edit' },
     executable: 'IamMining',
     viewRoot: VIEW_ROOT,

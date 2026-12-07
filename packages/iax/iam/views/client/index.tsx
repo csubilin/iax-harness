@@ -58,9 +58,7 @@ export function apply(ctx: Context): void {
     route: '/iam-miningview',
     page: 'IamMiningView.html',
     extensions: ['iam', 'iamh'],
-    columnarExtensions: ['iamh'],
     previewId: '@deepseek-ai/iam-miningview',
-    columnarPreviewId: '@deepseek-ai/iam-miningview-columnar',
     frameTitle: { browse: 'Mining 3D Browse', edit: 'Mining 3D Edit' },
     title: () => t('previewTitleMining'),
   }))

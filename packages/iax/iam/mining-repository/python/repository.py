@@ -42,10 +42,9 @@ import sys
 import tempfile
 from pathlib import Path
 
-# The two containers.  Which one a document is decides where it can be shown --
-# the WebAssembly view links no HDF5, so a columnar store cannot be drawn there
-# at all -- and that is a question about the FILE, asked here because this is
-# where the file is already being opened.
+# The two containers.  The container is part of the resolve answer, and the
+# tool uses it to pick the surface: a columnar store goes to the native editor
+# on the desktop and to the panel everywhere else.
 PORTABLE = "iam"
 COLUMNAR = "iamh"
 

@@ -8,9 +8,12 @@ const root = resolve(here, '..')
 
 const SOURCE =
   process.argv[2] ?? process.env.IAX_WASM_VIEWS ?? resolve(root, '..', '..', '..', '..', 'build', 'bin', 'wasm', 'views')
-// The Mining page this package serves.
+// The Mining page this package serves, and the second wasm its .iamh reader
+// loads by name beside itself.  The worker files are optional: a build without
+// the HDF5 archive has no worker, and the page then stages the store in MEMFS.
 const VIEWS = ['IamMiningView']
 const SUFFIXES = ['.html', '.js', '.wasm', '.data']
+const STORE_WORKER = ['IamStoreWorkerHost.js', 'IamStoreWorker.js', 'IamStoreWorker.wasm']
 
 // Emscripten embeds the build machine's absolute .data path as a cache key and a
 // run-dependency name; the loader resolves the data file relative to the page.
@@ -40,6 +43,18 @@ for (const view of VIEWS) {
     copied += 1
     bytes += statSync(from).size
   }
+}
+for (const file of STORE_WORKER) {
+  const from = join(SOURCE, file)
+  if (!existsSync(from)) {
+    process.stderr.write(`vendor-views: missing ${from}; the store worker is unavailable\n`)
+    continue
+  }
+  const body = readFileSync(from)
+  if (file.endsWith('.js')) writeFileSync(join(target, file), portable(file, body))
+  else copyFileSync(from, join(target, file))
+  copied += 1
+  bytes += statSync(from).size
 }
 process.stdout.write(
   `vendor: ${VIEWS.length} view(s), ${copied} file(s), ${(bytes / 1048576).toFixed(1)} MiB -> vendor/\n`,

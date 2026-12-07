@@ -294,7 +294,7 @@ const ERASE_TYPES = [
 
 export function miningShowTool(config: RepositoryPluginConfig, probe?: WorkspaceProbe,
   carrier?: () => string | undefined): RawToolDefinition {
-  /** Whether the native editor can be started here, which is what a .iamh needs. */
+  /** Whether this carrier starts a .iamh in the native editor instead of the panel. */
   const isDesktop = () => carrier?.() === 'desktop'
 
   return {
@@ -308,9 +308,9 @@ export function miningShowTool(config: RepositoryPluginConfig, probe?: Workspace
       'nothing is copied and no second file is made; a second call for the same document re-points the SAME ' +
       'panel and only changes what is shown. The camera is framed on the selection, so what you asked for ' +
       'fills the view rather than being hidden inside the whole mine.\n\n' +
-      'TWO CONTAINERS, TWO ANSWERS. A portable `.iam` opens in the panel on both carriers. A columnar `.iamh` ' +
-      'cannot: the browser view links no HDF5 reader, so on the web it is refused and on the desktop the ' +
-      'native editor is started with the same selection. Either way the source project is only ever read. ' +
+      'TWO CONTAINERS, TWO ROUTES. Both open in the panel, because the browser view carries an HDF5 reader. ' +
+      'On the desktop a columnar `.iamh` opens in the native editor instead, with the same selection. ' +
+      'Either way the source project is only ever read. ' +
       'THE NATIVE EDITOR OPENS A DOCUMENT ONCE: a later show call for the same file is refused until that ' +
       'window is closed, so do not retry it -- tell the user the window is already up.',
     parameters: {
@@ -369,20 +369,10 @@ export function miningShowTool(config: RepositoryPluginConfig, probe?: Workspace
       const selection = (resolved.elements as { id: string }[]).map(element => element.id).join('\n')
       const label = title ?? (resolved.elements as { name?: string }[])[0]?.name ?? ''
 
-      if (resolved.container === 'iamh') {
-        // A columnar store, which the browser view cannot read at all.  Web is a
-        // refusal BY NAME -- the alternative is a panel that opens and draws
-        // nothing, which reads as "your data is empty" rather than "wrong
-        // carrier".
-        if (!isDesktop()) {
-          return {
-            ok: false,
-            refused: 'This is a columnar store (.iamh), and the Web preview has no HDF5 reader, '
-              + 'so it cannot be shown here. Open it on the desktop app, or ask for the portable .iam.',
-            container: 'iamh',
-            selection: elements,
-          }
-        }
+      // A columnar store goes to the native editor on the desktop. On the web it
+      // falls through to the panel path below: the browser view links an HDF5
+      // reader, so the same view draws either container.
+      if (resolved.container === 'iamh' && isDesktop()) {
         const started = launchNative(String(resolved.project), selection, config)
         if (started.ok === false) {
           const refusal = started.refusal

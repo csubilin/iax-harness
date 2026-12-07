@@ -23,8 +23,8 @@ const SKIP = 'needs the built platform and D:/dev/MiningFlatform/workspace/test1
  * Mount the plugin the way a profile does and hand back its tool table.
  *
  * `carrier` is what `profileContext.name` would say -- 'desktop' on the shell,
- * 'web' in a browser -- and it is the whole of what decides whether a columnar
- * store can be shown at all.
+ * 'web' in a browser -- and it decides whether a columnar store goes to the
+ * native editor or to the panel.
  */
 function mount(config = {}, workingDirectory, carrier) {
   const tools = fakeTools()
@@ -204,17 +204,17 @@ describe('MiningRepository host half', () => {
       assert.match(String(value.refused), /outside the session workspace/)
     })
 
-  test('a columnar store is refused on the web, by name',
+  test('a columnar store opens in the panel on the web',
     { skip: !(PLATFORM && existsSync(STORE)) && 'needs both test1.iam and test2.iamh' }, async () => {
       const tools = mount({}, WORKSPACE, 'web')
-      const { value, meta } = await call(tools, { project: 'test2.iamh', elements: [OREBODY] })
-      assert.equal(value.ok, false)
+      const { value } = await call(tools, { project: 'test2.iamh', elements: [OREBODY] })
+      assert.equal(value.ok, true, String(value.refused ?? ''))
+      assert.equal(value.opened, 'panel')
       assert.equal(value.container, 'iamh')
-      assert.match(String(value.refused), /columnar store/)
-      assert.match(String(meta.refused), /columnar store/)
+      assert.equal(value.relative_path, 'test2.iamh')
     })
 
-  test('and on the desktop it is not refused for that reason: it wants an editor',
+  test('on the desktop it goes to the native editor',
     { skip: !(PLATFORM && existsSync(STORE)) && 'needs both test1.iam and test2.iamh' }, async () => {
       // No binary directory is configured for this test, so the call stops at the
       // refusal that names what to configure -- which is the whole of what can be

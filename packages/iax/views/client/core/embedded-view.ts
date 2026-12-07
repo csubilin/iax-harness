@@ -70,6 +70,15 @@ interface ViewWindow extends Window {
      * recovery slot. See `setDocument` in the shell.
      */
     setDocument?: (name: string) => void
+    /**
+     * Open a Blob through the page's own file path.
+     *
+     * For a `.iamh` that is the store-worker path: HDF5 runs in the worker and
+     * WORKERFS mounts the Blob, so the store is not copied into the wasm heap
+     * and MEMFS first.  Absent on a page vendored before the entry point, in
+     * which case the byte path in `loadDocument` still works.
+     */
+    openFile?: (file: Blob, name: string) => Promise<void>
   }
 }
 
@@ -181,6 +190,14 @@ export class EmbeddedView {
     // from the first autosave on.  A page that predates the entry point shrugs at
     // `?.` and keeps its old behaviour.
     view.iamShell?.setDocument?.(input.name)
+    // .iamh is the one container the page can open better than we can: its
+    // store worker pages HDF5 off the main thread, and WORKERFS reads the Blob
+    // in place.  Wrap the bytes (no copy into wasm) and let the page own it.
+    if (/\.iamh$/i.test(input.name) && typeof view.iamShell?.openFile === 'function') {
+      await view.iamShell.openFile(new Blob([input.bytes]), input.name)
+      this.loadedAt = Date.now()
+      return
+    }
     const dataPointer = malloc(input.bytes.length)
     if (!dataPointer) throw new Error('the embedded view could not allocate the document buffer')
     const name = new TextEncoder().encode(input.name)

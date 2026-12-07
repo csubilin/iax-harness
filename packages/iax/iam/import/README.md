@@ -105,7 +105,7 @@ In order, and the first hit wins:
 Only the `native` configuration builds the importers (`build.sh build native`,
 or `build.ps1 build native` on Windows); the Qt configuration sets
 `IAM_BUILD=0` and has neither, and the WebAssembly configuration is a
-narrower platform that links no HDF5 and no Dimine SDK.
+narrower platform that links no Dimine SDK.
 
 That third entry is also the one that has to say "a file this process could
 execute" without asking a POSIX question. `fs.statSync().mode` reports `0o666`

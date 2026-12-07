@@ -133,10 +133,8 @@ the WebGPU patch.
 1. **Show the view.** The preview pane embeds the platform's WebAssembly view
    for every document the browser build can read, on Desktop and Web alike.
    There is one preview path, so the two carriers cannot disagree about what a
-   document looks like. A columnar `.iamh` store is the one exception,
-   and the harness is told about it: that preview is registered as `renderer`,
-   so opening one reads no bytes and mounts no frame — the pane offers the
-   native editor immediately instead of waiting for a read it cannot use.
+   document looks like. The browser build links an HDF5 reader, so a columnar
+   `.iamh` store is drawn by that same view.
 2. **Report what the user does.** Selection changes, committed edits, undos,
    redos, refusals and saves travel from the view to the session's record over a
    validated channel. Both the embedded view and the standalone native editor
@@ -152,7 +150,7 @@ the WebGPU patch.
    two copies of that file stay identical.
 4. **Offer the native editor.** On the desktop carrier the user can start the
    standalone IAX program for a document, in Browse or Edit mode, for a full
-   local renderer and for `.iamh` (HDF5, which the WebAssembly build cannot read).
+   local renderer. A `.iamh` can also be drawn by the embedded view.
    A document has at most ONE native window: the pane's launch route and
    `iam_mining_show` consult the same process-wide claim, so a second open is
    refused until that window closes.
@@ -500,8 +498,9 @@ each is checkable in the sources named.
    `import/host/import-and-describe-tools.ts` uses. The cost is that these files own their argument
    validation.
 6. **Formats are the platform's own, not DWG/OBJ.** `.iaxp` for Drawing;
-   `.iam`/`.iamh` for Mining. `.iamh` is refused on the WebAssembly path
-   with an explicit message, because that build links no HDF5.
+   `.iam`/`.iamh` for Mining. Both Mining containers are read by the
+   WebAssembly build when its HDF5 archive is linked; a build without it refuses
+   `.iamh` with an explicit message.
 7. **The host half NAMES its refusals; it does not write them.** Anything the
    pane shows as a refusal travels as `{ code, detail? }` from
    `shared/reasons.ts`, and the pane's dictionary turns the code into a sentence
@@ -568,7 +567,7 @@ determinism, view presets) against `mining-test-output/alpha.iamh`.
 | `recovery.test.mjs` | the BUILT page's shell, driven against a stub DOM and IndexedDB: an autosave made after a Browse→Edit switch, found again by a reload in Edit |
 | `wire.test.mjs` | the C++ serializer's actual bytes, fed through the TypeScript validator and the store |
 | `bridge-tools.test.mjs` | AlgorithmBridge's definitions: the tool table, every schema, and live calls against the real project where one is present |
-| `mining-repository.test.mjs` | MiningRepository's read half: the selection it hands the view, the refusals (an id that is not there, a project outside the session workspace, a columnar store on the web), and that a relative project path resolves against the SESSION's workspace rather than the spawning process's |
+| `mining-repository.test.mjs` | MiningRepository's read half: the selection it hands the view, the refusals (an id that is not there, a project outside the session workspace), the panel route a columnar store takes on the web, and that a relative project path resolves against the SESSION's workspace rather than the spawning process's |
 | `mining-write.test.mjs` | the write door: that an edit leaves the project byte-identical and writes only a document, that apply publishes exactly one revision in place, that a stale or misapplied document is refused, that an erase cascades, and that a `.iamh` is written back as a `.iamh` |
 | `mining-show.test.mjs` | the handshake between the two packages: the tool name the card is keyed by, the card's metadata as it arrives from a session log, the address the panel opens, and the selection table the pane watches |
 | `render-document-tool.test.mjs` | Render's definitions and its capability rule (a `--help` without `--view` skips rather than fails), PPM header/truncation handling, the pre-spawn document check and the env-tool refusal, and — when a build and fixture are present — two real renders whose PNGs are compared byte for byte |

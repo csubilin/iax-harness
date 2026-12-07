@@ -389,12 +389,11 @@ describe('a columnar store is written back in its own container', () => {
       assert.ok(applied.value.revision > edited.value.base_revision)
 
       // THE READ-BACK INSIDE apply IS THE PROOF, and deliberately not
-      // `iam_mining_show`: that tool refuses a columnar store on the web carrier
-      // for a reason that has nothing to do with the write door (the wasm view
-      // links no HDF5), so asking it here would test the carrier rather than the
-      // save.  apply re-opens the file it just wrote and reports the container it
-      // found there -- which is only answerable if the bytes are a store this
-      // platform can load.
+      // `iam_mining_show`: that tool answers which surface shows the selection,
+      // not whether these bytes can be read, so asking it here would test the
+      // carrier rather than the save.  apply re-opens the file it just wrote and
+      // reports the container it found there -- which is only answerable if the
+      // bytes are a store this platform can load.
       const second = await call(tools, 'iam_mine_edit', {
         project: 'store.iamh',
         put: { point_sets: [{ id: 'probe-2', name: 'probe 2', points: [{ x: 1, y: 0, z: 0 }] }] },
