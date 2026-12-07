@@ -1,7 +1,7 @@
-IAX
-IAX
+SmartWorks
+SmartWorks
 Add an API key to get started
-Configure the official DeepSeek models to start using IAX
+Configure the official DeepSeek models to start using SmartWorks
 Enter API key [password]
 Save and continue [disabled]
 Set up later

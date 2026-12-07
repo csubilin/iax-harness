@@ -8,7 +8,7 @@ import { after, test } from 'node:test'
 import { pluginRoot } from './helpers.mjs'
 
 const WRAPPER = resolve(pluginRoot, '..', '..', '..', 'apps', 'desktop', 'resources',
-  'iam-sandbox', 'runner-wrapper.cjs')
+  'iax-sandbox', 'runner-wrapper.cjs')
 const directory = mkdtempSync(join(tmpdir(), 'iam-program-runner-'))
 after(() => rmSync(directory, { recursive: true, force: true }))
 

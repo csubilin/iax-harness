@@ -14,9 +14,9 @@ const packageTarget = resolveDesktopPackageTarget(target)
 const windows = target === 'win-x64'
 const artifacts = desktopArtifactOutput(paths, { unsigned: values.unsigned, skipNotarization: values['skip-notarization'] }).directory
 const application = windows ? join(artifacts, 'win-unpacked')
-  : join(artifacts, target === 'mac-arm64' ? 'mac-arm64' : 'mac', 'IAX.app', 'Contents')
+  : join(artifacts, target === 'mac-arm64' ? 'mac-arm64' : 'mac', 'SmartWorks.app', 'Contents')
 const resources = join(application, windows ? 'resources' : 'Resources')
-const executable = windows ? join(application, 'IAX.exe') : join(application, 'MacOS', 'IAX')
+const executable = windows ? join(application, 'SmartWorks.exe') : join(application, 'MacOS', 'SmartWorks')
 const descriptor = await verifyDesktopRuntime(paths.dsh, readDesktopRuntime(paths.dsh).release.version,
   packageTarget)
 if (windows && !values.unsigned) await verifyWindowsCode(application)

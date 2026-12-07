@@ -23,8 +23,8 @@ const compiler = resolveCompiler()
 
 const artifactGraph = {
   'native': [],
-  'iam': ['native'],
-  'iam-views': ['native'],
+  'iax': ['native'],
+  'iax-views': ['native'],
   'host-typert': [],
   'host-src': ['native', 'host-typert'],
   'host-bundle': ['host-src'],

@@ -14,9 +14,11 @@ export function OfficialBrandMark({ size }: SidebarBrandMarkOwnerProps) {
  * Render the official name artwork without its independently slotted mark.
  *
  * The host's brand row owns the typography (size, weight, tracking), so the
- * occupant supplies the words only.
+ * occupant supplies the words only. The name comes from the sidebar dictionary
+ * so the Chinese UI reads 智工坊 and every other language reads SmartWorks.
+ * @param t - sidebar-namespace translate seat injected by the slot registration.
  * @returns the product name.
  */
-export function OfficialBrandName() {
-  return <span>IAX</span>
+export function OfficialBrandName({ t }: { readonly t: (key: 'brand.name') => string }) {
+  return <span>{t('brand.name')}</span>
 }

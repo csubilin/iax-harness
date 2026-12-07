@@ -44,14 +44,14 @@ if (!existsSync(source)) {
     SUFFIXES.map(suffix => join(directory, view + suffix)))
     .filter(file => !existsSync(file))
   if (values.check || absent.length === 0) {
-    console.log(`iam views: skipped, no IAX wasm build at ${source}`)
+    console.log(`iax views: skipped, no IAX wasm build at ${source}`)
     process.exit(0)
   }
-  throw new Error(`iam views: no IAX wasm build at ${source} and vendor/ is missing ${absent.join(', ')}; `
+  throw new Error(`iax views: no IAX wasm build at ${source} and vendor/ is missing ${absent.join(', ')}; `
     + 'build the IAX web target or set IAX_WASM_VIEWS')
 }
 const missing = FILES.filter(file => !existsSync(join(source, file)))
-if (missing.length > 0) throw new Error(`iam views: ${source} is missing ${missing.join(', ')}`)
+if (missing.length > 0) throw new Error(`iax views: ${source} is missing ${missing.join(', ')}`)
 
 if (values.check) {
   const stale = VENDORS.flatMap(({ view, directory }) =>
@@ -63,9 +63,9 @@ if (values.check) {
         : null
     })).filter((file): file is string => file !== null)
   if (stale.length > 0) {
-    throw new Error(`iam views: the vendor copy is stale (${stale.join(', ')}); run pnpm run sync:iam-views`)
+    throw new Error(`iax views: the vendor copy is stale (${stale.join(', ')}); run pnpm run sync:iax-views`)
   }
-  console.log(`iam views: ${String(FILES.length)} file(s) match ${source}`)
+  console.log(`iax views: ${String(FILES.length)} file(s) match ${source}`)
 } else {
   for (const { view, directory } of VENDORS) {
     mkdirSync(directory, { recursive: true })
@@ -77,5 +77,5 @@ if (values.check) {
       else copyFileSync(join(source, file), destination)
     }
   }
-  console.log(`iam views: copied ${String(FILES.length)} file(s) from ${source}`)
+  console.log(`iax views: copied ${String(FILES.length)} file(s) from ${source}`)
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * IAM `programRunner` adapter: run the target command under the Harness's
+ * `programRunner` adapter: run the target command under the Harness's
  * Windows ACL sandbox.
  *
  * The IAM bridge appends the Python command to the configured runner argv, so
@@ -10,7 +10,7 @@
  *
  * `stdin`/`stdout`/`stderr` are inherited so the bridge sees the program's
  * streams exactly as it would without a runner, and the child's exit code is
- * mirrored. The runner's own failures print `iam-sandbox: ...` to stderr and
+ * mirrored. The runner's own failures print `iax-sandbox: ...` to stderr and
  * exit 127, which the bridge reports as a program that could not run.
  */
 
@@ -25,7 +25,7 @@ const WORKSPACE = process.env.IAX_EXECUTION_WORKSPACE
 const TEMP_ROOT = process.env.TEMP || process.env.TMP || tmpdir()
 
 function fail(message) {
-  process.stderr.write(`iam-sandbox: ${message}\n`)
+  process.stderr.write(`iax-sandbox: ${message}\n`)
   process.exit(127)
 }
 

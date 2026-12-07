@@ -24,7 +24,7 @@ describe('desktop build paths', () => {
       'dshPnpm',
       'electron',
       'packedDsh',
-      'packedIam',
+      'packedIax',
       'packedVendor',
       'packedLandlock',
     ] as const

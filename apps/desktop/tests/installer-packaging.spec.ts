@@ -52,9 +52,9 @@ describe('installer preparation preserves application dependencies', () => {
       })
       const appInfo = new AppInfo(metadataPackager, undefined)
       expect(appInfo.companyName).toBe('Hangzhou DeepSeek Artificial Intelligence Co., Ltd.')
-      expect(appInfo.copyright).toBe(`Copyright © ${new Date().getFullYear()} IAX`)
+      expect(appInfo.copyright).toBe(`Copyright © ${new Date().getFullYear()} SmartWorks`)
       if (platform === 'win32') {
-        expect(expandMacro(config.nsis.uninstallDisplayName, null, appInfo, {}, false)).toBe('IAX')
+        expect(expandMacro(config.nsis.uninstallDisplayName, null, appInfo, {}, false)).toBe('SmartWorks')
         expect(config.nsis.installerLanguages).toEqual(readInstallerLocales().map(locale => locale.id))
         // One Electron pack per UI dictionary in locale.ts; the rest are dead weight.
         expect(config.electronLanguages).toEqual(['de', 'en-US', 'es', 'fr', 'ja', 'pt-BR', 'pt-PT', 'ru', 'zh-CN'])

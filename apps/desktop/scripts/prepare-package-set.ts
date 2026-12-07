@@ -29,7 +29,7 @@ import { desktopTargetPlatform, resolveDesktopBuildTarget, resolveDesktopTargetB
 
 const DSH_PACKAGE = '@deepseek-ai/dsh'
 const ROOT_PACKAGES = [DSH_PACKAGE, DESKTOP_HOST_PACKAGE] as const
-/** Fork-owned platform bundles; packed by the iam release family and installed by the profile template. */
+/** Fork-owned platform bundles; packed by the iax release family and installed by the profile template. */
 const PLATFORM_BUNDLES = ['@deepseek-ai/iam-mining-workspace', '@deepseek-ai/iac-civil-workspace'] as const
 const APP_ROOT = resolve(import.meta.dirname, '..')
 const REPOSITORY_ROOT = resolve(APP_ROOT, '..', '..')
@@ -189,7 +189,7 @@ function main(): void {
   const buildPaths = resolveDesktopTargetBuildPaths()
   const defaultInputs = [
     buildPaths.packedDsh,
-    buildPaths.packedIam,
+    buildPaths.packedIax,
     buildPaths.packedVendor,
     buildPaths.packedLandlock,
   ]

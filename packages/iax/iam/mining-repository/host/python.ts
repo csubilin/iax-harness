@@ -84,7 +84,7 @@ export function repositoryScript(): string {
 /**
  * The library directory a caller does not have to know about.
  *
- * VENDOR BESIDE THE SCRIPT, so the packaged copy under `iam-algorithms/python`
+ * VENDOR BESIDE THE SCRIPT, so the packaged copy under `iax-algorithms/python`
  * and the checkout's own `python/vendor` are the same rule rather than two.
  */
 function defaultPythonPath(repository: string, script: string): string[] {

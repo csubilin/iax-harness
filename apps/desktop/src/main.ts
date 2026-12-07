@@ -259,7 +259,7 @@ function runtimeResources(): RuntimeResources {
 }
 
 /**
- * The IAM native viewers shipped beside the packaged application, for the views
+ * The IAX native viewers shipped beside the packaged application, for the views
  * plugin's "browse natively" / "edit natively" actions. An explicit
  * IAM_NATIVE_DIR / IAM_FONTS_DIR (or AutoCAD's ACAD) still wins.
  *
@@ -269,7 +269,7 @@ function runtimeResources(): RuntimeResources {
  */
 function nativeEditorEnvironment(): NodeJS.ProcessEnv {
   if (!app.isPackaged || process.platform !== 'win32') return {}
-  const root = join(process.resourcesPath, 'iam-native')
+  const root = join(process.resourcesPath, 'iax-native')
   const bin = join(root, 'win-x64')
   return {
     ...(process.env.IAM_NATIVE_DIR === undefined ? { IAM_NATIVE_DIR: bin } : {}),
@@ -300,15 +300,15 @@ function nativeEditorEnvironment(): NodeJS.ProcessEnv {
 }
 
 /**
- * The IAM Python halves a packaged Desktop carries outside app.asar: Python
+ * The Python halves a packaged Desktop carries outside app.asar: Python
  * cannot read an asar archive, so the scripts, their vendored bindings and the
  * interpreter matched to them are real files under resources. An explicit
  * IAM_BRIDGE_SCRIPT / IAM_REPOSITORY_SCRIPT / IAM_BRIDGE_PYTHON /
  * IAM_REPOSITORY_PYTHON still wins.
  */
-function iamAlgorithmsEnvironment(): NodeJS.ProcessEnv {
+function iaxAlgorithmsEnvironment(): NodeJS.ProcessEnv {
   if (!app.isPackaged || process.platform !== 'win32') return {}
-  const root = join(process.resourcesPath, 'iam-algorithms')
+  const root = join(process.resourcesPath, 'iax-algorithms')
   if (!existsSync(join(root, 'python', 'bridge.py'))) return {}
   const python = [join(root, 'python-runtime', 'python.exe'),
     join(root, 'python-runtime', 'bin', 'python.exe'),
@@ -321,7 +321,7 @@ function iamAlgorithmsEnvironment(): NodeJS.ProcessEnv {
   // and spawns this runner as an Electron-Node child.
   const sandboxRunner = join(app.getAppPath(), 'dsh', 'node_modules', '@deepseek-ai',
     'dsh-sandbox-windows-acl', 'lib', 'runner.js')
-  const sandboxWrapper = join(process.resourcesPath, 'iam-sandbox', 'runner-wrapper.cjs')
+  const sandboxWrapper = join(process.resourcesPath, 'iax-sandbox', 'runner-wrapper.cjs')
   const sandbox = existsSync(sandboxRunner) && existsSync(sandboxWrapper)
   return {
     ...(process.env.IAM_BRIDGE_SCRIPT === undefined
@@ -683,7 +683,7 @@ async function main(): Promise<void> {
     const host = new DesktopHostProcess(resources.node, resources.dsh, activeProject, {
       inspectPort: developmentHostInspectPort(development),
       environment: {
-        ...hostEnvironment, ...nativeEditorEnvironment(), ...iamAlgorithmsEnvironment(),
+        ...hostEnvironment, ...nativeEditorEnvironment(), ...iaxAlgorithmsEnvironment(),
         DSH_CLIENT_VERSION: desktopClientVersion(),
       },
       primaryRuntime,
@@ -1380,14 +1380,16 @@ async function main(): Promise<void> {
 
   const applicationIconPath = development ? join(app.getAppPath(), 'resources', 'icon-windows.png')
     : join(process.resourcesPath, 'icon.png')
-  app.setAboutPanelOptions({
-    applicationName: 'IAX',
-    applicationVersion: app.getVersion(),
-    // The release has no separate build number; omit Electron's bundle version.
-    version: '',
-    copyright: '',
-    iconPath: applicationIconPath,
-  })
+  const installAboutPanelOptions = (): void => {
+    app.setAboutPanelOptions({
+      applicationName: currentDesktopLocale().messages.aboutProduct,
+      applicationVersion: app.getVersion(),
+      // The release has no separate build number; omit Electron's bundle version.
+      version: '',
+      copyright: '',
+      iconPath: applicationIconPath,
+    })
+  }
   // A custom application menu replaces Electron's default menu, so macOS needs
   // its standard menus and application hide commands declared explicitly.
   // Keep app.name stable: Electron derives its default userData directory from it.
@@ -1458,6 +1460,7 @@ async function main(): Promise<void> {
     devToolsF12Shortcut,
   ]
   const refreshApplicationMenu = (): void => {
+    installAboutPanelOptions()
     Menu.setApplicationMenu(Menu.buildFromTemplate(process.platform === 'win32'
       ? windowsDevToolsShortcuts : [{
         label: darwin ? app.name : currentDesktopLocale().messages.application,

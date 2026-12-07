@@ -1,6 +1,6 @@
-IAX
-IAX
-Welcome to IAX
+SmartWorks
+SmartWorks
+Welcome to SmartWorks
 Intelligent assistance for everything.
 Sign in
 Add API Key

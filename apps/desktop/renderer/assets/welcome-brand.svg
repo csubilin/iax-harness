@@ -1,11 +1,11 @@
-<svg width="86" height="40" viewBox="0 0 86 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+<svg width="180" height="40" viewBox="0 0 180 40" fill="none" xmlns="http://www.w3.org/2000/svg">
 <style>
   /* The ink follows the appearance and the mark does not, which is the same
      split the artwork this replaces made: a brand mark is the one thing on a
      page that says the same thing in either theme, while the words beside it
      are read and have to be legible on whatever the panel happens to be.
      A media query rather than a custom property, because this file is loaded
-     through an <img>: properties do not cross that boundary, media queries do. */
+     through an image element: properties do not cross that boundary, media queries do. */
   .name { fill: #0f1115; }
   @media (prefers-color-scheme: dark) {
     .name { fill: #f9fafb; }
@@ -22,12 +22,12 @@
   The name as TEXT rather than as letterform outlines, which is the one real
   difference from the artwork this replaces.  That file was 472x40 of paths
   spelling the old product, because a wordmark drawn by hand has to be; this one
-  has three letters and can use a font, which is what lets the product be renamed by
-  editing a string rather than by redrawing curves.
+  reads its name from a string, which is what lets the product be renamed by
+  editing text rather than by redrawing curves.
   The family is the one the welcome page already loads for brand copy
   (apps/desktop/tsdown.config.ts stages Montserrat); the fallbacks are what a
   machine without it draws in the meantime.
 -->
 <text class="name" x="46" y="27" font-family="Montserrat, system-ui, sans-serif"
-      font-size="21" font-weight="600" letter-spacing="0.2">IAX</text>
+      font-size="21" font-weight="600" letter-spacing="0.2">SmartWorks</text>
 </svg>

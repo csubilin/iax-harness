@@ -76,7 +76,7 @@ export function createElectronBuilderConfig(
   const iaxRoot = env.IAX_ROOT ?? join(repositoryRoot, '..', 'IAX')
   const iaxNative = env.IAX_NATIVE_DIR ?? join(iaxRoot, 'build', 'exe', 'win-native')
   const iaxAlgorithms = env.IAM_PYTHON_PACKAGE_DIR
-    ?? join(iaxRoot, 'build', 'CMakePlatforms', 'win-native', 'IAM', 'Host', 'Python')
+    ?? join(iaxRoot, 'build', 'CMakePlatforms', 'win-native', 'IAX', 'IAM', 'Host', 'Python')
   const policy = packagesMacOS && unsigned ? undefined : resolveDesktopPolicyEnvironment(env)
   if (resolvedPlatform === 'win32') installWindowsDirectoryInstaller()
   const macOSSigning = packagesMacOS && !unsigned ? resolveMacOSSigningEnvironment(env) : undefined
@@ -123,7 +123,7 @@ export function createElectronBuilderConfig(
   const packaged = resolveDesktopBuildCommit(env)
   return {
     appId,
-    protocols: [{ name: 'IAX', schemes: ['dsh'] }],
+    protocols: [{ name: 'SmartWorks', schemes: ['dsh'] }],
     extraMetadata: {
       dshDesktopAppId: appId,
       dshDesktopUpdateChannel: update?.channel ?? resolveDesktopUpdateChannel(env),
@@ -131,7 +131,7 @@ export function createElectronBuilderConfig(
       ...buildVersion === productVersion ? {} : { version: buildVersion },
       ...packaged === undefined ? {} : { dshBuildCommit: packaged.commit, dshBuildDirty: packaged.dirty },
     },
-    productName: 'IAX',
+    productName: 'SmartWorks',
     // The UI resolves these dictionaries only (locale.ts); Electron's other
     // 45 locale packs are 40 MiB nobody can select.
     electronLanguages: ['de', 'en-US', 'es', 'fr', 'ja', 'pt-BR', 'pt-PT', 'ru', 'zh-CN'],
@@ -198,43 +198,43 @@ export function createElectronBuilderConfig(
       { from: fileURLToPath(new URL('../resources/icon-windows.png', import.meta.url)), to: 'icon.png' },
       // Windows tray bitmaps; macOS keeps the Dock and ships no menu bar icon.
       ...(packagesWindows ? [{ from: fileURLToPath(new URL('../resources/tray-windows.ico', import.meta.url)), to: 'tray.ico' }] : []),
-      // IAM native viewers, their engine DLLs, icon resources and SHX fonts from
+      // IAX native viewers, their engine DLLs, icon resources and SHX fonts from
       // the IAX build; main.ts points the Host at them with IAM_NATIVE_DIR and
       // IAM_FONTS_DIR. The filter keeps the test programs in that directory out;
       // the headless renderer, the three importer/query programs and the two
       // Civil adapters are the production tools that live there too.
       ...(packagesWindows ? [
-        { from: iaxNative, to: 'iam-native/win-x64',
-          filter: ['*.dll', 'IamDrawing.exe', 'IamMining.exe', 'IamNativeHeadlessMining.exe',
+        { from: iaxNative, to: 'iax-native/win-x64',
+          filter: ['*.dll', 'IamDrawing.exe', 'IamMining.exe', 'IamCivil.exe', 'IamNativeHeadlessMining.exe',
             'IamImportTool.exe', 'IaxDrawingImportTool.exe', 'IaxDrawingQuery.exe',
             'IacProjectTool.exe', 'IacAlignmentTool.exe'] },
-        { from: env.IAX_RESOURCE ?? join(iaxRoot, 'resource'), to: 'iam-native/win-x64/resource',
+        { from: env.IAX_RESOURCE ?? join(iaxRoot, 'resource'), to: 'iax-native/win-x64/resource',
           filter: ['**/*', '!fonts', '!fonts/**'] },
-        { from: env.IAX_FONTS ?? join(iaxRoot, 'Fonts'), to: 'iam-native/fonts' },
+        { from: env.IAX_FONTS ?? join(iaxRoot, 'Fonts'), to: 'iax-native/fonts' },
         // The Python halves: Python cannot open app.asar, so the scripts, their
         // vendored bindings and the matching interpreter are real files here.
         // main.ts points the Host at them. `iam` is the repository's committed
         // copy (which also carries the sandbox-safe host temp handling).
         ...(env.IAM_PYTHON_RUNTIME_DIR === undefined
-          ? [] : [{ from: env.IAM_PYTHON_RUNTIME_DIR, to: 'iam-algorithms/python-runtime' }]),
-        { from: join(iaxAlgorithms, 'iam_algorithms'), to: 'iam-algorithms/python/vendor/iam_algorithms' },
+          ? [] : [{ from: env.IAM_PYTHON_RUNTIME_DIR, to: 'iax-algorithms/python-runtime' }]),
+        { from: join(iaxAlgorithms, 'iam_algorithms'), to: 'iax-algorithms/python/vendor/iam_algorithms' },
         { from: join(repositoryRoot, 'packages', 'iax', 'iam', 'mining-repository', 'python', 'vendor', 'iam'),
-          to: 'iam-algorithms/python/vendor/iam' },
+          to: 'iax-algorithms/python/vendor/iam' },
         { from: join(repositoryRoot, 'packages', 'iax', 'iam', 'algorithm-bridge', 'python', 'bridge.py'),
-          to: 'iam-algorithms/python/bridge.py' },
+          to: 'iax-algorithms/python/bridge.py' },
         { from: join(repositoryRoot, 'packages', 'iax', 'iam', 'mining-repository', 'python'),
-          to: 'iam-algorithms/python', filter: ['repository.py', 'apply_edit.py'] },
+          to: 'iax-algorithms/python', filter: ['repository.py', 'apply_edit.py'] },
         // The forge reads its schemas and templates from its package root, so
         // they travel together rather than as three loose files.
         { from: join(repositoryRoot, 'packages', 'iax', 'iam', 'capability-forge'),
-          to: 'iam-algorithms/capability',
+          to: 'iax-algorithms/capability',
           filter: ['python/capability.py', 'templates/**', 'schemas/**'] },
         { from: join(repositoryRoot, 'packages', 'iax', 'iam', 'algorithm-bridge', 'workflows'),
-          to: 'iam-algorithms/workflows' },
-        // The IAM programRunner adapter: Python spawns it with the target
+          to: 'iax-algorithms/workflows' },
+        // The programRunner adapter: Python spawns it with the target
         // command appended; it invokes the harness ACL runner from app.asar.
-        { from: fileURLToPath(new URL('../resources/iam-sandbox', import.meta.url)),
-          to: 'iam-sandbox', filter: ['runner-wrapper.cjs'] },
+        { from: fileURLToPath(new URL('../resources/iax-sandbox', import.meta.url)),
+          to: 'iax-sandbox', filter: ['runner-wrapper.cjs'] },
       ] : []),
     ],
     mac: {
@@ -243,7 +243,7 @@ export function createElectronBuilderConfig(
       // macOS matches the application locale against this bundle, not Electron Framework resources.
       extendInfo: {
         CFBundleLocalizations: ['en', 'zh_CN', 'ja', 'es', 'fr', 'de', 'ru', 'pt'],
-        NSMicrophoneUsageDescription: 'IAX uses your microphone to transcribe speech into message drafts.',
+        NSMicrophoneUsageDescription: 'SmartWorks uses your microphone to transcribe speech into message drafts.',
       },
       // Ad-hoc signing keeps the modified Electron executable runnable without a Developer ID.
       identity: unsigned ? '-' : macOSSigning?.signingIdentity,

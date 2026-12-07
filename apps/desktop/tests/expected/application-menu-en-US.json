@@ -1,6 +1,6 @@
 [
   {
-    "label": "About IAX",
+    "label": "About SmartWorks",
     "role": "about"
   },
   {
@@ -32,7 +32,7 @@
   },
   {
     "role": "hide",
-    "label": "Hide IAX"
+    "label": "Hide SmartWorks"
   },
   {
     "role": "hideOthers",
@@ -47,6 +47,6 @@
   },
   {
     "role": "quit",
-    "label": "Quit IAX"
+    "label": "Quit SmartWorks"
   }
 ]

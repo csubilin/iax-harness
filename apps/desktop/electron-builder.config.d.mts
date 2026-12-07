@@ -6,7 +6,7 @@ export interface DesktopElectronBuilderConfig {
   readonly copyright: string
   readonly artifactName: string
   readonly electronLanguages: readonly string[]
-  readonly protocols: readonly [{ readonly name: 'IAX'; readonly schemes: readonly ['dsh'] }]
+  readonly protocols: readonly [{ readonly name: 'SmartWorks'; readonly schemes: readonly ['dsh'] }]
   readonly directories: {
     readonly output: string
   }

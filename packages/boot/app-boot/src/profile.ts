@@ -637,7 +637,17 @@ function collectProfileScopePackages(
     .filter(layer => !installationPackageNames.has(layer.packageName))
     .map(layer => join(layer.packageDir, 'package.json'))
   const bundleLinks = dependencyClosure(bundleAnchors, installationPackageNames, declarers, versions)
-  for (const layer of profile.layers) bundleLinks.delete(layer.packageName)
+  // A bundle that is also a plugin inserts its own row. The profile's own lookup serves that row when it can reach
+  // a copy; without one the bundle's package is the only copy, and dropping it would leave the row nothing to resolve
+  // from. A shipped profile whose bundles come from the installation rather than the profile's node_modules is that
+  // case, so the bundle's package stays addressable there.
+  const inserted = new Set<string>()
+  for (const layer of profile.layers) for (const name of insertedPackageNames(layer.patches)) inserted.add(name)
+  const profileAnchor = join(profile.dir, 'package.json')
+  for (const layer of profile.layers) {
+    if (!inserted.has(layer.packageName)
+      || packageDirFromAnchor(profileAnchor, layer.packageName) !== undefined) bundleLinks.delete(layer.packageName)
+  }
   return bundleLinks
 }
 

@@ -14,7 +14,7 @@ import { parseArgs } from 'node:util'
 
 const ROOT = resolve(import.meta.dirname, '..')
 
-/** Lean-runtime root used by `package:iam` when the environment names no other. */
+/** Lean-runtime root used by `package:iax` when the environment names no other. */
 export const STAGED_RUNTIME = join(ROOT, 'apps', 'desktop', '.desktop-build', 'iam-python-runtime')
 
 /** The interpreter files copied beside the stdlib. */

@@ -489,8 +489,8 @@ class VendorFamily extends ReleaseFamily {
 }
 
 /** IAX platform plugins (IAM mining and IAC civil): private packages packed into the Desktop install, never published. */
-class IamFamily extends ReleaseFamily {
-  readonly id = 'iam'
+class IaxFamily extends ReleaseFamily {
+  readonly id = 'iax'
   readonly patterns = [
     'packages/iax/*/package.json',
     'packages/iax/iam/*/package.json',
@@ -498,7 +498,7 @@ class IamFamily extends ReleaseFamily {
     'packages/iax/iac/*/package.json',
     'packages/bundle/iac/package.json',
   ] as const
-  readonly tagPrefix = 'iam-v'
+  readonly tagPrefix = 'iax-v'
   protected override readonly includePrivate = true
 
   /** These packages never publish, so the tag only labels a local pack. */
@@ -520,7 +520,7 @@ class IamFamily extends ReleaseFamily {
 
 /** Every release family this module owns, in workflow order. */
 function releaseFamilies(): readonly ReleaseFamily[] {
-  return [new DshFamily(), new VendorFamily(), new IamFamily()]
+  return [new DshFamily(), new VendorFamily(), new IaxFamily()]
 }
 
 /**

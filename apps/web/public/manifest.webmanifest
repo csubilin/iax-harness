@@ -1,6 +1,6 @@
 {
-  "name": "IAX",
-  "short_name": "IAX",
+  "name": "SmartWorks",
+  "short_name": "SmartWorks",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

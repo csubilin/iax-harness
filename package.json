@@ -240,10 +240,10 @@
     "verify-provider-data": "tsx packages/llm/llm-pi-ai/scripts/gen-provider-data.ts --check",
     "verify-product-use": "tsx scripts/verify-product-use.ts",
     "test:iam": "node packages/iax/iam/tests/run.mjs",
-    "sync:iam-views": "tsx scripts/sync-iam-views.ts",
-    "check:iam-views": "tsx scripts/sync-iam-views.ts --check",
+    "sync:iax-views": "tsx scripts/sync-iax-views.ts",
+    "check:iax-views": "tsx scripts/sync-iax-views.ts --check",
     "stage:iam-python": "tsx scripts/stage-iam-python.ts",
-    "package:iax": "tsx scripts/package-iam.ts"
+    "package:iax": "tsx scripts/package-iax.ts"
   },
   "devDependencies": {
     "@deepseek-ai/dsh-hooks-claude-code": "workspace:*",

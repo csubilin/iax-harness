@@ -1,6 +1,6 @@
-- region "Welcome to IAX":
-  - heading "Welcome to IAX" [level=1]:
+- region "Welcome to SmartWorks":
+  - heading "Welcome to SmartWorks" [level=1]:
     - text: Welcome to
-    - emphasis: IAX
-  - paragraph: IAX works in a local folder and uses tools to read and write files on your computer. It can help you research and organize information, create documents and spreadsheets, write code, troubleshoot issues, and more.
+    - emphasis: SmartWorks
+  - paragraph: SmartWorks works in a local folder and uses tools to read and write files on your computer. It can help you research and organize information, create documents and spreadsheets, write code, troubleshoot issues, and more.
   - button "Get started"

@@ -1,4 +1,4 @@
-/** Build a complete IAX installer with the built-in mining plugins. */
+/** Build a complete SmartWorks installer with the built-in mining plugins. */
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
@@ -58,6 +58,8 @@ function requireNativeViewers(): void {
     // The Civil adapters: route queries and project operations.
     join(native, 'IacProjectTool.exe'),
     join(native, 'IacAlignmentTool.exe'),
+    // The Civil viewer the iac-views domain launches for native browse.
+    join(native, 'IamCivil.exe'),
     process.env.IAX_FONTS ?? join(iax, 'Fonts'),
     process.env.IAX_RESOURCE ?? join(iax, 'resource'),
   ]
@@ -73,7 +75,7 @@ function requireNativeViewers(): void {
  * bindings and a Python 3.14 runtime matched to them, staged out of the UCRT64
  * Python the bindings were built with unless the environment names another.
  */
-function requireIamAlgorithms(environment: NodeJS.ProcessEnv): void {
+function requireIaxAlgorithms(environment: NodeJS.ProcessEnv): void {
   const iax = environment.IAX_ROOT ?? join(ROOT, '..', 'IAX')
   const algorithms = environment.IAM_PYTHON_PACKAGE_DIR
     ?? join(iax, 'build', 'CMakePlatforms', 'win-native', 'IAX', 'IAM', 'Host', 'Python')
@@ -136,14 +138,14 @@ function requireCapabilityForge(): void {
  * The packaged Desktop's default programRunner is the harness Windows ACL
  * runner, reached through the IAM adapter; both must be present to ship it.
  */
-function requireIamSandbox(): void {
+function requireIaxSandbox(): void {
   const required = [
-    join(ROOT, 'apps', 'desktop', 'resources', 'iam-sandbox', 'runner-wrapper.cjs'),
+    join(ROOT, 'apps', 'desktop', 'resources', 'iax-sandbox', 'runner-wrapper.cjs'),
     join(ROOT, 'packages', 'sandbox', 'sandbox-windows-acl', 'src', 'runner.ts'),
   ]
   const missing = required.filter(path => !existsSync(path))
   if (missing.length > 0) {
-    throw new Error(`package:iax: the Windows installer ships the IAM programRunner, but ${missing.join(', ')} is missing`)
+    throw new Error(`package:iax: the Windows installer ships the IAX programRunner, but ${missing.join(', ')} is missing`)
   }
 }
 
@@ -168,7 +170,7 @@ if (process.platform === 'win32') {
 }
 // The wasm views are C++ build output and travel only with the package: refresh
 // vendor/ from the IAX build now, before release:pack turns it into a tarball.
-pnpm(['run', 'sync:iam-views'], env)
+pnpm(['run', 'sync:iax-views'], env)
 const explicitTarget = forwarded.find(argument => TARGET_NAMES.has(argument))
 const target = explicitTarget ?? (process.platform === 'win32' ? 'win-x64' : process.arch === 'arm64' ? 'mac-arm64' : 'mac-x64')
 if (target === 'win-x64') {
@@ -179,9 +181,9 @@ if (target === 'win-x64') {
     env.IAM_PYTHON_RUNTIME_DIR = STAGED_RUNTIME
   }
   requireNativeViewers()
-  requireIamAlgorithms(env)
+  requireIaxAlgorithms(env)
   requireCapabilityForge()
-  requireIamSandbox()
+  requireIaxSandbox()
 }
 pnpm(['run', 'package:desktop', '--', ...argumentsToPackage], env)
 

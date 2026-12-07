@@ -588,6 +588,45 @@ describe('createRuntimeResolution', () => {
       .toBe(realpathSync.native(join(bundleB, '..', 'node_modules', '@scope', 'bundle-only')))
   })
 
+  it('addresses a self-inserting bundle the profile does not install, and lets an installed copy win', async () => {
+    const installationAnchor = stageInstallation({})
+    const home = tmp()
+    const bundleDir = join(tmp(), 'runtime', 'node_modules', 'self-bundle')
+    mkdirSync(bundleDir, { recursive: true })
+    writeFileSync(join(bundleDir, 'package.json'), JSON.stringify({
+      name: 'self-bundle', version: '1.0.0', type: 'module', main: './index.js',
+    }))
+    writeFileSync(join(bundleDir, 'index.js'), 'export {}\n')
+    const dir = resolveProfileDir('web', home)
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'dsh-profile-web', private: true }))
+    const profile: Profile = {
+      name: 'web', dir, skippedBundles: [], patchPath: join(dir, PROFILE_PATCH_FILENAME), patches: [],
+      layers: [{
+        packageName: 'self-bundle', packageDir: bundleDir, patchPaths: [],
+        patches: [{ insert: [{ id: 'self-bundle', name: 'self-bundle' }] }],
+      }],
+    }
+
+    const shipped = await createRuntimeResolution({ installAnchor: installationAnchor, profile, home })
+    expect(shipped.entries.find(entry => entry.name === 'self-bundle')).toMatchObject({
+      packageDir: realpathSync.native(bundleDir), scope: 'profile',
+    })
+    const registration = installRuntimeInterception(shipped)
+    try {
+      expect(registration.packageDir('self-bundle', pathToFileURL(dir).href + '/')).toBe(realpathSync.native(bundleDir))
+    } finally {
+      registration.dispose()
+    }
+
+    // A copy the profile installs is reachable by its own lookup, which the bundle's row keeps.
+    const installed = join(dir, 'node_modules', 'self-bundle')
+    mkdirSync(installed, { recursive: true })
+    writeFileSync(join(installed, 'package.json'), JSON.stringify({ name: 'self-bundle', version: '2.0.0' }))
+    const overridden = await createRuntimeResolution({ installAnchor: installationAnchor, profile, home })
+    expect(overridden.entries.some(entry => entry.name === 'self-bundle')).toBe(false)
+  })
+
   it.each([false, true])('discovers dependencies beside a symlinked bundle real path (packaged: %s)', async (packaged) => {
     const installationAnchor = stageInstallation({})
     const home = tmp()

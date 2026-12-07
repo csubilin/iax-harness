@@ -46,15 +46,13 @@ function IamBrandMark({ size }: { readonly size?: number }): JSX.Element {
 /**
  * The product's name, as the sidebar draws it.
  *
- * Not translated, and not a key in any dictionary: it is a proper noun, it is
- * the same two words in every language the harness carries, and a translated
- * product name is how a product ends up with two of them.
- *
- * A `<span>` at the sidebar's own brand type size rather than an `<h1>` or a
- * styled div: the slot's owner decides the layout, and this supplies the words.
+ * The sidebar dictionary carries the name in every shipped language: Chinese
+ * reads 智工坊 and the others read SmartWorks. A `<span>` at the sidebar's own
+ * brand type size rather than an `<h1>` or a styled div: the slot's owner
+ * decides the layout, and this supplies the words.
  */
-function IamBrandName(): JSX.Element {
-  return <span>IAX</span>
+function IamBrandName({ t }: { readonly t: (key: 'brand.name') => string }): JSX.Element {
+  return <span>{t('brand.name')}</span>
 }
 
 export const inject = ['slots']
@@ -66,7 +64,7 @@ export function apply(ctx: Context): void {
   ctx.effect(() =>
     ctx.slots.inject(MARK_SLOT, function* () {
       yield ctx.slots.register({ name: MARK_SLOT }, IamBrandMark)
-      yield ctx.slots.register({ name: NAME_SLOT }, IamBrandName)
+      yield ctx.slots.register({ name: NAME_SLOT, locale: 'sidebar' }, IamBrandName)
     }),
   )
 }
