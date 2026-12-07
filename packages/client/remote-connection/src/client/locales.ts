@@ -46,7 +46,7 @@ export const zh: Record<RemoteConnectionLocaleKey, string> = {
   title: '远程连接',
   qrTitle: '二维码登录',
   addressTitle: '访问地址',
-  addressDescription: '通过以下方式，在其他设备上登录并使用智工坊。',
+  addressDescription: '通过以下方式，在其他设备上登录并使用智图工坊。',
   copyLink: '复制链接',
   linkWarningTitle: '请勿公开分享登录链接',
   linkWarning: '此链接包含登录凭据，能访问此地址的人可凭链接登录，请仅发送给自己的设备，勿公开分享；重启服务后链接失效',

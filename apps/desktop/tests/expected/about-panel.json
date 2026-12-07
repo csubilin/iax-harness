@@ -14,11 +14,11 @@
   },
   "darwin:zh-CN": {
     "menu": [
-      { "label": "关于智工坊", "role": "about" },
+      { "label": "关于智图工坊", "role": "about" },
       { "type": "separator" }
     ],
     "options": {
-      "applicationName": "智工坊",
+      "applicationName": "智图工坊",
       "applicationVersion": "1.0.0",
       "version": "",
       "copyright": "",
@@ -27,11 +27,11 @@
   },
   "win32:zh-CN": {
     "menu": [
-      { "label": "关于智工坊" },
+      { "label": "关于智图工坊" },
       { "type": "separator" }
     ],
     "options": {
-      "applicationName": "智工坊",
+      "applicationName": "智图工坊",
       "applicationVersion": "1.0.0",
       "version": "",
       "copyright": "",

@@ -55,7 +55,7 @@ export const zh: Record<CuaPermissionLocaleKey, string> = {
   providerLookupFailed: '无法识别自动电脑操作后端：{message}',
   approvalRisks: '风险提示',
   approvalRiskTitle: '自动电脑操作风险提示',
-  approvalRiskNotice: '智能体只能访问你已授权的应用，并可在后台读取应用内容、操作应用。\n\n网络游戏、即时通讯等应用可能对自动化操作有所限制。违反相关规则可能导致你在该应用中的账号被暂停使用或封禁。\n\n请自行承担使用风险。如需停止自动化操作，可随时点击智工坊中的停止按钮。',
+  approvalRiskNotice: '智能体只能访问你已授权的应用，并可在后台读取应用内容、操作应用。\n\n网络游戏、即时通讯等应用可能对自动化操作有所限制。违反相关规则可能导致你在该应用中的账号被暂停使用或封禁。\n\n请自行承担使用风险。如需停止自动化操作，可随时点击智图工坊中的停止按钮。',
   title: '系统权限',
   permissionsIntro: '自动电脑操作需要以下两项系统权限才能运行：',
   applicationsTitle: '管理可访问的应用', setupTitle: '配置自动电脑操作',
@@ -64,12 +64,12 @@ export const zh: Record<CuaPermissionLocaleKey, string> = {
   windowsSetupTitle: '检查桌面运行环境',
   windowsSetupBody: '桌面已锁定，请解锁后重试。',
   windowsSessionUnknownTitle: '无法检测到可用桌面',
-  windowsSessionUnknown: '无法检测到可用的桌面。请在已登录的桌面环境中运行智工坊，然后重试。',
+  windowsSessionUnknown: '无法检测到可用的桌面。请在已登录的桌面环境中运行智图工坊，然后重试。',
   windowsLockedTitle: '桌面已锁定',
   windowsLockedBody: '请解锁桌面，以便智能体查看并操作应用。',
   windowsCaptureUnavailableTitle: '窗口截图不可用',
   windowsCaptureUnavailable: '当前桌面环境不支持窗口截图。请检查系统版本与显卡驱动后重试。',
-  windowsCaptureUnavailableNotice: '当前环境不支持窗口截图。请检查或更新系统版本与显卡驱动后重试。智工坊仍可通过辅助功能操作应用，但识别与操作能力会受限。',
+  windowsCaptureUnavailableNotice: '当前环境不支持窗口截图。请检查或更新系统版本与显卡驱动后重试。智图工坊仍可通过辅助功能操作应用，但识别与操作能力会受限。',
   windowsHelperFailed: '无法连接自动电脑操作辅助程序：{message}',
   windowsInstructions: '使用时请保持桌面处于解锁状态。部分操作需要将目标应用切到前台。',
   standardPrivileges: '当前以普通用户权限运行，以管理员等更高权限运行的应用可能无法操作。',
@@ -89,7 +89,7 @@ export const zh: Record<CuaPermissionLocaleKey, string> = {
   revoke: '撤销', revoked: '已撤销应用访问权限', requested: '请按系统设置底部的引导完成授权', opened: '已打开系统设置',
   applicationsFailed: '无法读取应用授权：{message}', iconsFailed: '无法读取应用图标：{message}',
   failed: '无法更新权限：{message}', queryFailed: '无法检查系统权限：{message}',
-  queryFailedHint: '请尝试关闭并重新启用此插件，或重启智工坊。如仍未解决，请检查安全软件是否拦截了辅助程序，或重新安装。',
+  queryFailedHint: '请尝试关闭并重新启用此插件，或重启智图工坊。如仍未解决，请检查安全软件是否拦截了辅助程序，或重新安装。',
 }
 
 /** Japanese copy, checked against the English keys. */

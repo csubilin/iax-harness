@@ -652,7 +652,7 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
                 <span
                   class="localBuildTitle"
                 >
-                  智工坊本地构建
+                  智图工坊本地构建
                 </span>
                 <span
                   class="buildVersion"

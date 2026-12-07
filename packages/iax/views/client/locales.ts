@@ -26,7 +26,7 @@ export const zh = {
   opening: '正在打开 {name}…',
   startupTimeout:
     '{name} 在 {seconds} 秒内既没有报错也没有给出画面。'
-    + '请查看渲染进程控制台（智工坊视图的诊断写在里面），以及 WebGPU 适配器是否可用。',
+    + '请查看渲染进程控制台（智图工坊视图的诊断写在里面），以及 WebGPU 适配器是否可用。',
 
   // Browse / Edit.
   modeBrowse: '浏览',

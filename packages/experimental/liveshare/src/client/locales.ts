@@ -75,7 +75,7 @@ export const zh = {
   'dialog.identity.loginReplayed': '这次登录已被使用过，请重新发起。',
   'dialog.identity.loginUnavailable': '无法发起登录：Relay 不可用或该地址尚不支持。',
   'dialog.identity.loginLink': '登录链接',
-  'dialog.identity.loginManual': '可以在任意浏览器中打开上面的链接完成登录；登录结果会自动回到智工坊。',
+  'dialog.identity.loginManual': '可以在任意浏览器中打开上面的链接完成登录；登录结果会自动回到智图工坊。',
   'dialog.identity.loginFailed': '登录未完成，请重试。',
   'dialog.identity.expires': '有效期至 {time}',
   'dialog.identity.renewed': '已在有效授权内自动续期。',

@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-本包让以 `official` profile 构建的客户端显示智工坊侧栏品牌图形。随产品提供的 Web 与 Desktop 组合默认加载本包。其他构建 profile 保留原有品牌。插件只贡献浏览器呈现，不增加模型请求。
+本包让以 `official` profile 构建的客户端显示智图工坊侧栏品牌图形。随产品提供的 Web 与 Desktop 组合默认加载本包。其他构建 profile 保留原有品牌。插件只贡献浏览器呈现，不增加模型请求。
 
 ## 目录
 

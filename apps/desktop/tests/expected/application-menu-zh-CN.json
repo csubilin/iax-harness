@@ -1,6 +1,6 @@
 [
   {
-    "label": "关于智工坊",
+    "label": "关于智图工坊",
     "role": "about"
   },
   {
@@ -32,7 +32,7 @@
   },
   {
     "role": "hide",
-    "label": "隐藏智工坊"
+    "label": "隐藏智图工坊"
   },
   {
     "role": "hideOthers",
@@ -47,6 +47,6 @@
   },
   {
     "role": "quit",
-    "label": "退出智工坊"
+    "label": "退出智图工坊"
   }
 ]
