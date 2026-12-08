@@ -207,7 +207,7 @@ export function appPublishTool(config: AppPublisherConfig, probe?: WorkspaceProb
     name: APP_PUBLISH,
     description:
       'Publishes a portable desktop app around the platform\'s base executable (IamMining by ' +
-      'default, IamDrawing on request): the executable and its DLLs, the selected frozen ' +
+      'default, IaxDrawing on request): the executable and its DLLs, the selected frozen ' +
       'workflows, bridge.py, the vendored bindings, the Python runtime and an iam-app.json ' +
       'ribbon descriptor. This is a file copy, not a build, and publishing the second app is ' +
       'the same call with another selection. Only active workflows ship; a draft, or a manifest ' +

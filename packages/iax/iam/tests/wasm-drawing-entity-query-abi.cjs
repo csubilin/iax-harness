@@ -2,16 +2,16 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 const assert = require('node:assert/strict');
-// Run after building IamDrawingView; no canvas or GPU is needed for no_view.
+// Run after building IaxDrawingView; no canvas or GPU is needed for no_view.
 const wasmOutputDirectory = path.resolve(process.argv[2] || 'build/bin/wasm/views');
-const preloadedDrawingData = fs.readFileSync(path.join(wasmOutputDirectory, 'IamDrawingView.data'));
-const drawingViewScriptPath = path.join(wasmOutputDirectory, 'IamDrawingView.js');
+const preloadedDrawingData = fs.readFileSync(path.join(wasmOutputDirectory, 'IaxDrawingView.data'));
+const drawingViewScriptPath = path.join(wasmOutputDirectory, 'IaxDrawingView.js');
 const wasmRuntimeContext = { require, process, console, TextDecoder, TextEncoder,
   setTimeout, clearTimeout, setInterval, clearInterval,
   __dirname: wasmOutputDirectory, __filename: drawingViewScriptPath,
   Module: {
     noInitialRun: true,
-    wasmBinary: fs.readFileSync(path.join(wasmOutputDirectory, 'IamDrawingView.wasm')),
+    wasmBinary: fs.readFileSync(path.join(wasmOutputDirectory, 'IaxDrawingView.wasm')),
     getPreloadedPackage: () => preloadedDrawingData.buffer.slice(
       preloadedDrawingData.byteOffset, preloadedDrawingData.byteOffset + preloadedDrawingData.byteLength,
     ),

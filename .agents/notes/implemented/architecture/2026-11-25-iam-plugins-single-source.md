@@ -24,7 +24,7 @@ the platform (wasm view sources, native libraries, Python algorithms,
 
 The one generated artifact that still crosses the boundary is the wasm view
 output. It is C++ build output and is not committed: `pnpm run package:iam`
-runs `pnpm run sync:iam-views` while packing, which copies `IamDrawingView.*`
+runs `pnpm run sync:iam-views` while packing, which copies `IaxDrawingView.*`
 and `IamMiningView.*` from the IAX build (`IAX_WASM_VIEWS`, default sibling
 `IAX/build/bin/wasm/views`) into `packages/iam/views/vendor`; packaging fails
 when neither that build nor a complete local copy is present.

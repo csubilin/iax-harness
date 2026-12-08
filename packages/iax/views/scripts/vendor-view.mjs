@@ -10,7 +10,7 @@ const SOURCE =
   process.argv[2] ?? process.env.IAX_WASM_VIEWS ?? resolve(root, '..', '..', '..', 'build', 'bin', 'wasm', 'views')
 // The 2D page this shared package serves.  The Mining and Civil packages vendor
 // their own pages beside their own descriptors.
-const VIEWS = ['IamDrawingView']
+const VIEWS = ['IaxDrawingView']
 const SUFFIXES = ['.html', '.js', '.wasm', '.data']
 
 // Emscripten embeds the build machine's absolute .data path as a cache key and a

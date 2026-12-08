@@ -47,7 +47,7 @@ function requireNativeViewers(): void {
   const iax = process.env.IAX_ROOT ?? join(ROOT, '..', 'IAX')
   const native = process.env.IAX_NATIVE_DIR ?? join(iax, 'build', 'exe', 'win-native')
   const required = [
-    join(native, 'IamDrawing.exe'),
+    join(native, 'IaxDrawing.exe'),
     join(native, 'IamMining.exe'),
     // iam_render_document resolves this one from the same directory.
     join(native, 'IamNativeHeadlessMining.exe'),

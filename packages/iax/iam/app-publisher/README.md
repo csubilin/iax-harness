@@ -9,13 +9,13 @@
 
 | 工具 | 做什么 | 不做什么 |
 |---|---|---|
-| `iam_app_publish` | 围绕 `IamMining`（默认）或 `IamDrawing` 组装发布目录并写 `iam-app.json`；`functions` 选中的插件功能一并生成为工作流 | 不构建、不冻结、不运行能力 |
+| `iam_app_publish` | 围绕 `IamMining`（默认）或 `IaxDrawing` 组装发布目录并写 `iam-app.json`；`functions` 选中的插件功能一并生成为工作流 | 不构建、不冻结、不运行能力 |
 
 发布目录的形状：
 
 ```
 <out>/
-  IamMining.exe + IamDrawing.exe + 同目录 DLL   （两个查看器都带：结果属于哪类就用哪个）
+  IamMining.exe + IaxDrawing.exe + 同目录 DLL   （两个查看器都带：结果属于哪类就用哪个）
   IamImportTool.exe / IaxDrawingImportTool.exe / IaxMiningDataImportTool.exe （选中 import-document 时）
   IamNativeHeadlessMining.exe                   （选中 render-document 时）
   Fonts/  resource/                  （部署里存在时）

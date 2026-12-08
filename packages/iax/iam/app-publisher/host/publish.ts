@@ -160,8 +160,8 @@ export interface PublishSources {
 
 /** The native executable a base names, on this host. */
 export function baseExecutableName(base: 'drawing' | 'mining'): string {
-  // The IAX rename: the base apps are IamDrawing / IamMining.
-  const stem = base === 'drawing' ? 'IamDrawing' : 'IamMining'
+  // The IAX rename: the base apps are IaxDrawing / IamMining.
+  const stem = base === 'drawing' ? 'IaxDrawing' : 'IamMining'
   return process.platform === 'win32' ? `${stem}.exe` : stem
 }
 

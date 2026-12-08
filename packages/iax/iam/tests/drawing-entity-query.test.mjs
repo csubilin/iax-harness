@@ -232,7 +232,7 @@ test('the native bridge queries the real C++ view and transfers large JSON witho
     const binding = capabilities.issue({ kind: 'native', sessionId: instance.sessionId, resourceAddress: instance.address,
       documentName: instance.documentName, instanceId: instance.instanceId, purposes: ['events'],
       singleUse: true, expiresAt: Date.now() + 30_000 })
-    const bridge = new viewModules.native.NativeEditorBridge('drawing', 'IamDrawing', capabilities, store, {}, () => undefined)
+    const bridge = new viewModules.native.NativeEditorBridge('drawing', 'IaxDrawing', capabilities, store, {}, () => undefined)
     // Drive the shipping connection handler through a real authenticated socket.
     const server = createServer(socket => bridge.accept(socket))
     server.listen(0, '127.0.0.1')

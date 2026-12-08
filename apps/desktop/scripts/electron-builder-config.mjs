@@ -205,7 +205,7 @@ export function createElectronBuilderConfig(
       // Civil adapters are the production tools that live there too.
       ...(packagesWindows ? [
         { from: iaxNative, to: 'iax-native/win-x64',
-          filter: ['*.dll', 'IamDrawing.exe', 'IamMining.exe', 'IacCivil.exe', 'IamNativeHeadlessMining.exe',
+          filter: ['*.dll', 'IaxDrawing.exe', 'IamMining.exe', 'IacCivil.exe', 'IamNativeHeadlessMining.exe',
             'IamImportTool.exe', 'IaxMiningDataImportTool.exe', 'IaxDrawingImportTool.exe', 'IaxDrawingQuery.exe',
             'IacProjectTool.exe', 'IacAlignmentTool.exe'] },
         { from: env.IAX_RESOURCE ?? join(iaxRoot, 'resource'), to: 'iax-native/win-x64/resource',

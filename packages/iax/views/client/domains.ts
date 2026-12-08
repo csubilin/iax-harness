@@ -23,7 +23,7 @@ export function drawingClientDomain(title: () => string): ViewClientDomain {
   return {
     id: 'drawing',
     route: '/iam-drawingview',
-    page: 'IamDrawingView.html',
+    page: 'IaxDrawingView.html',
     extensions: ['iaxp'],
     previewId: '@deepseek-ai/iam-drawingview',
     frameTitle: { browse: 'Drawing 2D Browse', edit: 'Drawing 2D Edit' },

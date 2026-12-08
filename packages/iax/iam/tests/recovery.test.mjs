@@ -9,7 +9,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 const platformRoot = process.env.IAX_PLATFORM_ROOT ?? resolve(here, '../../../../../IAX')
 const viewsDirectory = process.env.IAX_WASM_VIEWS ?? join(platformRoot, 'build', 'bin', 'wasm', 'views')
 const PAGES = {
-  drawing: join(viewsDirectory, 'IamDrawingView.html'),
+  drawing: join(viewsDirectory, 'IaxDrawingView.html'),
   mining: join(viewsDirectory, 'IamMiningView.html'),
 }
 

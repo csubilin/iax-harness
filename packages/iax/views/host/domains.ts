@@ -56,7 +56,7 @@ export interface ViewDomain {
   readonly fontsDir?: string
 }
 
-/** The shared 2D domain: Drawing plots, `.iaxp`, rendered by `IamDrawingView`. */
+/** The shared 2D domain: Drawing plots, `.iaxp`, rendered by `IaxDrawingView`. */
 export function drawingDomain(
   viewRoot: string,
   config: { nativeBinDir?: string; fontsDir?: string } = {},
@@ -64,13 +64,13 @@ export function drawingDomain(
   return {
     id: 'drawing',
     route: '/iam-drawingview',
-    page: 'IamDrawingView.html',
+    page: 'IaxDrawingView.html',
     extensions: ['iaxp'],
     toolPrefix: 'iam_drawing',
     describeTool: 'describe_drawing',
     previewId: '@deepseek-ai/iam-drawingview',
     frameTitle: { browse: 'Drawing 2D Browse', edit: 'Drawing 2D Edit' },
-    executable: 'IamDrawing',
+    executable: 'IaxDrawing',
     viewRoot,
     drawingQueries: true,
     nativeBinDir: config.nativeBinDir,

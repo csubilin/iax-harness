@@ -83,7 +83,7 @@ function fixture() {
   const nativeDirectory = join(root, 'native')
   mkdirSync(nativeDirectory, { recursive: true })
   writeFileSync(join(nativeDirectory, process.platform === 'win32' ? 'IamMining.exe' : 'IamMining'), 'exe')
-  writeFileSync(join(nativeDirectory, process.platform === 'win32' ? 'IamDrawing.exe' : 'IamDrawing'), 'exe')
+  writeFileSync(join(nativeDirectory, process.platform === 'win32' ? 'IaxDrawing.exe' : 'IaxDrawing'), 'exe')
   writeFileSync(join(nativeDirectory, 'IAXCoreRuntime.dll'), 'dll')
 
   const pythonDirectory = join(root, 'python')
@@ -627,7 +627,7 @@ test('the shipped function programs name products and encode PPM frames', () => 
 })
 
 test('fails the call when the other viewer is missing', async () => {
-  // A mining app carries IamDrawing too: a drawing result opens with it, and
+  // A mining app carries IaxDrawing too: a drawing result opens with it, and
   // publishing without it would leave that result unopenable.
   const { workspace, config } = fixture()
   rmSync(join(config.nativeDir, baseExecutableName('drawing')))
