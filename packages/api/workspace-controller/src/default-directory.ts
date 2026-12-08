@@ -1,4 +1,4 @@
-/** Resolve the Host account's Documents directory for first-use Workspace creation. */
+/** Resolve the Host's first-use Workspace directory from its configured root or Documents. */
 
 import { homedir } from 'node:os'
 import { posix, win32 } from 'node:path'
@@ -12,37 +12,48 @@ interface DocumentsDirectoryInternals {
   readonly run?: NativeCommandRunner
 }
 
+/** First-use directory inputs: a direct Workspace root or the system Documents directory. */
+export interface DefaultWorkspaceDirectoryOptions {
+  /** Fully qualified directory that directly contains the default Workspace. */
+  readonly root?: string | undefined
+  /** Explicit deployment override for the system Documents directory. */
+  readonly documentsDirectory?: string | undefined
+}
+
 /**
- * Validate a configured or OS-returned Documents path without resolving it against cwd.
+ * Validate a configured or OS-returned directory path without resolving it against cwd.
  * @param directory - fully qualified directory spelling.
  * @param platform - Host platform.
  * @returns the normalized directory.
  */
-export function validateDocumentsDirectory(directory: string, platform: NodeJS.Platform = process.platform): string {
+export function validateDirectory(directory: string, platform: NodeJS.Platform = process.platform): string {
   const paths = platform === 'win32' ? win32 : posix
   const root = paths.parse(directory).root
   if (!paths.isAbsolute(directory) || (platform === 'win32' && (root === '\\' || root === '/'))) {
-    throw new Error(`Documents directory must be fully qualified: '${directory}'`)
+    throw new Error(`Directory must be fully qualified: '${directory}'`)
   }
   return paths.normalize(directory)
 }
 
 /**
  * Resolve the first-use directory on the Host without creating files.
- * @param documentsDirectory - explicit deployment override for the system Documents directory.
+ * @param options - direct Workspace root or explicit Documents override.
  * @param signal - caller lifetime and lookup deadline.
  * @param internals - platform facts and native command runner.
  * @returns the absolute candidate path.
  */
 export async function defaultWorkspaceDirectory(
-  documentsDirectory: string | undefined,
+  options: DefaultWorkspaceDirectoryOptions,
   signal: AbortSignal,
   internals: DocumentsDirectoryInternals = {},
 ): Promise<string> {
   const platform = internals.platform ?? process.platform
   const paths = platform === 'win32' ? win32 : posix
   signal.throwIfAborted()
-  let directory = documentsDirectory
+  if (options.root !== undefined) {
+    return paths.join(validateDirectory(options.root, platform), DEFAULT_WORKSPACE_DIRECTORY)
+  }
+  let directory = options.documentsDirectory
   if (directory === undefined) {
     const run = internals.run ?? runNativeCommand
     let stdout: string
@@ -72,7 +83,7 @@ export async function defaultWorkspaceDirectory(
       throw new Error('system Documents directory is unavailable')
     }
   }
-  directory = validateDocumentsDirectory(directory, platform)
+  directory = validateDirectory(directory, platform)
   signal.throwIfAborted()
   return paths.join(directory, 'deepseek-harness', DEFAULT_WORKSPACE_DIRECTORY)
 }

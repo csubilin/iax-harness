@@ -1,3 +1,9 @@
+# A packaged Windows Desktop keeps the first-use Workspace beside the installed
+# application; the variable is unset elsewhere, leaving the Documents default.
+- id: workspace-controller
+  config:
+    defaultWorkspaceRoot: !!js process.env.DSH_DESKTOP_INSTALL_DIR
+
 - insert:
     - id: remote-config
       name: '@deepseek-ai/dsh-remote-config'

@@ -56,7 +56,7 @@ function deferred<T>(): Deferred<T> {
   return { promise, resolve }
 }
 
-async function harness(options: { systemDocuments?: boolean } = {}) {
+async function harness(options: { systemDocuments?: boolean; defaultWorkspaceRoot?: boolean } = {}) {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'dsh-workspace-controller-')))
   tempDirs.push(root)
   const ctx = new Context()
@@ -77,7 +77,10 @@ async function harness(options: { systemDocuments?: boolean } = {}) {
     resources: { register: vi.fn(() => dispose) },
   } as never)
   new RemoteAccessService(ctx)
-  const controller = new WorkspaceController(ctx, options.systemDocuments === true ? {} : { documentsDirectory: root })
+  const controller = new WorkspaceController(ctx, {
+    ...(options.systemDocuments === true ? {} : { documentsDirectory: root }),
+    ...(options.defaultWorkspaceRoot === true ? { defaultWorkspaceRoot: root } : {}),
+  })
   return { controller, ctx, root, storageDomain }
 }
 
@@ -636,6 +639,17 @@ describe('first-use Remote', () => {
     const signal = new AbortController().signal
     const result = await controller.initializeDefault(signal)
     expect(result!.workspace.path).toBe(join(root, 'deepseek-harness', DEFAULT_WORKSPACE_DIRECTORY))
+    expect(result!.workspace.title).toBe(DEFAULT_WORKSPACE_DIRECTORY)
+    expect(existsSync(result!.workspace.path)).toBe(true)
+    expect(ctx.sessions.list()).toEqual([])
+    expect(await controller.initializeDefault(signal)).toEqual(result)
+  })
+
+  it('places the Workspace directly under a configured root', async () => {
+    const { controller, ctx, root } = await harness({ defaultWorkspaceRoot: true })
+    const signal = new AbortController().signal
+    const result = await controller.initializeDefault(signal)
+    expect(result!.workspace.path).toBe(join(root, DEFAULT_WORKSPACE_DIRECTORY))
     expect(result!.workspace.title).toBe(DEFAULT_WORKSPACE_DIRECTORY)
     expect(existsSync(result!.workspace.path)).toBe(true)
     expect(ctx.sessions.list()).toEqual([])

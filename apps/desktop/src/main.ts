@@ -10,7 +10,7 @@ import type { ProductEventMap, ProductEvent } from '@deepseek-ai/dsh-client-prod
 import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
 import { access, readFile, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   app,
@@ -88,6 +88,13 @@ let shuttingDown = false
 // workspaces, or sessions. An explicit DSH_HOME still wins.
 if (app.isPackaged && (process.env.DSH_HOME ?? '').trim() === '') {
   process.env.DSH_HOME = join(app.getPath('userData'), 'harness')
+}
+// The first-use Workspace belongs to this standalone product too: it lives
+// beside the installed application instead of the account's Documents. Windows
+// only, because a macOS installation is a signed bundle where adding files
+// would break the signature. An explicit DSH_DESKTOP_INSTALL_DIR still wins.
+if (app.isPackaged && process.platform === 'win32' && (process.env.DSH_DESKTOP_INSTALL_DIR ?? '').trim() === '') {
+  process.env.DSH_DESKTOP_INSTALL_DIR = dirname(app.getPath('exe'))
 }
 /**
  * Set by quit entries that must not ask: crash recovery exit and restart, and the
