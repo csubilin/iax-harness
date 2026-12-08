@@ -344,7 +344,7 @@ it('adds the Desktop bundle to an existing profile before third-party overrides 
   ])
 })
 
-it('adds the Civil bundle to a shipped mining profile before the Desktop bundle only once', () => {
+it('adds the IAX domain bundles to a shipped mining profile before the Desktop bundle only once', () => {
   const root = temporaryRoot()
   createPluginProfile(root)
   const manifest = readProfileManifest('test', root)
@@ -356,6 +356,7 @@ it('adds the Civil bundle to a shipped mining profile before the Desktop bundle 
   createPluginProfile(root)
   expect(readProfileManifest('test', root).dsh?.profile?.bundles).toEqual([
     '@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@deepseek-ai/iam-mining-workspace',
-    '@deepseek-ai/iax-views', '@deepseek-ai/iac-civil-workspace', '@deepseek-ai/dsh-desktop-host',
+    '@deepseek-ai/iax-views', '@deepseek-ai/iac-civil-workspace', '@deepseek-ai/iaa-architecture-workspace',
+    '@deepseek-ai/dsh-desktop-host',
   ])
 })

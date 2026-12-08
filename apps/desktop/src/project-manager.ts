@@ -32,6 +32,8 @@ const WEB_PROFILE = PROFILE_TEMPLATES.web as ProfileTemplate
 const DESKTOP_BUNDLES = [...WEB_PROFILE.bundles, DESKTOP_HOST_PACKAGE]
 /** The Civil tool bundle; a shipped profile created before it existed gains it here. */
 const CIVIL_BUNDLE = '@deepseek-ai/iac-civil-workspace'
+/** The Architecture tools and view; a shipped profile created before they existed gains it here. */
+const IAA_BUNDLE = '@deepseek-ai/iaa-architecture-workspace'
 /** The shared view host and 2D page; separate so both domain bundles install it once. */
 const VIEWS_BUNDLE = '@deepseek-ai/iax-views'
 /** The mining composition that identifies a profile as a shipped IAX composition. */
@@ -176,7 +178,7 @@ export function createDevelopmentProjectMetadata(projectDir: string, release: De
   writeFileSync(join(projectDir, 'pnpm-workspace.yaml'), workspaceFile(), { mode: 0o600 })
 }
 
-/** Initialize the desktop profile and retain its private and Civil bundles in existing compositions. */
+/** Initialize the desktop profile and retain its private and IAX domain bundles in existing compositions. */
 export function createPluginProfile(projectDir: string): void {
   initProfile(projectDir, DESKTOP_BUNDLES)
   const manifest = readProfileManifest('dsh', projectDir)
@@ -190,6 +192,8 @@ export function createPluginProfile(projectDir: string): void {
     // A profile written before the Civil bundle existed is a shipped mining
     // composition: add the Civil tools beside it rather than requiring a reset.
     ...bundles.includes(MINING_BUNDLE) && !bundles.includes(CIVIL_BUNDLE) ? [CIVIL_BUNDLE] : [],
+    // The Architecture bundle arrived after the shipped composition did.
+    ...bundles.includes(MINING_BUNDLE) && !bundles.includes(IAA_BUNDLE) ? [IAA_BUNDLE] : [],
     ...bundles.includes(DESKTOP_HOST_PACKAGE) ? [] : [DESKTOP_HOST_PACKAGE],
   ]
   if (additions.length === 0) return

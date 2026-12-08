@@ -34,6 +34,7 @@ export const HIDDEN_BUNDLES: ReadonlySet<string> = new Set([
   '@deepseek-ai/iax-views',
   '@deepseek-ai/iam-mining-workspace',
   '@deepseek-ai/iac-civil-workspace',
+  '@deepseek-ai/iaa-architecture-workspace',
   '@deepseek-ai/dsh-experimental-tool-worktree',
   '@deepseek-ai/dsh-cua-mcp',
   '@deepseek-ai/dsh-client-ui-environment',
