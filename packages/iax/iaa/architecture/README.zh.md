@@ -35,9 +35,9 @@ dsh plugin --profile headless add link:D:/dev/Flatform/iax-harness/packages/iax/
 
 #### 模型看到什么
 
-`iaa_describe` 校验工程并返回修订号、坐标系、楼层和各类资源数量。`iaa_list_resources` 分页列出任意资源类型，可按楼层、宿主墙或柱网过滤。`iaa_measure` 返回单个墙、洞口、楼板、屋面、楼梯、栏杆、空间、分区、构件、柱网、幕墙或网格装配的算量。`iaa_check_openings` 在发布前诊断候选洞口。
+`iaa_describe` 校验工程并返回修订号、坐标系、楼层和各类资源数量。`iaa_list_resources` 分页列出任意资源类型，可按楼层、宿主墙或柱网过滤。`iaa_measure` 返回单个墙、洞口、楼板、屋面、楼梯、栏杆、空间、分区、构件、柱网、幕墙或网格装配的算量。`iaa_check_openings` 检查已保存工程或候选工程数据中越界、重叠或相切的洞口。
 
-`iaa_takeoff` 按类型、楼层和材质汇总算量。`iaa_grid_nodes` 分页返回柱网节点。`iaa_derive_spaces` 从墙派生闭合平面，可选择中心线或墙内表面。`iaa_get_properties` 和 `iaa_get_classifications` 读取单个元素的元数据，`iaa_schedule` 运行已保存的元素明细表。
+`iaa_takeoff` 按类型、楼层和材质汇总算量。`iaa_grid_nodes` 分页返回柱网节点。`iaa_derive_spaces` 从墙派生闭合平面，可选择中心线或墙内表面，并返回每个面的楼层。`iaa_get_properties` 和 `iaa_get_classifications` 读取单个元素的元数据，`iaa_schedule` 运行已保存的元素明细表。
 
 `iaa_get_project` 返回完整文档供编辑。`iaa_create_project` 校验并发布新的 `.iaa` 或 `.iaah`；`iaa_update_project` 替换已有工程。两者都以原子方式拒绝无效写入，失败时保留原文件。`iaa_export_ifc` 把楼层、建筑元素、材质、属性集和分类写入新的 `.ifc` 文件（IFC4X3_ADD2）。
 

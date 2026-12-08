@@ -196,11 +196,11 @@ const sectionResponse = object({
 }, { next_offset: integer })
 
 const projectRevision = { project_id: string, revision: string }
-const resource: JsonSchemaNode = { type: 'string', enum: ['routes', 'profiles', 'tins', 'sample_line_groups', 'section_templates', 'corridors'] }
+const resource: JsonSchemaNode = { type: 'string', enum: ['routes', 'profiles', 'tins', 'sample_line_groups', 'section_templates', 'corridors', 'sites', 'catchments', 'pressure_networks', 'control_networks'] }
 const plotInput: JsonSchemaNode = { type: 'string', description: 'Absolute local path to a Civil .iaxp drawing.' }
 const plotOutput: JsonSchemaNode = { type: 'string', description: 'Absolute local path for a new .iaxp drawing. The parent directory must exist.' }
 const plotFields = {
-  ...projectRevision, frame_id: string, subject_id: string, polyline_count: integer,
+  ...projectRevision, frame_id: string, subject_id: string, polyline_count: integer, text_count: integer,
   view: { type: 'string', enum: ['plan', 'profile', 'cross_section'] } satisfies JsonSchemaNode,
 }
 const plotResponse = object(plotFields, { distance_m: number })
@@ -245,6 +245,8 @@ const corridorRegion = object({ start_distance_m: number, end_distance_m: number
   controls: { type: 'array', items: object({ distance_m: number, left_widening_m: number, right_widening_m: number,
     left_grade_adjustment: number, right_grade_adjustment: number }) },
   left_daylight: daylightTarget, right_daylight: daylightTarget,
+  layer_thickness: { type: 'array', description: 'Variable layer thickness along the region.', items: object({
+    layer_id: string, distance_m: number, thickness_m: number }) },
 })
 const baselineFields = { route_id: string, profile_id: string,
   regions: { type: 'array', description: 'Ordered regions along the baseline.', items: corridorRegion },
@@ -253,6 +255,72 @@ const corridorDefinition: JsonSchemaNode = { oneOf: [
   object({ id: string, baselines: { type: 'array', items: object({ id: string, ...baselineFields }) } }),
   object({ id: string, ...baselineFields }),
 ] }
+const saveProjectResponse = object({ project_id: string, revision: string, format: projectFormat })
+const inspectFrameResponse = object({
+  frame_id: string, epsg: integer, wkt: string, vertical_datum: string, vertical_epsg: integer,
+  origin_m: object({ x: number, y: number, z: number }),
+  yaw_rad: number, map_unit_m: number, horizontal_scale: number,
+})
+const roadPartKind: JsonSchemaNode = { type: 'string', enum: [
+  'unspecified', 'road_segment', 'intersection', 'carriageway', 'traffic_lane', 'shoulder', 'sidewalk'] }
+const inspectRoadResponse = object({
+  road_id: string, name: string,
+  parts: { type: 'array', items: object({
+    id: string, name: string, kind: roadPartKind,
+    spans: { type: 'array', items: object({ route_id: string, start_distance_m: number, end_distance_m: number }) },
+    baselines: { type: 'array', items: object({ corridor_id: string, baseline_id: string }) },
+  }, { parent_part_id: string, ifc_global_id: string }) },
+}, { ifc_global_id: string })
+const inspectedCorridorRegion = object({
+  start_distance_m: number, end_distance_m: number, section_template_id: string,
+}, {
+  id: string,
+  sample_distances_m: { type: 'array', items: number },
+  controls: { type: 'array', items: object({
+    distance_m: number, left_widening_m: number, right_widening_m: number,
+    left_grade_adjustment: number, right_grade_adjustment: number }) },
+  left_daylight: daylightTarget, right_daylight: daylightTarget,
+  layer_thickness: { type: 'array', items: object({ layer_id: string, distance_m: number, thickness_m: number }) },
+  pavement_layers: { type: 'array', items: pavementLayer },
+})
+const inspectCorridorResponse = object({
+  corridor_id: string,
+  baselines: { type: 'array', items: object({
+    route_id: string, profile_id: string,
+    regions: { type: 'array', items: inspectedCorridorRegion },
+  }, { id: string }) },
+})
+const setOutPoint = object({ x_m: number, y_m: number, z_m: number, offset_m: number },
+  { codes: { type: 'array', items: string } })
+const setOutResponse = object({ points: { type: 'array', items: setOutPoint } }, {
+  baseline_id: string, region_id: string, section_template_id: string,
+})
+const daylightPoint = object({ x_m: number, y_m: number, z_m: number, offset_m: number, run_m: number })
+const daylightResponse = object({
+  status: { type: 'string', enum: ['contact', 'cut', 'fill', 'coverage_gap', 'not_reached'] },
+}, { point: daylightPoint, bends: { type: 'array', items: daylightPoint } })
+const generatedTinResponse = object({ tin_id: string, vertices: integer, triangles: integer, revision: string })
+const surveyTinResponse = object({ tin_id: string, vertices: integer, triangles: integer, revision: string },
+  { excluded_points: integer })
+const rebuildSurveyTinResponse = object({
+  tin_id: string, revision: string, vertices: integer, triangles: integer,
+  elevations_refreshed: { type: 'array', items: string },
+  retriangulated: { type: 'array', items: string },
+})
+const mergedTinResponse = object({
+  tin_id: string, vertices: integer, triangles: integer, revision: string,
+  source_tin_ids: { type: 'array', items: string },
+})
+const inspectStoreResponse = object({
+  project_id: string, revision: string, storage_version: integer, schema_version: integer,
+  survey_points: integer, grids: integer,
+  tins: { type: 'array', items: object({ id: string, vertices: integer, triangles: integer }) },
+})
+const tinPageResponse = object({
+  tin_id: string, dataset: { type: 'string', enum: ['vertices', 'triangles'] }, offset: integer,
+  rows: { type: 'array', items: { type: 'array', items: number } },
+})
+const optionalProjectFormat = { output_format: projectFormat } satisfies Record<string, JsonSchemaNode>
 const frameDefinition = object({ id: string, vertical_datum: string }, {
   epsg: { type: 'integer', description: 'Horizontal EPSG code, or zero for local coordinates.' },
   vertical_epsg: integer, wkt: string, origin_m: object({ x: number, y: number, z: number }),
@@ -266,7 +334,7 @@ interface CivilQuery {
   response: JsonSchemaNode
   operation?: string
   acceptsDesign?: true
-  file?: { field: 'plot_path' | 'output_path'; extensions: readonly string[]; create?: true }
+  file?: { field: 'plot_path' | 'output_path'; extensions: readonly string[]; create?: true; writes?: true }
 }
 
 const createPlot = { field: 'plot_path', extensions: ['.iaxp'], create: true } as const
@@ -277,6 +345,13 @@ const projectTools: readonly CivilQuery[] = [
     description: 'Create an empty Civil project with an explicit coordinate frame and revision 1. Supply the output format and a new file path.',
     parameters: object({ project_id: string, name: string, frame: frameDefinition, ...projectOutput }),
     response: savedProject, file: createProjectFile, acceptsDesign: true,
+  },
+  {
+    name: 'iac_save_project', operation: 'save_project',
+    description: 'Rewrite or convert a saved Civil project. The output format is explicit or taken from the destination suffix; the source is read first and the new file is published atomically. Use it to normalize a project or write a .iach store for large geometry.',
+    parameters: object({ ...projectFile, output_path: projectOutput.output_path }, optionalProjectFormat),
+    response: saveProjectResponse,
+    file: { field: 'output_path', extensions: ['.iac', '.iach'], writes: true },
   },
   {
     name: 'iac_read_project_alignment', operation: 'read_project_alignment',
@@ -296,6 +371,31 @@ const projectTools: readonly CivilQuery[] = [
     description: 'Read the editable definition of a saved corridor and its referenced section templates, including layers, controls and daylight targets.',
     parameters: object({ ...projectFile, corridor_id: string }),
     response: object({ ...projectRevision, corridor: corridorDefinition, section_templates: { type: 'array', items: sectionTemplate } }),
+  },
+  {
+    name: 'iac_inspect_corridor', operation: 'inspect_corridor',
+    description: 'Read a saved corridor’s baselines and ordered regions in full, including controls, daylight targets, variable layer thickness and each region’s pavement layers. Use the narrower iac_read_project_corridor only when the editable definition and templates are needed.',
+    parameters: object({ ...projectFile, corridor_id: string }), response: inspectCorridorResponse,
+  },
+  {
+    name: 'iac_set_out_corridor', operation: 'set_out_corridor',
+    description: 'Set out one corridor section at a distance along a baseline. Returns every template point in project coordinates with its signed offset and point codes, plus the region and section template that produced it.',
+    parameters: object({ ...projectFile, corridor_id: string, distance_m: number }, { baseline_id: string }),
+    response: setOutResponse,
+  },
+  {
+    name: 'iac_corridor_daylight', operation: 'corridor_daylight',
+    description: 'Find where a corridor side meets the ground. By default it uses the region’s saved daylight target; supplying a TIN and cut/fill grades evaluates an explicit target instead. Returns the intersection point, any stage bends and whether the side is in cut, fill, contact, a coverage gap or not reached.',
+    parameters: { oneOf: [
+      object({ ...projectFile, corridor_id: string, distance_m: number,
+        side: { type: 'string', enum: ['left', 'right'], description: 'Corridor side to daylight.' } },
+      { baseline_id: string }),
+      object({ ...projectFile, corridor_id: string, distance_m: number,
+        side: { type: 'string', enum: ['left', 'right'], description: 'Corridor side to daylight.' },
+        tin_id: string, cut_grade: number, fill_grade: number, max_run_m: number },
+      { baseline_id: string }),
+    ] },
+    response: daylightResponse,
   },
   {
     name: 'iac_edit_project_design', operation: 'edit_project_design',
@@ -324,14 +424,79 @@ const projectTools: readonly CivilQuery[] = [
     file: createProjectFile,
   },
   {
+    name: 'iac_grid_to_tin', operation: 'grid_to_tin',
+    description: 'Triangulate a saved Civil grid into a new TIN, preserving the grid mask as gaps. Writes the project to a new .iac or .iach file and reports the new TIN and revision.',
+    parameters: object({ ...projectFile, grid_id: string, tin_id: string,
+      output_path: projectOutput.output_path }, optionalProjectFormat),
+    response: generatedTinResponse,
+    file: { field: 'output_path', extensions: ['.iac', '.iach'], writes: true },
+  },
+  {
+    name: 'iac_survey_to_tin', operation: 'survey_to_tin',
+    description: 'Triangulate a saved survey TIN definition into a new TIN, honoring breaklines and boundary rings. Reports excluded points outside the effective surface. Writes the project to a new file.',
+    parameters: object({ ...projectFile, definition_id: string, tin_id: string,
+      output_path: projectOutput.output_path }, optionalProjectFormat),
+    response: surveyTinResponse,
+    file: { field: 'output_path', extensions: ['.iac', '.iach'], writes: true },
+  },
+  {
+    name: 'iac_rebuild_survey_tin', operation: 'rebuild_survey_tin',
+    description: 'Update a saved survey TIN from a newer survey project. Points are merged by ID; the TIN keeps its ID and is retriangulated only when plan geometry or the definition changed. Reports which TIN IDs were refreshed or retriangulated.',
+    parameters: object({
+      ...projectFile,
+      survey_path: { type: 'string',
+        description: 'Absolute local path to the .iac or .iach carrying the updated points and definition.' },
+      tin_id: string,
+      output_path: projectOutput.output_path,
+    }, optionalProjectFormat),
+    response: rebuildSurveyTinResponse,
+    file: { field: 'output_path', extensions: ['.iac', '.iach'], writes: true },
+  },
+  {
+    name: 'iac_merge_corridor_tins', operation: 'merge_corridor_tins',
+    description: 'Merge corridor surfaces into one field TIN. Later source TINs take precedence in overlap; seam vertices are adjusted within the requested limit. Writes the merged project and reports the ordered source TIN IDs.',
+    parameters: object({ ...projectFile, corridor_id: string, tin_id: string,
+      source_tin_ids: { type: 'array', items: string,
+        description: 'Ordered source TIN IDs; supply at least two. A later TIN wins where they overlap.' },
+      max_seam_adjustment_m: { type: 'number', description: 'Largest allowed seam elevation adjustment in metres.' },
+      output_path: projectOutput.output_path }, optionalProjectFormat),
+    response: mergedTinResponse,
+    file: { field: 'output_path', extensions: ['.iac', '.iach'], writes: true },
+  },
+  {
     name: 'iac_inspect_project', operation: 'inspect',
     description: 'Validate a Civil .iac or .iach project. Returns the exact revision, coordinate frame, EPSG code and resource counts. Use iac_list_project_resources to find resource IDs for calculations and drawings.',
     parameters: object(projectFile),
     response: object({
       ...projectRevision, frame_id: string, epsg: integer, survey_points: integer, tins: integer, routes: integer,
       profiles: integer, grids: integer, sample_line_groups: integer, corridors: integer, pipe_networks: integer,
-      survey_tin_definitions: integer, roads: integer,
+      survey_tin_definitions: integer, roads: integer, sites: integer, catchments: integer, pressure_networks: integer,
+      control_networks: integer,
     }, { ifc_global_id: string }),
+  },
+  {
+    name: 'iac_inspect_frame', operation: 'inspect_frame',
+    description: 'Read the saved coordinate frame: EPSG codes, WKT, vertical datum, origin, yaw, map unit and horizontal scale. An empty WKT means the project uses local coordinates.',
+    parameters: object(projectFile), response: inspectFrameResponse,
+  },
+  {
+    name: 'iac_inspect_road', operation: 'inspect_road',
+    description: 'Read one saved road facility: its parts, part kinds and parent hierarchy, route spans in cumulative route distance, linked corridors and any preserved IFC GlobalIds.',
+    parameters: object({ ...projectFile, road_id: string }), response: inspectRoadResponse,
+  },
+  {
+    name: 'iac_inspect_store', operation: 'inspect_store',
+    description: 'Read the manifest of a .iach HDF5 project: storage and schema versions, survey point and grid counts, and every TIN with its vertex and triangle counts. Use iac_read_tin_page to read the geometry rows.',
+    parameters: object(projectFile), response: inspectStoreResponse,
+  },
+  {
+    name: 'iac_read_tin_page', operation: 'read_tin_page',
+    description: 'Read one bounded page of a .iach TIN dataset. Vertices are [x, y, z] rows; triangles are three global vertex indices. Offsets are zero based and a page holds at most 4096 rows.',
+    parameters: object({ ...projectFile, tin_id: string,
+      dataset: { type: 'string', enum: ['vertices', 'triangles'], description: 'Which TIN dataset to page.' },
+      offset: { type: 'integer', description: 'Zero-based row to start at.' },
+      count: { type: 'integer', description: 'Rows to read, at most 4096.' } }),
+    response: tinPageResponse,
   },
   {
     name: 'iac_list_project_resources', operation: 'list_resources',
@@ -357,6 +522,99 @@ const projectTools: readonly CivilQuery[] = [
     parameters: object({ ...projectFile, existing_tin_id: string, design_tin_id: string }),
     response: object({ method: { type: 'string', const: 'dual_tin' }, existing_tin_id: string, design_tin_id: string,
       common_m2: number, existing_only_m2: number, design_only_m2: number, cut_m2: number, fill_m2: number, ...volumes }),
+  },
+  {
+    name: 'iac_mass_haul', operation: 'mass_haul',
+    description: 'Build a mass-haul analysis for a saved sample-line group: interval cut and fill volumes, cumulative net volume, zero-balance stations, borrow and waste totals, haul moment and average haul.',
+    parameters: object({ ...projectFile, group_id: string }),
+    response: object({ group_id: string, total_cut_m3: number, total_fill_m3: number,
+      borrow_m3: number, waste_m3: number, moment_m4: number, average_haul_m: number,
+      balance_distances_m: { type: 'array', items: number },
+      intervals: { type: 'array', items: object({ start_distance_m: number, end_distance_m: number,
+        cut_m3: number, fill_m3: number, net_m3: number, cumulative_net_m3: number }) } }),
+  },
+  {
+    name: 'iac_pipe_measure', operation: 'pipe_measure',
+    description: 'Measure one gravity pipe in a saved Civil pipe network: horizontal length, three-dimensional length and invert falling grade. Use iac_pipe_hydraulics for capacity and normal depth.',
+    parameters: object({ ...projectFile, network_id: string, pipe_id: string }),
+    response: object({ horizontal_m: number, length_m: number, falling_grade: number }),
+  },
+  {
+    name: 'iac_pipe_hydraulics', operation: 'pipe_hydraulics',
+    description: 'Calculate Manning full-flow capacity and, when design_flow_m3_s is supplied, the normal depth, fill ratio and velocity in a circular gravity pipe. A design flow at or above capacity reports surcharged. Roughness defaults to 0.013.',
+    parameters: object({ ...projectFile, network_id: string, pipe_id: string },
+      { roughness_n: { type: 'number', description: 'Manning roughness coefficient. Defaults to 0.013.' },
+        design_flow_m3_s: { type: 'number', description: 'Optional design flow in cubic metres per second.' } }),
+    response: object({ network_id: string, pipe_id: string, roughness_n: number,
+      horizontal_m: number, fall_m: number, diameter_m: number, slope_m_per_m: number,
+      full_flow_area_m2: number, full_flow_capacity_m3_s: number, full_flow_velocity_m_per_s: number,
+      design_flow_m3_s: number, normal_depth_m: number, fill_ratio: number,
+      design_velocity_m_per_s: number, surcharged: { type: 'boolean' } }),
+  },
+  {
+    name: 'iac_site_topology', operation: 'site_topology',
+    description: 'Measure a saved Civil site: total site and parcel areas, uncovered gap, coverage ratio, each parcel area, perimeter and centroid, and shared boundary lengths between adjacent parcels.',
+    parameters: object({ ...projectFile, site_id: string }),
+    response: object({ site_id: string, site_area_m2: number, parcel_area_m2: number, gap_m2: number,
+      coverage_ratio: number,
+      parcels: { type: 'array', items: object({ parcel_id: string, area_m2: number, perimeter_m: number,
+        centroid_x_m: number, centroid_y_m: number }) },
+      adjacencies: { type: 'array', items: object({ first_parcel_id: string, second_parcel_id: string,
+        shared_length_m: number }) } }),
+  },
+  {
+    name: 'iac_storm_analysis', operation: 'storm_analysis',
+    description: 'Apply the rational method to saved catchments, accumulate peak flows through each dendritic pipe network and report Manning capacity, normal depth, fill ratio and surcharge per pipe.',
+    parameters: object({ ...projectFile, rainfall_intensity_mm_per_h: { type: 'number', description: 'Design rainfall intensity in millimetres per hour.' } },
+      { roughness_n: { type: 'number', description: 'Manning roughness coefficient. Defaults to 0.013.' },
+        network_id: { type: 'string', description: 'Restrict the analysis to one pipe network.' } }),
+    response: object({ rainfall_intensity_mm_per_h: number, roughness_n: number,
+      catchments: { type: 'array', items: object({ catchment_id: string, network_id: string, node_id: string,
+        area_m2: number, runoff_coefficient: number, peak_flow_m3_s: number }) },
+      nodes: { type: 'array', items: object({ network_id: string, node_id: string, inflow_m3_s: number }) },
+      pipes: { type: 'array', items: object({ network_id: string, pipe_id: string, design_flow_m3_s: number,
+        full_flow_capacity_m3_s: number, normal_depth_m: number, fill_ratio: number,
+        design_velocity_m_per_s: number, surcharged: { type: 'boolean' } }) } }),
+  },
+  {
+    name: 'iac_pressure_analysis', operation: 'pressure_analysis',
+    description: 'Solve steady-state pressure flow in a saved Civil pressure network with Hazen-Williams pipes and linear pump curves. Returns node heads and pressures, pipe flows, velocities and head losses, and pump operating points.',
+    parameters: object({ ...projectFile, network_id: string }),
+    response: object({ network_id: string, iterations: integer,
+      continuity_residual_m3_s: number, energy_residual_m: number,
+      nodes: { type: 'array', items: object({ node_id: string, head_m: number, pressure_m: number,
+        demand_m3_s: number, fixed_head: { type: 'boolean' } }) },
+      pipes: { type: 'array', items: object({ pipe_id: string, flow_m3_s: number,
+        velocity_m_per_s: number, headloss_m: number }) },
+      pumps: { type: 'array', items: object({ pump_id: string, flow_m3_s: number, head_gain_m: number }) } }),
+  },
+  {
+    name: 'iac_control_adjustment', operation: 'control_adjustment',
+    description: 'Adjust a saved planar control network by weighted least squares from distance and azimuth observations. Returns adjusted point coordinates, per-observation residuals and RMS by observation kind.',
+    parameters: object({ ...projectFile, network_id: string }),
+    response: object({ network_id: string, iterations: integer, distance_rms_m: number, azimuth_rms_rad: number,
+      points: { type: 'array', items: object({ point_id: string, x_m: number, y_m: number, fixed: { type: 'boolean' } }) },
+      residuals: { type: 'array', items: object({ observation_id: string,
+        kind: { type: 'string', enum: ['distance', 'azimuth'] }, residual: number }) } }),
+  },
+  {
+    name: 'iac_pipe_clearance', operation: 'pipe_clearance',
+    description: 'Find 3D clearances between pipe axes in saved Civil pipe networks. Reports each pair below minimum_clearance_m, including overlaps. Pipes joined at a node are not reported. Omit network_id to compare every network.',
+    parameters: object({ ...projectFile, minimum_clearance_m: { type: 'number', description: 'Required nonnegative minimum clearance in metres.' } },
+      { network_id: { type: 'string', description: 'Restrict the check to one pipe network.' } }),
+    response: object({ minimum_clearance_m: number, clash_count: integer, clashes: { type: 'array', items: object({
+      first_network_id: string, first_pipe_id: string, second_network_id: string, second_pipe_id: string,
+      centre_distance_m: number, clearance_m: number }) } }),
+  },
+  {
+    name: 'iac_pipe_headloss', operation: 'pipe_headloss',
+    description: 'Calculate steady pressure-flow friction loss in one saved circular pipe with the Hazen-Williams equation. Returns velocity, head loss and hydraulic gradient. Minor losses are not included.',
+    parameters: object({ ...projectFile, network_id: string, pipe_id: string,
+      flow_m3_s: { type: 'number', description: 'Nonnegative pressure flow in cubic metres per second.' } }, {
+      hazen_williams_c: { type: 'number', description: 'Hazen-Williams roughness coefficient. Defaults to 130.' } }),
+    response: object({ network_id: string, pipe_id: string, length_m: number, diameter_m: number,
+      flow_m3_s: number, velocity_m_per_s: number, hazen_williams_c: number,
+      headloss_m: number, gradient_m_per_m: number }),
   },
   {
     name: 'iac_plot_plan', operation: 'create_plot_plan',
@@ -394,6 +652,15 @@ const projectTools: readonly CivilQuery[] = [
     }, { corridor_layers: integer }),
     file: { field: 'output_path', extensions: ['.ifc'], create: true },
   },
+  {
+    name: 'iac_export_drawing', operation: 'create_export_drawing',
+    description: 'Export an existing .iaxp drawing to a new .dxf or .dwg file. Returns the output path, format, polyline and layer counts.',
+    parameters: object({ plot_path: plotInput,
+      output_path: { type: 'string', description: 'Absolute local path for a new .dxf or .dwg file. The parent directory must exist.' } }),
+    response: object({ plot_path: string, output_path: string, format: string, polylines: integer,
+      texts: integer, layers: integer }),
+    file: { field: 'output_path', extensions: ['.dxf', '.dwg'], create: true },
+  },
 ]
 
 function civilTool(executable: string | undefined, query: CivilQuery, kind: 'alignment' | 'project' = 'alignment'): ToolDefinition {
@@ -410,15 +677,18 @@ function civilTool(executable: string | undefined, query: CivilQuery, kind: 'ali
       schema: query.response,
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
     },
-    isConcurrencySafe: () => !query.file?.create,
+    isConcurrencySafe: () => !query.file?.create && !query.file?.writes,
     async execute(args, { signal }) {
       signal.throwIfAborted()
       if (args === null || typeof args !== 'object') throw new ToolArgsError(['Expected an argument object.'])
       const violations = validateJsonSchemaValue(query.parameters, args, 'arguments')
       if (violations.length > 0) throw new ToolArgsError(violations.slice(0, 8))
-      const paths = args as Partial<Record<'project_path' | 'plot_path' | 'output_path', string>>
+      const paths = args as Partial<Record<'project_path' | 'survey_path' | 'plot_path' | 'output_path', string>>
       if (paths.project_path !== undefined && !isAbsolute(paths.project_path)) {
         throw new ToolArgsError(['project_path must be an absolute local path.'])
+      }
+      if (paths.survey_path !== undefined && !isAbsolute(paths.survey_path)) {
+        throw new ToolArgsError(['survey_path must be an absolute local path.'])
       }
       if (query.file) {
         const { field, extensions } = query.file

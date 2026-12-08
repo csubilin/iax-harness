@@ -2,19 +2,20 @@
 """What the MiningRepository tools actually do: read, and write, a mine.
 
 The TypeScript half of this plugin spawns this program and parses one JSON
-object from its stdout.  Four verbs:
+object from its stdout.  Five verbs:
 
     resolve   which of the named elements a project really has
+    work-set  write a partial work copy; publish nothing
     edit      apply a declarative edit, as a document; publish nothing
     verb      run a `run(port)` verb, as a document; publish nothing
     apply     apply a document to the project it names, as one revision
 
-`resolve` and `show` are the read half.  The other three are the write door, and
-the reason they are the shape they are is one sentence from the platform: Mining
-is the only truth, and the only thing that changes it is a delta committed after
-validation.  So an edit here NEVER publishes -- it produces a `.iaxd` document,
-which a person can read and which `apply` later commits.  That two-step is the
-platform's own `--emit-delta` / `--delta` pair, and this file drives the
+`resolve`, `show` and `work-set` are the read half.  The other three are the write
+door, and the reason they are the shape they are is one sentence from the platform:
+Mining is the only truth, and the only thing that changes it is a delta committed
+after validation.  So an edit here NEVER publishes -- it produces a `.iaxd`
+document, which a person can read and which `apply` later commits.  That two-step
+is the platform's own `--emit-delta` / `--delta` pair, and this file drives the
 platform's own host rather than reimplementing either half of it.
 
     repository.py <verb> [--option value ...]
@@ -405,6 +406,74 @@ def verb_resolve(options):
         port.close()
 
 
+def verb_work_set(options):
+    """Writes a partial work copy: the named elements and what they depend on.
+
+    IT DOES NOT CHANGE THE SOURCE.  The platform extracts the selected elements,
+    their ancestors, and the geometry, fields, attribute columns and external
+    payloads those depend on, then saves that subset as its own document.  The
+    source stays at its own revision, and the copy keeps the same project id and
+    revision, so changes to it return through the normal delta path.
+
+    THE COPY IS REOPENED before the answer is written.  "A file exists" is not the
+    same claim as "the subset opens", and the second is the one a caller depends
+    on; opening also reports the elements that actually travelled, ancestors and
+    shared geometry included.
+    """
+    import iam
+    from iam import _abi as abi
+
+    source = resolve_under(options.workspace, options.project)
+    if not source.is_file():
+        raise Refused("no such project: %s" % source)
+    if not options.element:
+        raise Refused("a work set requires at least one --element id")
+    output = resolve_under(options.workspace, options.output)
+    suffix = output.suffix.lower()
+    if suffix not in (".iam", ".iamh"):
+        raise Refused("the work set must be written as .iam or .iamh")
+    if options.container is not None:
+        expected = ".iamh" if options.container == "columnar" else ".iam"
+        if suffix != expected:
+            raise Refused("--container %s needs a %s output" % (options.container, expected))
+    if output.resolve() == source.resolve():
+        raise Refused("a work set cannot replace its source project; name a different --output")
+
+    try:
+        port = iam.open(source)
+    except iam.IamError as error:
+        raise Refused(str(error))
+    try:
+        source_id = port.project_id
+        try:
+            port.save_work_set(output, options.element, container=options.container)
+        except iam.IamError as error:
+            raise Refused(str(error))
+    finally:
+        port.close()
+
+    try:
+        subset = iam.open(output)
+    except iam.IamError as error:
+        raise RuntimeError("the work set was written but does not reopen: %s" % error)
+    try:
+        return {
+            "ok": True,
+            "project": str(source.resolve()),
+            "project_id": source_id,
+            "output": str(output.resolve()),
+            "container": container_of(output),
+            "revision": subset.revision,
+            "selected": options.element,
+            "elements": subset.ids(abi.ELEMENT_FEATURE),
+            "nothing_published": (
+                "The source project was only read. This subset is a new document; edit it "
+                "and return the change through a delta document."),
+        }
+    finally:
+        subset.close()
+
+
 # --------------------------------------------------------------------------
 # The write door: two ways to produce a document, one way to publish it.
 # --------------------------------------------------------------------------
@@ -601,6 +670,18 @@ def main(argv=None):
     resolve.add_argument("--workspace", default=None,
                          help="the workspace a relative --project is resolved against")
     resolve.set_defaults(handler=verb_resolve)
+
+    work_set = verbs.add_parser("work-set", help="write a partial work copy; publish nothing")
+    work_set.add_argument("--project", required=True, help="the source .iam or .iamh")
+    work_set.add_argument("--element", action="append", default=[],
+                          help="a semantic element id to include; repeatable")
+    work_set.add_argument("--output", required=True,
+                          help="the .iam or .iamh work copy to write; it must differ from the source")
+    work_set.add_argument("--container", choices=("portable", "columnar"), default=None,
+                          help="explicit container; by default the output suffix selects it")
+    work_set.add_argument("--workspace", default=None,
+                          help="the workspace a relative path is resolved against")
+    work_set.set_defaults(handler=verb_work_set)
 
     def add_shared(sub):
         sub.add_argument("--project", required=True, help="the project to edit")

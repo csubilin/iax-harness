@@ -191,6 +191,7 @@
       "status": "active",
       "answersFor": [
         "iam_mining_show",
+        "iam_mine_work_set",
         "iam_mine_edit",
         "iam_mine_verb",
         "iam_mine_document",
@@ -208,7 +209,7 @@
         "sdk",
         "acp"
       ],
-      "note": "Reading, showing and CHANGING a Mining project. iam_mining_show resolves the elements a caller names and hands them to whichever carrier can draw them -- the sidebar panel for either container (the browser view links HDF5), or the native editor on the desktop for a columnar .iamh. The view is told what to show, so the document is opened and nothing is copied. The other four are the write door, and its whole shape is one rule: an edit does not publish. iam_mine_edit takes a declarative put/attach/erase description and iam_mine_verb runs a run(port) verb -- neither changes the mine, both write a .iaxd delta document; iam_mine_document reads one back in full, naming every resource it replaces and removes and needing no project to do it; and iam_mine_apply publishes one as the next revision, in place, revision-checked against the state the document was written from. It is a tool rather than the service the directory was reserved for, because the model is the one who has to be able to ask for an edit; the service face is what to add when a second package needs to call it. iam_mine_verb runs code the session wrote and therefore requires a configured programRunner; iam_mine_edit runs only this package's own verb and does not."
+      "note": "Reading, showing and CHANGING a Mining project. iam_mining_show resolves the elements a caller names and hands them to whichever carrier can draw them -- the sidebar panel for either container (the browser view links HDF5), or the native editor on the desktop for a columnar .iamh. The view is told what to show, so the document is opened and nothing is copied. iam_mine_work_set exports a selected subset as its own .iam or .iamh: ancestors and the geometry, fields, columns and payloads the selection depends on travel with it, and the source is only read. The other four are the write door, and its whole shape is one rule: an edit does not publish. iam_mine_edit takes a declarative put/attach/erase description and iam_mine_verb runs a run(port) verb -- neither changes the mine, both write a .iaxd delta document; iam_mine_document reads one back in full, naming every resource it replaces and removes and needing no project to do it; and iam_mine_apply publishes one as the next revision, in place, revision-checked against the state the document was written from. It is a tool rather than the service the directory was reserved for, because the model is the one who has to be able to ask for an edit; the service face is what to add when a second package needs to call it. iam_mine_verb runs code the session wrote and therefore requires a configured programRunner; iam_mine_edit runs only this package's own verb and does not."
     },
     {
       "name": "@deepseek-ai/iam-artifact-store",

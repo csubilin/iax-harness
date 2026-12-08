@@ -93,7 +93,7 @@ const gridNodesResponse = open({
 }, { next_offset: integer })
 const deriveSpacesResponse = open({
   schema_version: version, mode: string, level_id: string,
-  spaces: { type: 'array', items: object({ area_m2: number,
+  spaces: { type: 'array', items: object({ level_id: string, area_m2: number,
     points: { type: 'array', items: object({ x: number, y: number }) } }) },
 })
 const savedProject = open({ schema_version: version, status: string, project_id: string,
@@ -154,8 +154,12 @@ const architectureTools: readonly ArchitectureQuery[] = [
   },
   {
     name: 'iaa_check_openings', operation: 'check_openings',
-    description: 'Report whether every door, window and opening still fits its host wall. A project that reads successfully has no failing rows; use this to diagnose candidate data before create_project.',
-    parameters: object(projectFile), response: openingsResponse,
+    description: 'Report whether every door, window and opening fits its host wall. Pass project_path for a saved project, or project for candidate data in the create_project format; exactly one. A project that reads successfully has no failing rows, so use this to diagnose candidate data before create_project.',
+    parameters: { oneOf: [
+      object(projectFile),
+      object({ project: projectDocument }),
+    ] },
+    response: openingsResponse,
   },
   {
     name: 'iaa_takeoff', operation: 'takeoff',

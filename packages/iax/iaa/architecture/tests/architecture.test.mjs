@@ -72,7 +72,25 @@ test('the Architecture plugin registers its tools and queries the native adapter
       }))
       assert.equal(spaces.mode, 'inner_face')
       assert.equal(spaces.spaces.length, 1)
+      assert.equal(spaces.spaces[0].level_id, 'ground')
       assert.ok(Math.abs(spaces.spaces[0].area_m2 - 55.29) < 1e-9)
+
+      const candidateOpenings = value(await invoke('iaa_check_openings', {
+        project: {
+          id: 'candidate', frame: { id: 'local' }, levels: [{ id: 'ground' }],
+          walls: [{ id: 'w1', level_id: 'ground', start_m: { x: 0, y: 0 },
+            end_m: { x: 10, y: 0 }, width_m: 0.2, height_m: 3 }],
+          openings: [
+            { id: 'outer', wall_id: 'w1', width_m: 7, height_m: 2 },
+            { id: 'inner-a', wall_id: 'w1', offset_along_wall_m: 1, width_m: 1, height_m: 2 },
+            { id: 'inner-b', wall_id: 'w1', offset_along_wall_m: 4, width_m: 1, height_m: 2 },
+            { id: 'touching', wall_id: 'w1', offset_along_wall_m: 7, width_m: 1, height_m: 2 },
+          ],
+        },
+      }))
+      assert.equal(candidateOpenings.total, 4)
+      assert.deepEqual(candidateOpenings.items.map(item => item.fits),
+        [false, false, false, true])
 
       const classifications = value(await invoke('iaa_get_classifications', {
         project_path: fixture, element_kind: 'opening', element_id: 'door-1',

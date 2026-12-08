@@ -1,11 +1,17 @@
 # MiningRepository — 一扇读写门，两半都开了
 
-**状态：读写两半都在。** 一个能装进 profile 的 host-only 工具包，四个工具：读的
-`iam_mining_show`，写门的 `iam_mine_edit` / `iam_mine_verb` / `iam_mine_apply`。
+**状态：读写两半都在。** 一个能装进 profile 的 host-only 工具包，五个工具：读的
+`iam_mining_show`，部分工作包的 `iam_mine_work_set`，写门的 `iam_mine_edit` /
+`iam_mine_verb` / `iam_mine_apply`。
 
 写门的形状只有一句话：**编辑不发布**。改一个矿是一条平台校验后提交的 delta，
 所以两个编辑工具产出的是 `.iaxd` **文档**，`iam_mine_apply` 才把它提交成下一条
 修订。中间那一步就是"可以先被人读一遍"，也是这个插件为什么改不动一个矿。
+
+`iam_mine_work_set` 是离线作业的导出面：只读源工程，把点名的元素、它们的祖先，
+以及依赖的几何、字段、属性列和外部 payload 闭包写成一个新的 `.iam` 或 `.iamh`。
+副本沿用工程 ID 和修订号，所以离线改动仍按普通 delta 路径回流；源文件不变。
+选择是资源级的——选中引用块模型的元素会带出整个模型，否则子集无法通过校验。
 
 ## 已经做出来的那一半：让面板只画被点名的东西
 

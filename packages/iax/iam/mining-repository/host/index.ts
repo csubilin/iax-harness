@@ -1,7 +1,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { stopEditors } from './native.js'
 import {
-  mineApplyTool, mineDocumentTool, mineEditTool, mineVerbTool, miningShowTool,
+  mineApplyTool, mineDocumentTool, mineEditTool, mineVerbTool, mineWorkSetTool, miningShowTool,
   type RepositoryPluginConfig, type RawToolDefinition,
 } from './tools.js'
 
@@ -79,6 +79,10 @@ export function apply(ctx: Context, config: RepositoryPluginConfig = {}): void {
 
   const definitions: RawToolDefinition[] = [
     miningShowTool(config, currentWorkspace, () => profileName),
+    // The partial export. It reads the source and writes a new document, so it
+    // belongs beside the show tool rather than inside the write door: nothing
+    // about the project changes.
+    mineWorkSetTool(config, currentWorkspace),
     // The write door: two ways to produce a document, one way to read it, one
     // way to publish it.  An edit changes nothing until it is applied, and the
     // read is what makes the gap in the middle a place a person can stand rather

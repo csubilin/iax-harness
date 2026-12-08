@@ -381,6 +381,12 @@ class Library:
         # reason: a binding must be able to say what a library cannot do.
         if hasattr(lib, "iamSnapshotSaveFileAs"):
             lib.iamSnapshotSaveFileAs.argtypes = [c_void_p, c_char_p, c_int, c_char_p, c_size_t]
+        # ABI 15 adds the partial work-set writer.  Guarded like SaveFileAs for
+        # the same reason: an older library is reported by iam.require(), not
+        # by an AttributeError out of _declare().
+        if hasattr(lib, "iamSnapshotSaveWorkSet"):
+            lib.iamSnapshotSaveWorkSet.argtypes = [
+                c_void_p, POINTER(c_char_p), c_size_t, c_char_p, c_int, c_char_p, c_size_t]
         lib.iamSnapshotOpenFile.argtypes = [c_char_p, POINTER(c_void_p), c_char_p, c_size_t]
         lib.iamSnapshotEncode.argtypes = [
             c_void_p, POINTER(c_uint8), c_size_t, POINTER(c_size_t), c_char_p, c_size_t]

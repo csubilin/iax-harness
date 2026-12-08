@@ -277,6 +277,8 @@ export const MINE_EDIT = 'iam_mine_edit'
 export const MINE_VERB = 'iam_mine_verb'
 export const MINE_DOCUMENT = 'iam_mine_document'
 export const MINE_APPLY = 'iam_mine_apply'
+/** The partial export: a copy of a selection, never a change to the source. */
+export const MINE_WORK_SET = 'iam_mine_work_set'
 
 /**
  * The erase vocabulary, spelled as the platform's own resource tags name it.
@@ -434,6 +436,94 @@ export function miningShowTool(config: RepositoryPluginConfig, probe?: Workspace
 /** Whether this carrier has an editor at all, for the tool's own refusal. */
 export function nativeProblem(config: RepositoryPluginConfig) {
   return nativeAvailability(config)
+}
+
+/**
+ * Write a partial work copy: the named elements and everything they need.
+ *
+ * This is the export half of offline work.  A full `.iam` is already a work
+ * copy; a selection is what makes one small enough to hand to someone who only
+ * owns part of the mine.  The platform keeps the ancestors and dependency
+ * closure, so the result still opens and validates on its own.
+ */
+export function mineWorkSetTool(config: RepositoryPluginConfig, probe?: WorkspaceProbe): RawToolDefinition {
+  return {
+    name: MINE_WORK_SET,
+    description:
+      'Write a PARTIAL work copy of a Mining project: the elements you name, their ancestors, and ' +
+      'the geometry, fields, attribute columns and external payloads those depend on. Use it when ' +
+      'someone needs only part of a mine -- a review package, an offline edit area -- rather than ' +
+      'the whole document.\n\n' +
+      'THE SOURCE IS ONLY READ. Nothing in the project changes and no revision moves; the copy is a ' +
+      'new `.iam` or `.iamh` with the same project id and revision, so an edit made to it returns ' +
+      'through the ordinary delta door (iam_mine_edit / iam_mine_verb, then iam_mine_apply).\n\n' +
+      'THE OUTPUT MUST DIFFER FROM THE SOURCE, and a `.iamh` keeps its columnar container. ' +
+      'Extracting is resource-granular: selecting an element that references a block model brings ' +
+      'the whole model, because a half-written model would not validate.\n\n' +
+      'Use iam_mine_describe or iam_mining_show first to find the element ids; a name is not an id.',
+    parameters: {
+      type: 'object',
+      properties: {
+        project: { type: 'string', description: 'Path to the source .iam or .iamh; relative paths resolve against the session workspace.' },
+        elements: {
+          type: 'array', items: { type: 'string' },
+          description: 'The semantic element ids to include. At least one; get them from iam_mine_describe.',
+        },
+        output: { type: 'string', description: 'Path for the work copy, ending in .iam or .iamh. It must differ from the source.' },
+        container: {
+          type: 'string', enum: ['portable', 'columnar'],
+          description: 'Explicit container; by default the output suffix selects it.',
+        },
+        timeoutSeconds: { type: 'number', description: 'Stop the extraction after this long.' },
+      },
+      required: ['project', 'elements', 'output'],
+      additionalProperties: false,
+    },
+    output: {
+      schema: objectSchema,
+      render: (_args, value) => {
+        const result = value as Record<string, unknown>
+        if (result.ok === false) return [{ type: 'text', text: `拒绝：${String(result.refused ?? '')}` }]
+        const elements = Array.isArray(result.elements) ? result.elements.length : 0
+        return [{
+          type: 'text',
+          text: `已写出部分工作包 ${String(result.output ?? '')}（${elements} 个元素，修订 ${String(result.revision ?? '?')}）；源工程未改动`,
+        }]
+      },
+    },
+    presentCall: args => ({
+      card: 'generic',
+      kind: 'mining-work-set',
+      title: `工作包 ${(args as { output?: string } | null)?.output ?? ''}`,
+    }),
+    async execute(args, exec) {
+      const project = requireString(args, 'project')
+      const elements = idList(args, 'elements', true)
+      const output = requireString(args, 'output')
+      const container = optionalString(args, 'container')
+      if (container !== undefined && container !== 'portable' && container !== 'columnar') {
+        throw new Error('"container" must be "portable" or "columnar"')
+      }
+      if (!/\.iamh?$/iu.test(output)) throw new Error('"output" must end in .iam or .iamh')
+      const workspace = (await probe?.(exec)) ?? config.workspace
+      const refusal = outsideWorkspace(output, workspace, 'That work set')
+      if (refusal !== null) return { ok: false, refused: refusal }
+
+      const arguments_ = ['--project', project, '--output', output]
+      for (const id of elements) arguments_.push('--element', id)
+      if (container !== undefined) arguments_.push('--container', container)
+      if (workspace !== undefined) arguments_.push('--workspace', workspace)
+      const timeout = optionalCount(args, 'timeoutSeconds')
+      return fromProgram(
+        await callRepository('work-set', arguments_, {
+          ...config,
+          timeoutMs: config.timeoutMs ?? (timeout ?? config.timeoutSeconds ?? 120) * 1000,
+          signal: exec.signal,
+        }),
+        'Writing the work set',
+      )
+    },
+  }
 }
 
 // --------------------------------------------------------------- the write door

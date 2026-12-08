@@ -68,18 +68,7 @@ class Port:
         alone does not merge its later offline changes into the host store;
         revision-checked delta application is a separate operation.
         """
-        if container is None:
-            container = _abi.CONTAINER_COLUMNAR if str(path).lower().endswith(
-                ".iamh") else _abi.CONTAINER_PORTABLE
-        elif isinstance(container, str):
-            try:
-                container = _abi.CONTAINER_NAMES[container]
-            except KeyError:
-                raise IamError(
-                    _abi.INVALID,
-                    "container must be 'portable' or 'columnar', not %r" % container)
-        if not isinstance(container, int) or container not in (_abi.CONTAINER_PORTABLE, _abi.CONTAINER_COLUMNAR):
-            raise IamError(_abi.INVALID, "Unknown container; expected portable or columnar.")
+        container = self._container(path, container)
         error = ctypes.create_string_buffer(_abi.ERROR_CAPACITY)
         filename = str(path).encode("utf-8")
         if hasattr(self._lib, "iamSnapshotSaveFileAs"):
@@ -92,6 +81,41 @@ class Port:
             raise IamError(_abi.UNSUPPORTED, "%s has no columnar writer." % self._library.path)
         if status != _abi.OK:
             raise IamError(status, error.value.decode("utf-8", "replace"))
+
+    def save_work_set(self, path, element_ids, container=None):
+        """Save the named elements and what they depend on as one work copy.
+
+        Unlike save(), elements that were not selected stay out. Their ancestor
+        chain and the geometry, fields, attribute columns and external payloads
+        the selection references come along, so the copy opens and validates on
+        its own. It is a subset of one revision, not a merge base: changes made
+        to it return through delta application, exactly as for a full work copy.
+        """
+        container = self._container(path, container)
+        encoded = [str(item).encode("utf-8") for item in element_ids]
+        ids = (c_char_p * len(encoded))(*encoded)
+        error = ctypes.create_string_buffer(_abi.ERROR_CAPACITY)
+        status = self._lib.iamSnapshotSaveWorkSet(
+            self._project, ids, len(encoded), str(path).encode("utf-8"),
+            ctypes.c_int(container), error, _abi.ERROR_CAPACITY)
+        if status != _abi.OK:
+            raise IamError(status, error.value.decode("utf-8", "replace"))
+
+    @staticmethod
+    def _container(path, container):
+        if container is None:
+            return _abi.CONTAINER_COLUMNAR if str(path).lower().endswith(
+                ".iamh") else _abi.CONTAINER_PORTABLE
+        if isinstance(container, str):
+            try:
+                return _abi.CONTAINER_NAMES[container]
+            except KeyError:
+                raise IamError(
+                    _abi.INVALID,
+                    "container must be 'portable' or 'columnar', not %r" % container)
+        if not isinstance(container, int) or container not in (_abi.CONTAINER_PORTABLE, _abi.CONTAINER_COLUMNAR):
+            raise IamError(_abi.INVALID, "Unknown container; expected portable or columnar.")
+        return container
 
     def close(self):
         if self._edit:

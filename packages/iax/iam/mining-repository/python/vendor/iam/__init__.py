@@ -28,6 +28,7 @@ Typical use::
     print(port.summary())
     port.commit()
     port.save("work-copy.iam")
+    port.save_work_set("tunnel-work.iam", ["tunnel-1"])
 """
 
 import os
@@ -85,6 +86,8 @@ _DATA_CAPABILITIES = (
     ("mine.data.delta_save", "iam.Delta.save", "path"),
     ("mine.data.snapshot_bytes", "iam.Port.snapshot_bytes", ""),
     ("mine.data.save", "iam.Port.save", "path, container=None"),
+    ("mine.data.save_work_set", "iam.Port.save_work_set",
+     "path, element_ids, container=None"),
     # Drill-hole expansion primitives: the survey parameters and their trace,
     # and the intervals and their segments, land in one call each.
     ("mine.data.put_drill_hole", "iam.Port.put_drill_hole",
@@ -119,9 +122,10 @@ def discover_data(prefix=""):
     """Describe Mining's direct data calls for a harness.
 
     Paths beginning ``iam.Port`` are methods on a project returned by
-    ``iam.new`` or ``iam.open``. A host can publish an .iamh revision and
-    export a portable .iam work copy. ``delta`` / ``apply_delta`` transfer one
-    revision-checked edit; they do not reconcile divergent offline histories.
+    ``iam.new`` or ``iam.open``. A host can publish an .iamh revision, export a
+    portable .iam work copy, or export a selected subset with
+    ``save_work_set``. ``delta`` / ``apply_delta`` transfer one revision-checked
+    edit; they do not reconcile divergent offline histories.
     The IAM algorithm catalog's invoke route is for computations.
     """
     return [{"id": name, "call_kind": "direct", "python_direct": path,
@@ -133,7 +137,7 @@ def discover_data(prefix=""):
 
 # What this binding was written against.  A library that does not implement at
 # least these cannot be trusted to understand what we send it.
-ABI_VERSION = 14
+ABI_VERSION = 15
 SCHEMA_VERSION = 1
 
 

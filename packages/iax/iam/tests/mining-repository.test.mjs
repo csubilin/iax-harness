@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { after, describe, test } from 'node:test'
@@ -47,8 +47,12 @@ function exec(agent = { id: 'session' }) {
 }
 
 async function call(tools, args, agent) {
-  const definition = tools.registered.get('iam_mining_show')
-  assert.ok(definition, 'iam_mining_show is not registered')
+  return callTool(tools, 'iam_mining_show', args, agent)
+}
+
+async function callTool(tools, tool, args, agent) {
+  const definition = tools.registered.get(tool)
+  assert.ok(definition, `${tool} is not registered`)
   const value = await definition.execute(args, exec(agent))
   assert.ok(value !== null && typeof value === 'object', 'the tool must return an object value')
   assert.equal(value.content, undefined, 'the tool returned a content envelope; this contract renders via output.render')
@@ -88,7 +92,8 @@ describe('MiningRepository host half', () => {
     // failing to load.  The write door added three of them, and this is where
     // that stays a decision rather than an accident.
     assert.deepEqual([...mount().registered.keys()], [
-      'iam_mining_show', 'iam_mine_edit', 'iam_mine_verb', 'iam_mine_document', 'iam_mine_apply',
+      'iam_mining_show', 'iam_mine_work_set', 'iam_mine_edit', 'iam_mine_verb',
+      'iam_mine_document', 'iam_mine_apply',
     ])
   })
 
@@ -127,10 +132,24 @@ describe('MiningRepository host half', () => {
     // The whole safety argument of this plugin is that an edit produces a
     // document and something else publishes it.  If a second tool could write,
     // that argument would be about which one the model happened to call.
+    // iam_mine_work_set writes a COPY and never the source, so it is not in this
+    // set; the test below holds it to that.
     const writing = [...mount().registered.keys()].filter((key) => ![
-      'iam_mining_show', 'iam_mine_edit', 'iam_mine_verb', 'iam_mine_document',
+      'iam_mining_show', 'iam_mine_work_set', 'iam_mine_edit', 'iam_mine_verb', 'iam_mine_document',
     ].includes(key))
     assert.deepEqual(writing, ['iam_mine_apply'])
+  })
+
+  test('a work set requires elements and an output before anything runs', async () => {
+    const definition = mount().registered.get('iam_mine_work_set')
+    await assert.rejects(() => definition.execute({ project: 'x.iam', output: 'y.iam' }, exec()),
+      /"elements" is required/)
+    await assert.rejects(() => definition.execute({ project: 'x.iam', elements: ['a'] }, exec()),
+      /"output" is required/)
+    await assert.rejects(() => definition.execute({ project: 'x.iam', elements: ['a'], output: 'y.txt' }, exec()),
+      /must end in [.]iam or [.]iamh/)
+    await assert.rejects(() => definition.execute({ project: 'x.iam', elements: ['a'], output: 'y.iam', container: 'zip' }, exec()),
+      /container/)
   })
 
   test('a call with no elements is refused before anything runs', async () => {
@@ -253,5 +272,41 @@ describe('MiningRepository host half', () => {
       const { value } = await call(tools, { project: 'test1.iam', elements: [OREBODY] })
       assert.equal(value.ok, false)
       assert.match(String(value.refused), /no such project|refused/)
+    })
+
+  test('a work set writes a smaller copy and leaves the source byte-for-byte alone',
+    { skip: !PLATFORM && SKIP }, async () => {
+      const workspace = mkdtempSync(join(tmpdir(), 'iam-work-set-'))
+      try {
+        copyFileSync(PROJECT, join(workspace, 'mine.iam'))
+        const source = join(workspace, 'mine.iam')
+        const before = readFileSync(source)
+        const tools = mount({}, workspace)
+        const { value, text } = await callTool(tools, 'iam_mine_work_set', {
+          project: 'mine.iam', elements: [OREBODY], output: 'part.iam',
+        })
+        assert.equal(value.ok, true, String(value.refused ?? ''))
+        assert.equal(value.container, 'iam')
+        assert.deepEqual(value.selected, [OREBODY])
+        assert.ok(value.elements.includes(OREBODY), 'the selected element is in the copy')
+        assert.ok(existsSync(join(workspace, 'part.iam')))
+        assert.deepEqual(readFileSync(source), before, 'the source must not change')
+        assert.match(text, /源工程未改动/)
+
+        const missing = await callTool(tools, 'iam_mine_work_set', {
+          project: 'mine.iam', elements: ['not-an-element'], output: 'missing.iam',
+        })
+        assert.equal(missing.value.ok, false)
+        assert.match(String(missing.value.refused), /not-an-element/)
+        assert.equal(existsSync(join(workspace, 'missing.iam')), false)
+
+        const same = await callTool(tools, 'iam_mine_work_set', {
+          project: 'mine.iam', elements: [OREBODY], output: 'mine.iam',
+        })
+        assert.equal(same.value.ok, false)
+        assert.match(String(same.value.refused), /cannot replace its source/)
+      } finally {
+        rmSync(workspace, { recursive: true, force: true })
+      }
     })
 })
