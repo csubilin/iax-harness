@@ -1,0 +1,77 @@
+{
+  "manifest_version": 1,
+  "comment": [
+    "What the Architecture side of the IAX platform contributes to a DeepSeek",
+    "Harness profile. The Mining and Civil inventories live at",
+    "packages/iax/iam/manifest.json and packages/iax/iac/manifest.json.",
+    "",
+    "The domain split is the directory split: Architecture data and algorithms",
+    "live in the IAX checkout's Architecture/ tree, the harness-facing adapter",
+    "lives in IAX/IAA/, and the plugin that exposes it lives here.",
+    "",
+    "kind is the extension point a package attaches to, not the business domain",
+    "it serves. provenance says who supplies it and therefore where its source",
+    "lives. status distinguishes what runs today from what has a reserved place."
+  ],
+  "kinds": {
+    "view": "Registers ctx.documentPreviews and a slot body. Needs a browser half.",
+    "tool": "Registers ctx.tools. Host only, so it loads in headless, sdk and acp.",
+    "service": "A long-lived platform service other packages call, rather than a tool the model invokes directly."
+  },
+  "packages": [
+    {
+      "name": "@deepseek-ai/iaa-architecture",
+      "directory": "architecture",
+      "kind": "tool",
+      "provenance": "builtin",
+      "status": "active",
+      "answersFor": [
+        "iaa_describe",
+        "iaa_list_resources",
+        "iaa_measure",
+        "iaa_check_openings",
+        "iaa_takeoff",
+        "iaa_grid_nodes",
+        "iaa_derive_spaces",
+        "iaa_get_project",
+        "iaa_create_project",
+        "iaa_update_project",
+        "iaa_get_properties",
+        "iaa_get_classifications",
+        "iaa_schedule",
+        "iaa_export_ifc"
+      ],
+      "requires": {
+        "browser": false,
+        "nativeBinDir": true
+      },
+      "profiles": [
+        "web",
+        "desktop",
+        "headless",
+        "sdk",
+        "acp"
+      ],
+      "note": "The single Architecture tool surface. The native JSON adapter is IaaProjectTool, found through IAA_PROJECT_TOOL or the row's executable field. The tools are host-only; the read-only Architecture 3D preview is @deepseek-ai/iaa-views, which registers with the shared @deepseek-ai/iax-views host."
+    },
+    {
+      "name": "@deepseek-ai/iaa-views",
+      "directory": "views",
+      "kind": "view",
+      "provenance": "builtin",
+      "status": "active",
+      "answersFor": [
+        ".iaa",
+        ".iaah"
+      ],
+      "nativePayload": [
+        "IaaArchitectureView.wasm"
+      ],
+      "profiles": [
+        "web",
+        "desktop"
+      ],
+      "note": "The Architecture domain package. It registers .iaa/.iaah with the shared @deepseek-ai/iax-views host. The wasm page reads .iaa everywhere; .iaah needs the HDF5 wasm archive at build time."
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+# The Architecture tool surface and its view in one install.
+#
+# The rows name the installed packages rather than relative files, so Node
+# resolution finds the copies in the profile. Each package declares the same row
+# for a direct install; a profile lists this bundle or the package, not both.
+- insert:
+    - id: iaa-architecture
+      name: '@deepseek-ai/iaa-architecture'
+
+    # The Architecture domain descriptor. The shared view host and the 2D page
+    # are their own bundle (@deepseek-ai/iax-views), installed by the shipped
+    # profile; inserting it here too would duplicate the row.
+    - id: iaa-views
+      name: '@deepseek-ai/iaa-views'

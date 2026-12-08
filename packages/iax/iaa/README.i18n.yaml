@@ -1,0 +1,25 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/iax/iaa/README.md
+/:
+  en: f2f09e3bcc3f11bf
+  zh: 1d8e7a5be1646f80
+/iaa-plugins:
+  en: eb39ebf227889f2a
+  zh: 4e136dd080057fc7
+/iaa-plugins/summary:
+  en: 873a26b55aabde57
+  zh: de3169a6d8c7a0f9
+/iaa-plugins/table-of-contents:
+  en: 09848f4d056e4fc1
+  zh: 0006a5b98e3e4231
+/iaa-plugins/packages:
+  en: 94a9cbf7b18ba6ff
+  zh: 33b2c634f3504e63
+/iaa-plugins/related-documentation:
+  en: 5edf7171219c453b
+  zh: fac55ecbcb86ac06
+/iaa-plugins/dev-note:
+  en: b75c8458928b72b9
+  zh: 003ba4e17b4b5269

@@ -1,0 +1,40 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/iax/iaa/architecture/README.md
+/:
+  en: 37291a9f28b08279
+  zh: 566c76390a02f087
+/iaa-architecture:
+  en: db123d6443c7dc57
+  zh: f90ff8c5c4619075
+/iaa-architecture/summary:
+  en: 93fb88536117d0a7
+  zh: d868708f3a1ca046
+/iaa-architecture/table-of-contents:
+  en: 333c57837167f5e7
+  zh: 71ee26b6047e32e9
+/iaa-architecture/enable-the-plugin:
+  en: 2224f65bf15b499a
+  zh: e67083d8f254fd67
+/iaa-architecture/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/iaa-architecture/model-experience/tool-declaration-and-result:
+  en: e7dd3df3dab4c60f
+  zh: fee797db0bf568e5
+/iaa-architecture/model-experience/tool-declaration-and-result/what-the-model-sees:
+  en: 538be966712adb34
+  zh: 040093be11b5c971
+/iaa-architecture/model-experience/tool-declaration-and-result/token-effect:
+  en: c6f289df1999e840
+  zh: a8800d93ab011866
+/iaa-architecture/model-experience/tool-declaration-and-result/kv-cache-effect:
+  en: 7dc9de6201120f0c
+  zh: 0f1717a55fbf5452
+/iaa-architecture/known-limitations-and-deferred-work:
+  en: 8f5871f1b7a9a1c3
+  zh: f8fa689188ab7849
+/iaa-architecture/known-limitations-and-deferred-work/dev-note:
+  en: 0a1253c6f7b5e8b9
+  zh: 9f56528562c7c914

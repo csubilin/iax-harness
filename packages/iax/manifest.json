@@ -2,9 +2,9 @@
   "manifest_version": 1,
   "comment": [
     "What the shared IAX view side contributes to a DeepSeek Harness profile.",
-    "The domain inventories are packages/iax/iam/manifest.json and",
-    "packages/iax/iac/manifest.json; this file covers the view host and the 2D",
-    "preview that both of them install.",
+    "The domain inventories are packages/iax/iam/manifest.json,",
+    "packages/iax/iac/manifest.json and packages/iax/iaa/manifest.json; this",
+    "file covers the view host and the 2D preview that all of them install.",
     "",
     "kind is the extension point a package attaches to, not the business domain",
     "it serves. provenance says who supplies it and therefore where its source",

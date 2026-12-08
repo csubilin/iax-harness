@@ -1,0 +1,3 @@
+- insert:
+    - id: iaa-architecture
+      name: '@deepseek-ai/iaa-architecture'
