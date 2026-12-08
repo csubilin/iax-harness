@@ -33,10 +33,10 @@ export function apply(ctx: Context): void {
 
   ctx.effect(() => viewClient.registerDomain({
     id: 'civil',
-    route: '/iam-civilview',
+    route: '/iac-civilview',
     page: 'IacCivilView.html',
     extensions: ['iac', 'iach'],
-    previewId: '@deepseek-ai/iam-civilview',
+    previewId: '@deepseek-ai/iac-civilview',
     frameTitle: { browse: 'Civil 3D Browse', edit: 'Civil 3D Browse' },
     title: () => t('previewTitleCivil'),
   }))
