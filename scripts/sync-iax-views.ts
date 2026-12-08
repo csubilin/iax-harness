@@ -14,7 +14,7 @@ const SUFFIXES = ['.html', '.js', '.wasm', '.data']
 const VENDORS = [
   { view: 'IamDrawingView', directory: join(ROOT, 'packages', 'iax', 'views', 'vendor') },
   { view: 'IamMiningView', directory: join(ROOT, 'packages', 'iax', 'iam', 'views', 'vendor') },
-  { view: 'IamCivilView', directory: join(ROOT, 'packages', 'iax', 'iac', 'views', 'vendor') },
+  { view: 'IacCivilView', directory: join(ROOT, 'packages', 'iax', 'iac', 'views', 'vendor') },
 ] as const
 const FILES = VENDORS.flatMap(({ view }) => SUFFIXES.map(suffix => view + suffix))
 

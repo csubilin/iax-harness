@@ -34,7 +34,7 @@ export function apply(ctx: Context): void {
   ctx.effect(() => viewClient.registerDomain({
     id: 'civil',
     route: '/iam-civilview',
-    page: 'IamCivilView.html',
+    page: 'IacCivilView.html',
     extensions: ['iac', 'iach'],
     previewId: '@deepseek-ai/iam-civilview',
     frameTitle: { browse: 'Civil 3D Browse', edit: 'Civil 3D Browse' },

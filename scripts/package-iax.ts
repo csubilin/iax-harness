@@ -60,7 +60,7 @@ function requireNativeViewers(): void {
     join(native, 'IacProjectTool.exe'),
     join(native, 'IacAlignmentTool.exe'),
     // The Civil viewer the iac-views domain launches for native browse.
-    join(native, 'IamCivil.exe'),
+    join(native, 'IacCivil.exe'),
     process.env.IAX_FONTS ?? join(iax, 'Fonts'),
     process.env.IAX_RESOURCE ?? join(iax, 'resource'),
   ]

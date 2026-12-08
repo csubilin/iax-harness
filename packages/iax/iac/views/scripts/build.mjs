@@ -162,7 +162,7 @@ module.exports = __load(${JSON.stringify(entryId)});
  * not checked, because the vendor step runs after the host build in a fresh
  * checkout.
  */
-const VIEW_PAGES = ['IamCivilView.html']
+const VIEW_PAGES = ['IacCivilView.html']
 
 function assertViewsVendored() {
   const vendor = resolve(root, 'vendor')

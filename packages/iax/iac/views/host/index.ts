@@ -45,14 +45,14 @@ function civilDomain(config: ViewPluginConfig): CivilDomain {
   return {
     id: 'civil',
     route: '/iam-civilview',
-    page: 'IamCivilView.html',
+    page: 'IacCivilView.html',
     // Read-only, and both containers are read by the browser build when its
     // wasm HDF5 archive is linked; without it the page refuses `.iach` itself.
     extensions: ['iac', 'iach'],
     toolPrefix: 'iam_civil',
     previewId: '@deepseek-ai/iam-civilview',
     frameTitle: { browse: 'Civil 3D Browse', edit: 'Civil 3D Browse' },
-    executable: 'IamCivil',
+    executable: 'IacCivil',
     viewRoot: VIEW_ROOT,
     nativeBinDir: config.nativeBinDir,
     fontsDir: config.fontsDir,

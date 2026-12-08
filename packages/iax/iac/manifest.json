@@ -82,7 +82,7 @@
         ".iach"
       ],
       "nativePayload": [
-        "IamCivilView.wasm"
+        "IacCivilView.wasm"
       ],
       "profiles": [
         "web",

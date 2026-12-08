@@ -9,7 +9,7 @@ const root = resolve(here, '..')
 const SOURCE =
   process.argv[2] ?? process.env.IAX_WASM_VIEWS ?? resolve(root, '..', '..', '..', '..', 'build', 'bin', 'wasm', 'views')
 // The Civil page this package serves.
-const VIEWS = ['IamCivilView']
+const VIEWS = ['IacCivilView']
 const SUFFIXES = ['.html', '.js', '.wasm', '.data']
 
 // Emscripten embeds the build machine's absolute .data path as a cache key and a
