@@ -1,7 +1,7 @@
-SmartWorks
-SmartWorks
+ModelGo
+ModelGo
 Add an API key to get started
-Configure the official DeepSeek models to start using SmartWorks
+Configure the official DeepSeek models to start using ModelGo
 Enter API key [password]
 Save and continue [disabled]
 Set up later

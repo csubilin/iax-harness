@@ -1,6 +1,6 @@
 {
-  "name": "SmartWorks",
-  "short_name": "SmartWorks",
+  "name": "ModelGo",
+  "short_name": "ModelGo",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -17,7 +17,7 @@
 - button "Account menu": More
 - banner:
   - button "Open right sidebar"
-- text: Intelligent assisted mining Preview
+- text: Model-based, intelligence-driven Preview
 - button "Choose workspace": workspace
 - button "Standard mode"
 - textbox "Describe what you want to build, / commands, @ files or sessions":

@@ -174,7 +174,7 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
                 <span
                   class="localBuildTitle"
                 >
-                  SmartWorks
+                  ModelGo
                 </span>
                 <span
                   class="buildVersion"
@@ -479,7 +479,7 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, capsul
                 <span
                   class="localBuildTitle"
                 >
-                  SmartWorks
+                  ModelGo
                 </span>
                 <span
                   class="buildVersion"
@@ -652,7 +652,7 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
                 <span
                   class="localBuildTitle"
                 >
-                  智图工坊本地构建
+                  模基工坊本地构建
                 </span>
                 <span
                   class="buildVersion"

@@ -7,7 +7,7 @@ index c885816c75..dd69d53852 100644
  inline std::wstring Compose(int code, const std::wstring& archive, const std::wstring& destination, const std::wstring& output,
                              const std::wstring& timestamp, const std::wstring& windowsVersion) {
 -    std::wstring report = L"DeepSeek Harness installer: extraction failed\r\n";
-+    std::wstring report = L"IAM Harness installer: extraction failed\r\n";
++    std::wstring report = L"ModelGo installer: extraction failed\r\n";
      report += L"Time: " + timestamp + L"\r\n";
      report += L"Result: " + DescribeResult(code) + L"\r\n";
      report += L"Archive: " + archive + L"\r\n";
@@ -21,8 +21,8 @@ index 174ebfa28b..2a8eeae2ef 100644
  LangString INSTALLER_LAUNCH ${LANG_SIMPCHINESE} "立即启动"
 -LangString INSTALLER_LAUNCH_FAILED ${LANG_ENGLISH} "DeepSeek Harness could not be launched. Retry, or clear Launch now and close the installer."
 -LangString INSTALLER_LAUNCH_FAILED ${LANG_SIMPCHINESE} "无法启动 DeepSeek Harness。请重试，或取消勾选立即启动后关闭安装程序。"
-+LangString INSTALLER_LAUNCH_FAILED ${LANG_ENGLISH} "IAM Harness could not be launched. Retry, or clear Launch now and close the installer."
-+LangString INSTALLER_LAUNCH_FAILED ${LANG_SIMPCHINESE} "无法启动 IAM Harness。请重试，或取消勾选立即启动后关闭安装程序。"
++LangString INSTALLER_LAUNCH_FAILED ${LANG_ENGLISH} "ModelGo could not be launched. Retry, or clear Launch now and close the installer."
++LangString INSTALLER_LAUNCH_FAILED ${LANG_SIMPCHINESE} "无法启动 ModelGo。请重试，或取消勾选立即启动后关闭安装程序。"
  LangString INSTALLER_UI_ERROR ${LANG_ENGLISH} "The installer could not initialize its window. Close it and try again."
  LangString INSTALLER_UI_ERROR ${LANG_SIMPCHINESE} "无法初始化安装窗口，请关闭后重试。"
  LangString INSTALLER_THEME_ERROR ${LANG_ENGLISH} "Use /THEME=auto, /THEME=light or /THEME=dark."
@@ -31,14 +31,14 @@ index 174ebfa28b..2a8eeae2ef 100644
  LangString INSTALLER_FAILED ${LANG_SIMPCHINESE} "安装未完成，请关闭安装程序后重试。如仍然失败，请重新下载安装包。"
 -LangString INSTALLER_RUNNING ${LANG_ENGLISH} "DeepSeek Harness is running. Quit it from the system tray and try again."
 -LangString INSTALLER_RUNNING ${LANG_SIMPCHINESE} "DeepSeek Harness 正在运行，请先在系统托盘中退出应用后重试。"
-+LangString INSTALLER_RUNNING ${LANG_ENGLISH} "IAM Harness is running. Quit it from the system tray and try again."
-+LangString INSTALLER_RUNNING ${LANG_SIMPCHINESE} "IAM Harness 正在运行，请先在系统托盘中退出应用后重试。"
++LangString INSTALLER_RUNNING ${LANG_ENGLISH} "ModelGo is running. Quit it from the system tray and try again."
++LangString INSTALLER_RUNNING ${LANG_SIMPCHINESE} "ModelGo 正在运行，请先在系统托盘中退出应用后重试。"
  LangString INSTALLER_PATH_INVALID ${LANG_ENGLISH} "Choose a full local folder path. Drive roots, system folders, links and special characters are not supported."
  LangString INSTALLER_PATH_INVALID ${LANG_SIMPCHINESE} "请选择本地磁盘上的完整文件夹路径，不能使用磁盘根目录、系统目录、链接目录或包含特殊字符的路径。"
 -LangString INSTALLER_PATH_OWNERSHIP ${LANG_ENGLISH} "Choose an empty folder or the registered DeepSeek Harness installation folder."
 -LangString INSTALLER_PATH_OWNERSHIP ${LANG_SIMPCHINESE} "请选择空文件夹，或 DeepSeek Harness 原来的安装目录。"
-+LangString INSTALLER_PATH_OWNERSHIP ${LANG_ENGLISH} "Choose an empty folder or the registered IAM Harness installation folder."
-+LangString INSTALLER_PATH_OWNERSHIP ${LANG_SIMPCHINESE} "请选择空文件夹，或 IAM Harness 原来的安装目录。"
++LangString INSTALLER_PATH_OWNERSHIP ${LANG_ENGLISH} "Choose an empty folder or the registered ModelGo installation folder."
++LangString INSTALLER_PATH_OWNERSHIP ${LANG_SIMPCHINESE} "请选择空文件夹，或 ModelGo 原来的安装目录。"
  LangString INSTALLER_PATH_WRITABLE ${LANG_ENGLISH} "This location is not writable. Choose a folder available to the current user."
  LangString INSTALLER_PATH_WRITABLE ${LANG_SIMPCHINESE} "无法写入此位置。请选择当前用户可写入的文件夹；安装程序不会申请管理员权限。"
  LangString INSTALLER_DISK_SPACE ${LANG_ENGLISH} "There is not enough free disk space. Choose another location."
@@ -115,7 +115,7 @@ index 67c917d0bc..ca7f1d908b 100644
 +  machine without it draws in the meantime.
 +-->
 +<text class="name" x="46" y="27" font-family="Montserrat, system-ui, sans-serif"
-+      font-size="21" font-weight="600" letter-spacing="0.2">IAM Harness</text>
++      font-size="21" font-weight="600" letter-spacing="0.2">ModelGo</text>
  </svg>
 diff --git a/apps/desktop/resources/icon-macos.png b/apps/desktop/resources/icon-macos.png
 index f96a4f3c606349f131c314ff60d194edee660add..d1498292e5ea1db9af50a4c9082ac64ee52487bd 100644
@@ -967,7 +967,7 @@ index 36d9068cc7..047f1e8354 100644
 -</linearGradient>
 -</defs>
 +<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
-+  <title id="title">IAM — insight in the mine</title>
++  <title id="title">ModelGo — model-based, intelligence-driven</title>
 +  <desc id="desc">A bold blue geological frame focuses a clean four-point insight spark above a mine tunnel.</desc>
 +  <path fill="#078FCB" fill-rule="evenodd" d="M256 48 454 162v188L256 464 58 350V162L256 48Zm0 65L114 195v122l142 82 142-82V195L256 113Z"/>
 +  <!-- A single insight glint, not a network of nodes. -->
@@ -1826,7 +1826,7 @@ index 212560ed20..047f1e8354 100644
 -</linearGradient>
 -</defs>
 +<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
-+  <title id="title">IAM — insight in the mine</title>
++  <title id="title">ModelGo — model-based, intelligence-driven</title>
 +  <desc id="desc">A bold blue geological frame focuses a clean four-point insight spark above a mine tunnel.</desc>
 +  <path fill="#078FCB" fill-rule="evenodd" d="M256 48 454 162v188L256 464 58 350V162L256 48Zm0 65L114 195v122l142 82 142-82V195L256 113Z"/>
 +  <!-- A single insight glint, not a network of nodes. -->
@@ -2684,7 +2684,7 @@ index ae3e8c2c2c..047f1e8354 100644
 -</linearGradient>
 -</defs>
 +<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
-+  <title id="title">IAM — insight in the mine</title>
++  <title id="title">ModelGo — model-based, intelligence-driven</title>
 +  <desc id="desc">A bold blue geological frame focuses a clean four-point insight spark above a mine tunnel.</desc>
 +  <path fill="#078FCB" fill-rule="evenodd" d="M256 48 454 162v188L256 464 58 350V162L256 48Zm0 65L114 195v122l142 82 142-82V195L256 113Z"/>
 +  <!-- A single insight glint, not a network of nodes. -->
@@ -2868,7 +2868,7 @@ index ff09b8b783..57ec96e679 100644
        CFBundleDisplayName: 'Harness Dev',
        CFBundleExecutable: 'HarnessDev',
 -      CFBundleURLTypes: [{ CFBundleURLName: 'DeepSeek Harness', CFBundleURLSchemes: ['dsh'], CFBundleTypeRole: 'Viewer' }],
-+      CFBundleURLTypes: [{ CFBundleURLName: 'IAM Harness', CFBundleURLSchemes: ['dsh'], CFBundleTypeRole: 'Viewer' }],
++      CFBundleURLTypes: [{ CFBundleURLName: 'ModelGo', CFBundleURLSchemes: ['dsh'], CFBundleTypeRole: 'Viewer' }],
      }
      for (const [key, value] of Object.entries(values)) {
        execFileSync('/usr/bin/plutil', ['-replace', key, '-json', JSON.stringify(value), plist])
@@ -2881,7 +2881,7 @@ index 4c66502942..137417e4f9 100644
    return {
      appId,
 -    protocols: [{ name: 'DeepSeek Harness', schemes: ['dsh'] }],
-+    protocols: [{ name: 'IAM Harness', schemes: ['dsh'] }],
++    protocols: [{ name: 'ModelGo', schemes: ['dsh'] }],
      extraMetadata: {
        dshDesktopAppId: appId,
        dshMandatoryUpdatePolicy: policy,
@@ -2889,7 +2889,7 @@ index 4c66502942..137417e4f9 100644
        ...packaged === undefined ? {} : { dshBuildCommit: packaged.commit, dshBuildDirty: packaged.dirty },
      },
 -    productName: 'DeepSeek Harness',
-+    productName: 'IAM Harness',
++    productName: 'ModelGo',
      // Unsigned builds carry their own suffix so a shared file can never pass for a release artifact.
 -    artifactName: `deepseek-harness-\${version}-\${os}-\${arch}${unsigned ? '-unsigned' : ''}.\${ext}`,
 +    artifactName: `iam-harness-\${version}-\${os}-\${arch}${unsigned ? '-unsigned' : ''}.\${ext}`,
@@ -2901,7 +2901,7 @@ index 4c66502942..137417e4f9 100644
        forceCodeSigning: true,
        hardenedRuntime: true,
 -      extendInfo: { NSMicrophoneUsageDescription: 'DeepSeek Harness uses your microphone to transcribe speech into message drafts.' },
-+      extendInfo: { NSMicrophoneUsageDescription: 'IAM Harness uses your microphone to transcribe speech into message drafts.' },
++      extendInfo: { NSMicrophoneUsageDescription: 'ModelGo uses your microphone to transcribe speech into message drafts.' },
        entitlements: fileURLToPath(new URL('./macos-entitlements.plist', import.meta.url)),
        entitlementsInherit: fileURLToPath(new URL('./macos-entitlements.plist', import.meta.url)),
        // ASAR-unpacked native runtime files are pre-signed; PAK resources are sealed by their enclosing bundle.
@@ -2914,7 +2914,7 @@ index c1a2cb5c71..4708d9e437 100644
    const credentials = resolveMacOSNotarizationEnvironment(environment)
    const update = resolveDesktopAutoUpdateConfig(environment, 'darwin', arch)
 -  const appPath = join(artifactsRoot, arch === 'arm64' ? 'mac-arm64' : 'mac', 'DeepSeek Harness.app')
-+  const appPath = join(artifactsRoot, arch === 'arm64' ? 'mac-arm64' : 'mac', 'IAM Harness.app')
++  const appPath = join(artifactsRoot, arch === 'arm64' ? 'mac-arm64' : 'mac', 'ModelGo.app')
    const root = await mkdtemp(join(dirname(artifactsRoot), 'notarization-'))
    const zipApp = join(root, 'zip', basename(appPath))
    const dmgApp = join(root, 'dmg', basename(appPath))
@@ -2927,7 +2927,7 @@ index 62f4fcbbb2..01d2ae1add 100644
      await execute([...desktopElectronBuilderArguments(target, true), '--config.mac.notarize=false'], electronBuilderEnv)
      await execute(['exec', 'tsx', 'scripts/smoke-packaged-runtime.ts'], targetEnv)
 -    const appPath = join(buildPaths.artifacts, target.arch === 'arm64' ? 'mac-arm64' : 'mac', 'DeepSeek Harness.app')
-+    const appPath = join(buildPaths.artifacts, target.arch === 'arm64' ? 'mac-arm64' : 'mac', 'IAM Harness.app')
++    const appPath = join(buildPaths.artifacts, target.arch === 'arm64' ? 'mac-arm64' : 'mac', 'ModelGo.app')
      await withMacOSNotarizationProxy(mac?.notarizationProxy,
        () => notarizeMacOS({ appPath, ...resolveMacOSNotarizationEnvironment(environment) }), undefined, undefined, proxyEvent)
    } else {
@@ -2946,10 +2946,10 @@ index 106830b5ad..500902a35a 100644
  const artifacts = values.unsigned ? paths.unsignedArtifacts : paths.artifacts
  const application = windows ? join(artifacts, 'win-unpacked')
 -  : join(artifacts, target === 'mac-arm64' ? 'mac-arm64' : 'mac', 'DeepSeek Harness.app', 'Contents')
-+  : join(artifacts, target === 'mac-arm64' ? 'mac-arm64' : 'mac', 'IAM Harness.app', 'Contents')
++  : join(artifacts, target === 'mac-arm64' ? 'mac-arm64' : 'mac', 'ModelGo.app', 'Contents')
  const resources = join(application, windows ? 'resources' : 'Resources')
 -const executable = windows ? join(application, 'DeepSeek Harness.exe') : join(application, 'MacOS', 'DeepSeek Harness')
-+const executable = windows ? join(application, 'IAM Harness.exe') : join(application, 'MacOS', 'IAM Harness')
++const executable = windows ? join(application, 'ModelGo.exe') : join(application, 'MacOS', 'ModelGo')
  const descriptor = await verifyDesktopRuntime(paths.dsh, readDesktopRuntime(paths.dsh).release.version,
    resolveDesktopPackageTarget(target))
  if (windows && !values.unsigned) await verifyWindowsCode(application)
@@ -2963,21 +2963,21 @@ index 5d9d4607c7..6aba74cfb1 100644
    closePage: 'Close Page or Window',
 -  aboutMenu: 'About DeepSeek Harness',
 -  aboutProduct: 'DeepSeek Harness',
-+  aboutMenu: 'About IAM Harness',
-+  aboutProduct: 'IAM Harness',
++  aboutMenu: 'About ModelGo',
++  aboutProduct: 'ModelGo',
    aboutVersion: 'Version V{version}',
 -  hideApplication: 'Hide DeepSeek Harness',
-+  hideApplication: 'Hide IAM Harness',
++  hideApplication: 'Hide ModelGo',
    hideOtherApplications: 'Hide Others',
    showAllApplications: 'Show All',
 -  quitApplication: 'Quit DeepSeek Harness',
 -  openApplication: 'Open DeepSeek Harness',
-+  quitApplication: 'Quit IAM Harness',
-+  openApplication: 'Open IAM Harness',
++  quitApplication: 'Quit ModelGo',
++  openApplication: 'Open ModelGo',
    quit: 'Quit',
    cancel: 'Cancel',
 -  quitTitle: 'Quit DeepSeek Harness?',
-+  quitTitle: 'Quit IAM Harness?',
++  quitTitle: 'Quit ModelGo?',
    quitActiveTasks: 'Running tasks will be interrupted.',
    quitScheduledTasks: 'Scheduled tasks will not run while the app is closed.',
    quitActiveAndScheduledTasks: 'Running tasks will be interrupted, and scheduled tasks will not run while the app is closed.',
@@ -2986,10 +2986,10 @@ index 5d9d4607c7..6aba74cfb1 100644
    paste: 'Paste',
    selectAll: 'Select All',
 -  startupFailed: 'DeepSeek Harness is unavailable',
-+  startupFailed: 'IAM Harness is unavailable',
++  startupFailed: 'ModelGo is unavailable',
    fatalSummary: 'The application could not start or stopped unexpectedly.',
 -  startupAddressInUse: 'Another DSH instance (such as dsh web or the desktop app) is running. They cannot start at the same time. Quit the other running DSH instance, then restart.',
-+  startupAddressInUse: 'Another IAM Harness instance (such as the web server or the desktop app) is running. They cannot start at the same time. Quit the other one, then restart.',
++  startupAddressInUse: 'Another ModelGo instance (such as the web server or the desktop app) is running. They cannot start at the same time. Quit the other one, then restart.',
    diagnosticTruncated: '… Error details shortened.',
    reportWrittenTo: 'Diagnostic report: {path}',
    startupReinstallAdvice: 'If application files are missing or damaged, close the application and reinstall it. Your tasks are stored separately.',
@@ -2999,11 +2999,11 @@ index 5d9d4607c7..6aba74cfb1 100644
    disableThirdPartyPlugins: 'Disable third-party plugins, back up profile patch, and restart',
 -  welcomeTitle: 'DeepSeek Harness',
 -  welcomeBrand: 'DeepSeek Harness',
-+  welcomeTitle: 'IAM Harness',
-+  welcomeBrand: 'IAM Harness',
++  welcomeTitle: 'ModelGo',
++  welcomeBrand: 'ModelGo',
    welcomeTaglineBefore: 'Welcome to ',
 -  welcomeTaglineBrand: 'DeepSeek Harness',
-+  welcomeTaglineBrand: 'IAM Harness',
++  welcomeTaglineBrand: 'ModelGo',
    welcomeTaglineAfter: '',
    welcomeDescription: 'Build potential. Explore intelligence.',
    welcomeAuthStarting: 'Opening sign in…',
@@ -3012,7 +3012,7 @@ index 5d9d4607c7..6aba74cfb1 100644
    welcomeApiKey: 'Add API Key',
    welcomeKeyTitle: 'Add an API key to get started',
 -  welcomeKeyDescription: 'Configure official DeepSeek models to start using Harness',
-+  welcomeKeyDescription: 'Configure the official DeepSeek models to start using IAM Harness',
++  welcomeKeyDescription: 'Configure the official DeepSeek models to start using ModelGo',
    welcomeKeyPlaceholder: 'Enter API key',
    welcomeKeySave: 'Save and continue',
    welcomeKeyLater: 'Set up later',
@@ -3021,7 +3021,7 @@ index 5d9d4607c7..6aba74cfb1 100644
    updateStopFailed: 'Could not safely stop the tasks. The update has not been installed. Please try again later.',
    updateTechnicalDetails: 'View technical details',
 -  updateTitle: 'DeepSeek Harness Update',
-+  updateTitle: 'IAM Harness Update',
++  updateTitle: 'ModelGo Update',
    updateAvailable: 'New version available: {version}',
    updateDetail: 'Once the download is complete, you can install the update and restart the app.',
    installAndRestart: 'Install and Restart',
@@ -3031,21 +3031,21 @@ index 5d9d4607c7..6aba74cfb1 100644
    closePage: '关闭页面或窗口',
 -  aboutMenu: '关于 DeepSeek Harness',
 -  aboutProduct: 'DeepSeek Harness',
-+  aboutMenu: '关于 IAM Harness',
-+  aboutProduct: 'IAM Harness',
++  aboutMenu: '关于 ModelGo',
++  aboutProduct: 'ModelGo',
    aboutVersion: '版本 V{version}',
 -  hideApplication: '隐藏 DeepSeek Harness',
-+  hideApplication: '隐藏 IAM Harness',
++  hideApplication: '隐藏 ModelGo',
    hideOtherApplications: '隐藏其他',
    showAllApplications: '显示全部',
 -  quitApplication: '退出 DeepSeek Harness',
 -  openApplication: '打开 DeepSeek Harness',
-+  quitApplication: '退出 IAM Harness',
-+  openApplication: '打开 IAM Harness',
++  quitApplication: '退出 ModelGo',
++  openApplication: '打开 ModelGo',
    quit: '退出',
    cancel: '取消',
 -  quitTitle: '退出 DeepSeek Harness？',
-+  quitTitle: '退出 IAM Harness？',
++  quitTitle: '退出 ModelGo？',
    quitActiveTasks: '当前正在运行的任务将会中断',
    quitScheduledTasks: '应用关闭期间，定时任务不会运行',
    quitActiveAndScheduledTasks: '当前正在运行的任务将会中断，且应用关闭期间，定时任务不会运行',
@@ -3054,10 +3054,10 @@ index 5d9d4607c7..6aba74cfb1 100644
    paste: '粘贴',
    selectAll: '全选',
 -  startupFailed: 'DeepSeek Harness 无法使用',
-+  startupFailed: 'IAM Harness 无法使用',
++  startupFailed: 'ModelGo 无法使用',
    fatalSummary: '应用无法启动或已意外停止。',
 -  startupAddressInUse: '有其他正在运行的 DSH（如其他 dsh web、桌面端），无法同时启动，请退出其他正在运行的 DSH 后重启。',
-+  startupAddressInUse: '有其他正在运行的 IAM Harness（如 web 服务、桌面端），无法同时启动，请退出其他正在运行的实例后重启。',
++  startupAddressInUse: '有其他正在运行的 ModelGo（如 web 服务、桌面端），无法同时启动，请退出其他正在运行的实例后重启。',
    diagnosticTruncated: '… 错误详情已截短。',
    reportWrittenTo: '诊断报告：{path}',
    startupReinstallAdvice: '如果应用文件缺失或损坏，请关闭应用并重新安装。任务数据存储在独立位置。',
@@ -3067,11 +3067,11 @@ index 5d9d4607c7..6aba74cfb1 100644
    disableThirdPartyPlugins: '禁用第三方插件、备份 profile patch 并重启',
 -  welcomeTitle: 'DeepSeek Harness',
 -  welcomeBrand: 'DeepSeek Harness',
-+  welcomeTitle: 'IAM Harness',
-+  welcomeBrand: 'IAM Harness',
++  welcomeTitle: 'ModelGo',
++  welcomeBrand: 'ModelGo',
    welcomeTaglineBefore: '欢迎使用 ',
 -  welcomeTaglineBrand: 'DeepSeek Harness',
-+  welcomeTaglineBrand: 'IAM Harness',
++  welcomeTaglineBrand: 'ModelGo',
    welcomeTaglineAfter: '',
    welcomeDescription: '组装无限可能，共探智能上限',
    welcomeAuthStarting: '正在打开登录…',
@@ -3080,7 +3080,7 @@ index 5d9d4607c7..6aba74cfb1 100644
    welcomeApiKey: '添加 API Key',
    welcomeKeyTitle: '添加一个 API Key 开始使用',
 -  welcomeKeyDescription: '配置 DeepSeek 官方模型，即可开始使用',
-+  welcomeKeyDescription: '配置 DeepSeek 官方模型，即可开始使用 IAM Harness',
++  welcomeKeyDescription: '配置 DeepSeek 官方模型，即可开始使用 ModelGo',
    welcomeKeyPlaceholder: '输入 API 密钥',
    welcomeKeySave: '保存并继续',
    welcomeKeyLater: '稍后配置',
@@ -3089,7 +3089,7 @@ index 5d9d4607c7..6aba74cfb1 100644
    updateStopFailed: '未能安全停止任务，更新尚未安装，请稍后重试。',
    updateTechnicalDetails: '查看技术详情',
 -  updateTitle: 'DeepSeek Harness 更新',
-+  updateTitle: 'IAM Harness 更新',
++  updateTitle: 'ModelGo 更新',
    updateAvailable: '发现新版本 {version}',
    updateDetail: '下载完成后，可安装并重启应用。',
    installAndRestart: '安装并重启',
@@ -3102,7 +3102,7 @@ index e2740bd03a..00674b2aea 100644
      : join(process.resourcesPath, 'icon.png')
    app.setAboutPanelOptions({
 -    applicationName: 'DeepSeek Harness',
-+    applicationName: 'IAM Harness',
++    applicationName: 'ModelGo',
      applicationVersion: app.getVersion(),
      // The release has no separate build number; omit Electron's bundle version.
      version: '',
@@ -3115,7 +3115,7 @@ index f5c2ffac06..32d58de688 100644
      <link rel="icon" type="image/svg+xml" href="/favicon-dark.svg" media="(prefers-color-scheme: dark)" />
      <link rel="icon" type="image/svg+xml" href="/favicon.svg" media="(prefers-color-scheme: light)" />
 -    <title>DSH Local Build</title>
-+    <title>IAM Harness</title>
++    <title>ModelGo</title>
    </head>
    <body>
      <div id="root"></div>
@@ -3127,7 +3127,7 @@ index 648fe4f2b9..047f1e8354 100644
 -<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="50.000000" height="50.000000" viewBox="0 0 50 50" fill="none">
 -	<path id="path" d="M48.8354 10.0479C48.3232 9.79199 48.1025 10.2798 47.8032 10.5278C47.7007 10.6079 47.6143 10.7119 47.5273 10.8076C46.7793 11.624 45.9048 12.1597 44.7622 12.0957C43.0923 12 41.666 12.5356 40.4058 13.8398C40.1377 12.2319 39.2476 11.272 37.8926 10.6558C37.1836 10.3359 36.4668 10.0156 35.9702 9.31982C35.6235 8.82373 35.5293 8.27197 35.356 7.72754C35.2456 7.3999 35.1353 7.06396 34.7651 7.00781C34.3633 6.94385 34.2056 7.2876 34.0479 7.57568C33.418 8.75195 33.1733 10.0479 33.1973 11.3599C33.2524 14.312 34.4736 16.6641 36.8999 18.3359C37.1758 18.5278 37.2466 18.7197 37.1597 19C36.9946 19.5757 36.7974 20.1357 36.624 20.7119C36.5137 21.0801 36.3486 21.1597 35.9624 21C34.6309 20.4321 33.481 19.5918 32.4644 18.5757C30.7393 16.8721 29.1792 14.9917 27.2334 13.52C26.7764 13.1758 26.3193 12.856 25.8467 12.5518C23.8618 10.584 26.1069 8.96777 26.627 8.77588C27.1704 8.57568 26.8159 7.8877 25.0591 7.896C23.3022 7.90381 21.6953 8.50391 19.647 9.30371C19.3477 9.42383 19.0322 9.51172 18.7095 9.58398C16.8501 9.22363 14.9199 9.14355 12.9033 9.37598C9.10596 9.80762 6.07275 11.6396 3.84326 14.7681C1.16455 18.5278 0.53418 22.7998 1.30664 27.2559C2.11768 31.9521 4.46582 35.8398 8.07373 38.8799C11.8159 42.0322 16.1255 43.5762 21.041 43.2803C24.0269 43.104 27.3516 42.6963 31.1016 39.4561C32.0469 39.936 33.0396 40.1279 34.686 40.272C35.9546 40.3921 37.1758 40.208 38.1211 40.0078C39.6021 39.688 39.4995 38.2881 38.9639 38.0322C34.623 35.9678 35.5762 36.8081 34.71 36.1279C36.9155 33.4639 40.2402 30.6958 41.54 21.728C41.6426 21.0161 41.5557 20.5679 41.54 19.9917C41.5322 19.6396 41.6108 19.5039 42.0049 19.4639C43.0923 19.3359 44.1479 19.0317 45.1167 18.4878C47.9292 16.9199 49.064 14.3438 49.3315 11.2559C49.3711 10.7837 49.3237 10.2959 48.8354 10.0479ZM24.3262 37.8398C20.1196 34.4639 18.0791 33.3521 17.2358 33.3999C16.4482 33.4482 16.5898 34.3682 16.7632 34.9678C16.9443 35.5601 17.1812 35.9683 17.5117 36.4878C17.7402 36.832 17.8979 37.3442 17.2832 37.728C15.9282 38.584 13.5728 37.4399 13.4624 37.3838C10.7207 35.7358 8.42822 33.5601 6.81348 30.584C5.25342 27.7197 4.34766 24.6479 4.19775 21.3677C4.1582 20.5757 4.38672 20.2959 5.15869 20.1519C6.17529 19.96 7.22314 19.9199 8.23926 20.0718C12.5327 20.7119 16.1885 22.6719 19.2529 25.7759C21.002 27.5439 22.3252 29.6558 23.6885 31.7202C25.1377 33.9121 26.6978 36 28.6831 37.7119C29.3843 38.312 29.9434 38.7681 30.479 39.104C28.8643 39.2881 26.1699 39.3281 24.3262 37.8398ZM26.3433 24.6001C26.3433 24.248 26.6191 23.9678 26.9658 23.9678C27.0444 23.9678 27.1152 23.9839 27.1782 24.0078C27.2651 24.04 27.3438 24.0879 27.4067 24.1602C27.5171 24.272 27.5801 24.4321 27.5801 24.6001C27.5801 24.9521 27.3042 25.2319 26.9575 25.2319C26.6108 25.2319 26.3433 24.9521 26.3433 24.6001ZM32.6064 27.8799C32.2046 28.0479 31.8027 28.1919 31.4165 28.208C30.8179 28.2397 30.1641 27.9922 29.8096 27.688C29.2583 27.2158 28.8643 26.9521 28.6987 26.1279C28.6279 25.7759 28.6675 25.2319 28.7305 24.9199C28.8721 24.248 28.7144 23.8159 28.2495 23.4238C27.8716 23.104 27.3911 23.0161 26.8633 23.0161C26.666 23.0161 26.4849 22.9277 26.3511 22.856C26.1304 22.7441 25.9492 22.4639 26.1226 22.1201C26.1777 22.0078 26.4458 21.7358 26.5088 21.688C27.2256 21.272 28.0527 21.4077 28.8169 21.7197C29.5259 22.0161 30.0615 22.5601 30.834 23.3281C31.6216 24.2559 31.7632 24.5117 32.2124 25.208C32.5669 25.752 32.8901 26.312 33.1104 26.9521C33.2446 27.3521 33.0713 27.6802 32.6064 27.8799Z" fill="#fff" fill-opacity="1.000000" fill-rule="nonzero"/>
 +<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
-+  <title id="title">IAM — insight in the mine</title>
++  <title id="title">ModelGo — model-based, intelligence-driven</title>
 +  <desc id="desc">A bold blue geological frame focuses a clean four-point insight spark above a mine tunnel.</desc>
 +  <path fill="#078FCB" fill-rule="evenodd" d="M256 48 454 162v188L256 464 58 350V162L256 48Zm0 65L114 195v122l142 82 142-82V195L256 113Z"/>
 +  <!-- A single insight glint, not a network of nodes. -->
@@ -3144,7 +3144,7 @@ index 754615a37a..047f1e8354 100644
 -<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="50.000000" height="50.000000" viewBox="0 0 50 50" fill="none">
 -	<path id="path" d="M48.8354 10.0479C48.3232 9.79199 48.1025 10.2798 47.8032 10.5278C47.7007 10.6079 47.6143 10.7119 47.5273 10.8076C46.7793 11.624 45.9048 12.1597 44.7622 12.0957C43.0923 12 41.666 12.5356 40.4058 13.8398C40.1377 12.2319 39.2476 11.272 37.8926 10.6558C37.1836 10.3359 36.4668 10.0156 35.9702 9.31982C35.6235 8.82373 35.5293 8.27197 35.356 7.72754C35.2456 7.3999 35.1353 7.06396 34.7651 7.00781C34.3633 6.94385 34.2056 7.2876 34.0479 7.57568C33.418 8.75195 33.1733 10.0479 33.1973 11.3599C33.2524 14.312 34.4736 16.6641 36.8999 18.3359C37.1758 18.5278 37.2466 18.7197 37.1597 19C36.9946 19.5757 36.7974 20.1357 36.624 20.7119C36.5137 21.0801 36.3486 21.1597 35.9624 21C34.6309 20.4321 33.481 19.5918 32.4644 18.5757C30.7393 16.8721 29.1792 14.9917 27.2334 13.52C26.7764 13.1758 26.3193 12.856 25.8467 12.5518C23.8618 10.584 26.1069 8.96777 26.627 8.77588C27.1704 8.57568 26.8159 7.8877 25.0591 7.896C23.3022 7.90381 21.6953 8.50391 19.647 9.30371C19.3477 9.42383 19.0322 9.51172 18.7095 9.58398C16.8501 9.22363 14.9199 9.14355 12.9033 9.37598C9.10596 9.80762 6.07275 11.6396 3.84326 14.7681C1.16455 18.5278 0.53418 22.7998 1.30664 27.2559C2.11768 31.9521 4.46582 35.8398 8.07373 38.8799C11.8159 42.0322 16.1255 43.5762 21.041 43.2803C24.0269 43.104 27.3516 42.6963 31.1016 39.4561C32.0469 39.936 33.0396 40.1279 34.686 40.272C35.9546 40.3921 37.1758 40.208 38.1211 40.0078C39.6021 39.688 39.4995 38.2881 38.9639 38.0322C34.623 35.9678 35.5762 36.8081 34.71 36.1279C36.9155 33.4639 40.2402 30.6958 41.54 21.728C41.6426 21.0161 41.5557 20.5679 41.54 19.9917C41.5322 19.6396 41.6108 19.5039 42.0049 19.4639C43.0923 19.3359 44.1479 19.0317 45.1167 18.4878C47.9292 16.9199 49.064 14.3438 49.3315 11.2559C49.3711 10.7837 49.3237 10.2959 48.8354 10.0479ZM24.3262 37.8398C20.1196 34.4639 18.0791 33.3521 17.2358 33.3999C16.4482 33.4482 16.5898 34.3682 16.7632 34.9678C16.9443 35.5601 17.1812 35.9683 17.5117 36.4878C17.7402 36.832 17.8979 37.3442 17.2832 37.728C15.9282 38.584 13.5728 37.4399 13.4624 37.3838C10.7207 35.7358 8.42822 33.5601 6.81348 30.584C5.25342 27.7197 4.34766 24.6479 4.19775 21.3677C4.1582 20.5757 4.38672 20.2959 5.15869 20.1519C6.17529 19.96 7.22314 19.9199 8.23926 20.0718C12.5327 20.7119 16.1885 22.6719 19.2529 25.7759C21.002 27.5439 22.3252 29.6558 23.6885 31.7202C25.1377 33.9121 26.6978 36 28.6831 37.7119C29.3843 38.312 29.9434 38.7681 30.479 39.104C28.8643 39.2881 26.1699 39.3281 24.3262 37.8398ZM26.3433 24.6001C26.3433 24.248 26.6191 23.9678 26.9658 23.9678C27.0444 23.9678 27.1152 23.9839 27.1782 24.0078C27.2651 24.04 27.3438 24.0879 27.4067 24.1602C27.5171 24.272 27.5801 24.4321 27.5801 24.6001C27.5801 24.9521 27.3042 25.2319 26.9575 25.2319C26.6108 25.2319 26.3433 24.9521 26.3433 24.6001ZM32.6064 27.8799C32.2046 28.0479 31.8027 28.1919 31.4165 28.208C30.8179 28.2397 30.1641 27.9922 29.8096 27.688C29.2583 27.2158 28.8643 26.9521 28.6987 26.1279C28.6279 25.7759 28.6675 25.2319 28.7305 24.9199C28.8721 24.248 28.7144 23.8159 28.2495 23.4238C27.8716 23.104 27.3911 23.0161 26.8633 23.0161C26.666 23.0161 26.4849 22.9277 26.3511 22.856C26.1304 22.7441 25.9492 22.4639 26.1226 22.1201C26.1777 22.0078 26.4458 21.7358 26.5088 21.688C27.2256 21.272 28.0527 21.4077 28.8169 21.7197C29.5259 22.0161 30.0615 22.5601 30.834 23.3281C31.6216 24.2559 31.7632 24.5117 32.2124 25.208C32.5669 25.752 32.8901 26.312 33.1104 26.9521C33.2446 27.3521 33.0713 27.6802 32.6064 27.8799Z" fill="#000" fill-opacity="1.000000" fill-rule="nonzero"/>
 +<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
-+  <title id="title">IAM — insight in the mine</title>
++  <title id="title">ModelGo — model-based, intelligence-driven</title>
 +  <desc id="desc">A bold blue geological frame focuses a clean four-point insight spark above a mine tunnel.</desc>
 +  <path fill="#078FCB" fill-rule="evenodd" d="M256 48 454 162v188L256 464 58 350V162L256 48Zm0 65L114 195v122l142 82 142-82V195L256 113Z"/>
 +  <!-- A single insight glint, not a network of nodes. -->
@@ -3161,8 +3161,8 @@ index 6592d6a700..985427b036 100644
  {
 -  "name": "DeepSeek Harness",
 -  "short_name": "DSH",
-+  "name": "IAM Harness",
-+  "short_name": "IAM",
++  "name": "ModelGo",
++  "short_name": "ModelGo",
    "start_url": "./",
    "scope": "./",
    "display": "fullscreen",
@@ -3175,7 +3175,7 @@ index 010e4307f7..16e80c1cf8 100644
    + 'From a repository checkout, run `pnpm dsh web`; an installed package uses `dsh web`. '
    + 'For client-plugin HMR, run `pnpm run dev:web`, which starts `dsh web` and the rebuild watchers together.'
 -const DEFAULT_CLIENT_TITLE = 'DSH Local Build'
-+const DEFAULT_CLIENT_TITLE = 'IAM Harness'
++const DEFAULT_CLIENT_TITLE = 'ModelGo'
  
  /** Escape build-time text before placing it in the HTML title element. */
  function escapeHtmlText(value: string): string {
@@ -3188,7 +3188,7 @@ index b649bbc3dc..d905924032 100644
    'expand': 'Expand',
    'back': 'Back',
 -  'brand.localBuild': 'DSH Local Build',
-+  'brand.localBuild': 'IAM Harness',
++  'brand.localBuild': 'ModelGo',
    'workspace.defaultName': 'Default workspace',
    'unknown': 'Unknown',
    'none': 'None',
@@ -3201,7 +3201,7 @@ index 11ff789b8a..494df0afc4 100644
    'expand': '展开',
    'back': '返回',
 -  'brand.localBuild': 'DSH 本地构建',
-+  'brand.localBuild': 'IAM Harness 本地构建',
++  'brand.localBuild': 'ModelGo 本地构建',
    'workspace.defaultName': '默认工作区',
    'unknown': '未知',
    'none': '无',
@@ -3211,7 +3211,7 @@ index 332a5f6007..bcb4345799 100644
 +++ b/packages/client/ui-brand-official/src/client/index.ts
 @@ -1,4 +1,4 @@
 -/** Official DeepSeek Harness occupants for the generic browser-brand slots. */
-+/** Official IAM Harness occupants for the generic browser-brand slots. */
++/** Official ModelGo occupants for the generic browser-brand slots. */
  import type { Context as ClientContext } from '@deepseek-ai/cordis'
  import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
  import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
@@ -3224,7 +3224,7 @@ index 5c6962ab29..b240169a68 100644
    installGuideFill: '填入示例',
    installGuideFillAria: '填入示例 {example}',
 -  installGuideSafety: '请确认插件来源可信。插件在本机以你的权限运行，来源不明的插件可能损坏 DeepSeek Harness，或读取和泄露你的数据。',
-+  installGuideSafety: '请确认插件来源可信。插件在本机以你的权限运行，来源不明的插件可能损坏 IAM Harness，或读取和泄露你的数据。',
++  installGuideSafety: '请确认插件来源可信。插件在本机以你的权限运行，来源不明的插件可能损坏 ModelGo，或读取和泄露你的数据。',
    installUpgradeNotice: '插件安装后，暂不支持自动更新。若需升级，请先卸载再安装新版，后续版本会持续改善升级体验。',
    registryToggle: '安装源',
    registryLegend: '从哪个 npm 源下载插件',
@@ -3233,7 +3233,7 @@ index 5c6962ab29..b240169a68 100644
    installGuideFill: 'Use example',
    installGuideFillAria: 'Use the example {example}',
 -  installGuideSafety: 'Install only plugins you trust: they run with your permissions and can damage DeepSeek Harness or leak your data.',
-+  installGuideSafety: 'Install only plugins you trust: they run with your permissions and can damage IAM Harness or leak your data.',
++  installGuideSafety: 'Install only plugins you trust: they run with your permissions and can damage ModelGo or leak your data.',
    installUpgradeNotice: 'Installed plugins do not update automatically yet. To upgrade a plugin, uninstall it and install the new version. Later releases will keep improving the upgrade experience.',
    registryToggle: 'Registry',
    registryLegend: 'The npm registry the plugin is downloaded from',
@@ -3246,7 +3246,7 @@ index b38e869eb9..baeca972e7 100644
    failureTitle: 'Could not sign in',
    platformFailed: 'Could not complete the operation. Try again.', platformRetry: 'Retry',
 -  loading: 'Loading…', backToHarness: 'Back to DeepSeek Harness',
-+  loading: 'Loading…', backToHarness: 'Back to IAM Harness',
++  loading: 'Loading…', backToHarness: 'Back to ModelGo',
    settings: 'Settings', contactUs: 'Feedback', menu: 'Account menu',
    nav: 'Account', signedIn: 'Signed in to DeepSeek', signedOut: 'Not signed in',
    signIn: 'Sign in', signOut: 'Sign out',
@@ -3256,15 +3256,15 @@ index b38e869eb9..baeca972e7 100644
    noResponse: 'Something went wrong. Please check your network connection and try again.',
 -  settingsSignedOutTitle: 'You are not signed in to DeepSeek Harness',
 -  settingsSignedOutDescription: 'Sign in to DeepSeek Harness to get your dedicated API Key',
-+  settingsSignedOutTitle: 'You are not signed in to IAM Harness',
-+  settingsSignedOutDescription: 'Sign in to IAM Harness to get your dedicated API Key',
++  settingsSignedOutTitle: 'You are not signed in to ModelGo',
++  settingsSignedOutDescription: 'Sign in to ModelGo to get your dedicated API Key',
    signInDescription: 'Use your DeepSeek account to get started.',
    profileUnavailable: 'Account details are not available yet.',
    balance: 'Topped-up balance', bonusBalance: 'Granted balance', balanceUnavailable: 'View on Platform', balanceSignedOut: 'Sign in to view',
    accountInfo: 'More account information', more: 'More', usage: 'View usage', topUp: 'Top up',
    quotaTitle: 'No balance available',
 -  quotaDescription: 'DeepSeek Harness cannot start a new task with this account when no balance is available. Would you like to top up? You can also top up later in Settings → Account.',
-+  quotaDescription: 'IAM Harness cannot start a new task with this account when no balance is available. Would you like to top up? You can also top up later in Settings → Account.',
++  quotaDescription: 'ModelGo cannot start a new task with this account when no balance is available. Would you like to top up? You can also top up later in Settings → Account.',
    quotaTopUp: 'Top up',
    bonusNoticeTitle: 'Bonus credited',
  } as const
@@ -3273,7 +3273,7 @@ index b38e869eb9..baeca972e7 100644
    failureTitle: '登录失败',
    platformFailed: '操作未完成，请重试', platformRetry: '重试',
 -  loading: '加载中…', backToHarness: '返回 DeepSeek Harness',
-+  loading: '加载中…', backToHarness: '返回 IAM Harness',
++  loading: '加载中…', backToHarness: '返回 ModelGo',
    settings: '设置', contactUs: '意见反馈', menu: '账号菜单',
    nav: '账号与余额', signedIn: '已登录 DeepSeek', signedOut: '尚未登录',
    signIn: '登录', signOut: '退出登录',
@@ -3283,15 +3283,15 @@ index b38e869eb9..baeca972e7 100644
    noResponse: '操作未完成，可能是网络异常，请检查你的网络状况后重试',
 -  settingsSignedOutTitle: '当前未登录 DeepSeek Harness 账号',
 -  settingsSignedOutDescription: '登录 DeepSeek Harness 账号获取专属 API Key',
-+  settingsSignedOutTitle: '当前未登录 IAM Harness 账号',
-+  settingsSignedOutDescription: '登录 IAM Harness 账号获取专属 API Key',
++  settingsSignedOutTitle: '当前未登录 ModelGo 账号',
++  settingsSignedOutDescription: '登录 ModelGo 账号获取专属 API Key',
    signInDescription: '登录 DeepSeek 账号以开始使用',
    profileUnavailable: '账号资料暂不可用',
    balance: '充值余额', bonusBalance: '赠金余额', balanceUnavailable: '前往开放平台查看', balanceSignedOut: '登录后查看',
    accountInfo: '更多账号信息', more: '更多', usage: '查询用量', topUp: '充值',
    quotaTitle: '当前无可用余额',
 -  quotaDescription: '没有可用额度时，DeepSeek Harness 无法开始新的任务，是否前往充值？或者可以稍后前往 设置 → 账号与余额 进行充值。',
-+  quotaDescription: '没有可用额度时，IAM Harness 无法开始新的任务，是否前往充值？或者可以稍后前往 设置 → 账号与余额 进行充值。',
++  quotaDescription: '没有可用额度时，ModelGo 无法开始新的任务，是否前往充值？或者可以稍后前往 设置 → 账号与余额 进行充值。',
    quotaTopUp: '去充值',
    bonusNoticeTitle: '赠金已到账',
  }
@@ -3305,12 +3305,12 @@ index 509986446e..5e5de64aac 100644
    onboardingWelcome: '欢迎使用',
 -  onboardingBrand: 'DeepSeek Harness',
 -  onboardingIntroduction: 'DeepSeek Harness 会以本地文件夹作为工作区，通过调用各种工具，读写本机文件，完成搜索整理资料、制作文档表格、编写代码、排查问题等各种任务。',
-+  onboardingBrand: 'IAM Harness',
-+  onboardingIntroduction: 'IAM Harness 会以本地文件夹作为工作区，通过调用各种工具，读写本机文件，完成搜索整理资料、制作文档表格、编写代码、排查问题等各种任务。',
++  onboardingBrand: 'ModelGo',
++  onboardingIntroduction: 'ModelGo 会以本地文件夹作为工作区，通过调用各种工具，读写本机文件，完成搜索整理资料、制作文档表格、编写代码、排查问题等各种任务。',
    onboardingStart: '开始设置',
    onboardingCredit: '准备可用额度',
 -  onboardingCreditDescription: 'DeepSeek Harness 执行任务时，会根据模型与工具使用的 token 量扣除额度。请提前添加额度，避免任务在执行过程中被迫中断。你的余额只会在 Agent 实际执行任务时消耗。',
-+  onboardingCreditDescription: 'IAM Harness 执行任务时，会根据模型与工具使用的 token 量扣除额度。请提前添加额度，避免任务在执行过程中被迫中断。你的余额只会在 Agent 实际执行任务时消耗。',
++  onboardingCreditDescription: 'ModelGo 执行任务时，会根据模型与工具使用的 token 量扣除额度。请提前添加额度，避免任务在执行过程中被迫中断。你的余额只会在 Agent 实际执行任务时消耗。',
    onboardingTopUp: '去充值',
    onboardingLater: '下一步',
    onboardingFundedTopUp: '去充值',
@@ -3319,7 +3319,7 @@ index 509986446e..5e5de64aac 100644
    onboardingContinue: '继续',
    onboardingProcess: '你希望看到多少工作过程？',
 -  onboardingProcessDescription: '这只会影响工作过程的展示方式，不会影响 DeepSeek Harness 的工作能力。',
-+  onboardingProcessDescription: '这只会影响工作过程的展示方式，不会影响 IAM Harness 的工作能力。',
++  onboardingProcessDescription: '这只会影响工作过程的展示方式，不会影响 ModelGo 的工作能力。',
    onboardingCompact: '聚焦结果',
    onboardingCompactDescription: '只看结果，保持界面简洁明了',
    onboardingStandard: '关键细节',
@@ -3328,7 +3328,7 @@ index 509986446e..5e5de64aac 100644
    onboardingKeepSetting: '继续设置',
    onboardingNoCreditTitle: '暂时跳过充值？',
 -  onboardingNoCreditDescription: '没有可用额度时，DeepSeek Harness 将无法开始新的任务。你可以稍后前往 设置 → 账号与余额 进行充值。',
-+  onboardingNoCreditDescription: '没有可用额度时，IAM Harness 将无法开始新的任务。你可以稍后前往 设置 → 账号与余额 进行充值。',
++  onboardingNoCreditDescription: '没有可用额度时，ModelGo 将无法开始新的任务。你可以稍后前往 设置 → 账号与余额 进行充值。',
    onboardingUnderstood: '我知道了',
    onboardingGoTopUp: '前往充值',
    onboardingSaveFailed: '未能保存设置，请重试。',
@@ -3338,12 +3338,12 @@ index 509986446e..5e5de64aac 100644
    onboardingWelcome: 'Welcome to',
 -  onboardingBrand: 'DeepSeek Harness',
 -  onboardingIntroduction: 'DeepSeek Harness works in a local folder and uses tools to read and write files on your computer. It can help you research and organize information, create documents and spreadsheets, write code, troubleshoot issues, and more.',
-+  onboardingBrand: 'IAM Harness',
-+  onboardingIntroduction: 'IAM Harness works in a local folder and uses tools to read and write files on your computer. It can help you research and organize information, create documents and spreadsheets, write code, troubleshoot issues, and more.',
++  onboardingBrand: 'ModelGo',
++  onboardingIntroduction: 'ModelGo works in a local folder and uses tools to read and write files on your computer. It can help you research and organize information, create documents and spreadsheets, write code, troubleshoot issues, and more.',
    onboardingStart: 'Get started',
    onboardingCredit: 'Add credits',
 -  onboardingCreditDescription: 'DeepSeek Harness charges credits based on the tokens used by models and tools. Add credits in advance to keep your tasks running without interruption. Your balance is only used while the agent is working on a task.',
-+  onboardingCreditDescription: 'IAM Harness charges credits based on the tokens used by models and tools. Add credits in advance to keep your tasks running without interruption. Your balance is only used while the agent is working on a task.',
++  onboardingCreditDescription: 'ModelGo charges credits based on the tokens used by models and tools. Add credits in advance to keep your tasks running without interruption. Your balance is only used while the agent is working on a task.',
    onboardingTopUp: 'Add credits',
    onboardingLater: 'Next',
    onboardingFundedTopUp: 'Add credits',
@@ -3352,7 +3352,7 @@ index 509986446e..5e5de64aac 100644
    onboardingContinue: 'Continue',
    onboardingProcess: 'How much detail would you like to see?',
 -  onboardingProcessDescription: 'This only changes how progress is shown, not what DeepSeek Harness can do.',
-+  onboardingProcessDescription: 'This only changes how progress is shown, not what IAM Harness can do.',
++  onboardingProcessDescription: 'This only changes how progress is shown, not what ModelGo can do.',
    onboardingCompact: 'Results only',
    onboardingCompactDescription: 'See just the results in a clean, simple interface',
    onboardingStandard: 'Key details',
@@ -3361,7 +3361,7 @@ index 509986446e..5e5de64aac 100644
    onboardingKeepSetting: 'Continue setup',
    onboardingNoCreditTitle: 'Skip adding credits?',
 -  onboardingNoCreditDescription: 'DeepSeek Harness can’t start new tasks without credits. You can add them later in Settings → Account.',
-+  onboardingNoCreditDescription: 'IAM Harness can’t start new tasks without credits. You can add them later in Settings → Account.',
++  onboardingNoCreditDescription: 'ModelGo can’t start new tasks without credits. You can add them later in Settings → Account.',
    onboardingUnderstood: 'Got it',
    onboardingGoTopUp: 'Add credits',
    onboardingSaveFailed: 'Could not save settings. Try again.',
@@ -3374,7 +3374,7 @@ index 0ece7ada5e..cc5d0ffea7 100644
    creating: 'Creating\u2026',
    welcomeTitle: 'Preview Notice',
 -  welcomeBody: 'DeepSeek Harness 0.2 is still in preview, and many areas need continued improvement and refinement. We welcome feedback and suggestions from all developers and users. The new desktop app now targets a broad range of users, while developer-related advanced features can be enabled in the settings. DeepSeek Harness’s product features and plugin APIs are expected to continue rapid iteration and evolution, and will gradually stabilize over time.\n\nWe look forward to exploring the limits of intelligence together with users and developers around the world, building on open-source, reusable, and composable infrastructure. We welcome everyone to bring their ideas to life with DeepSeek Harness and participate in the community to enrich the plugin ecosystem.',
-+  welcomeBody: 'IAM Harness 0.2 is still in preview, and many areas need continued improvement and refinement. We welcome feedback and suggestions from all developers and users. The new desktop app now targets a broad range of users, while developer-related advanced features can be enabled in the settings. IAM Harness’s product features and plugin APIs are expected to continue rapid iteration and evolution, and will gradually stabilize over time.\n\nWe look forward to exploring the limits of intelligence together with users and developers around the world, building on open-source, reusable, and composable infrastructure. We welcome everyone to bring their ideas to life with IAM Harness and participate in the community to enrich the plugin ecosystem.',
++  welcomeBody: 'ModelGo 0.2 is still in preview, and many areas need continued improvement and refinement. We welcome feedback and suggestions from all developers and users. The new desktop app now targets a broad range of users, while developer-related advanced features can be enabled in the settings. ModelGo’s product features and plugin APIs are expected to continue rapid iteration and evolution, and will gradually stabilize over time.\n\nWe look forward to exploring the limits of intelligence together with users and developers around the world, building on open-source, reusable, and composable infrastructure. We welcome everyone to bring their ideas to life with ModelGo and participate in the community to enrich the plugin ecosystem.',
    welcomeContinue: 'Continue',
    welcomeError: 'The acknowledgement could not be saved. Please try again.',
    onboardingTitle: 'Add an API key to get started',
@@ -3383,7 +3383,7 @@ index 0ece7ada5e..cc5d0ffea7 100644
    creating: '创建中\u2026',
    welcomeTitle: '预览版说明',
 -  welcomeBody: 'DeepSeek Harness 目前的 0.2 版本仍处于预览阶段，还有许多地方需要持续改进和打磨，希望听取广大开发者和用户的反馈建议。现在，新的桌面端面向广泛用户，开发者相关的进阶功能可在配置中开启使用。预计 DeepSeek Harness 的产品功能以及插件 API 都会继续快速迭代、持续演化，并逐渐趋于稳定。\n\n我们期待与全球用户和开发者一起，在开源、可复用、可组合的基础设施之上，共同探索智能上限。欢迎大家用 DeepSeek Harness 将想法变成现实，与社区一起丰富插件生态。',
-+  welcomeBody: 'IAM Harness 目前的 0.2 版本仍处于预览阶段，还有许多地方需要持续改进和打磨，希望听取广大开发者和用户的反馈建议。现在，新的桌面端面向广泛用户，开发者相关的进阶功能可在配置中开启使用。预计 IAM Harness 的产品功能以及插件 API 都会继续快速迭代、持续演化，并逐渐趋于稳定。\n\n我们期待与全球用户和开发者一起，在开源、可复用、可组合的基础设施之上，共同探索智能上限。欢迎大家用 IAM Harness 将想法变成现实，与社区一起丰富插件生态。',
++  welcomeBody: 'ModelGo 目前的 0.2 版本仍处于预览阶段，还有许多地方需要持续改进和打磨，希望听取广大开发者和用户的反馈建议。现在，新的桌面端面向广泛用户，开发者相关的进阶功能可在配置中开启使用。预计 ModelGo 的产品功能以及插件 API 都会继续快速迭代、持续演化，并逐渐趋于稳定。\n\n我们期待与全球用户和开发者一起，在开源、可复用、可组合的基础设施之上，共同探索智能上限。欢迎大家用 ModelGo 将想法变成现实，与社区一起丰富插件生态。',
    welcomeContinue: '继续',
    welcomeError: '暂时无法保存确认状态，请重试。',
    onboardingTitle: '添加一个 API Key 开始使用',
@@ -3396,7 +3396,7 @@ index e65626048b..68428ce0ed 100644
    missingFontsCount: '{count} 种字体',
    closeDetails: '关闭字体详情',
 -  unavailable: 'Office 预览不可用。请在运行 DeepSeek Harness 的主机上启用文档预览服务。',
-+  unavailable: 'Office 预览不可用。请在运行 IAM Harness 的主机上启用文档预览服务。',
++  unavailable: 'Office 预览不可用。请在运行 ModelGo 的主机上启用文档预览服务。',
    invalid: '无法预览此 Office 文件。文件可能已损坏、受密码保护，或与扩展名不符。',
    tooLarge: 'Office 文件或转换后的 PDF 超过预览大小上限，请缩小文件或调整预览配置。',
    failed: 'Office 转换失败，未生成可用的 PDF。请检查该文件后重试。',
@@ -3405,7 +3405,7 @@ index e65626048b..68428ce0ed 100644
    missingFontsCount: 'Fonts: {count}',
    closeDetails: 'Close font details',
 -  unavailable: 'Office previews are unavailable. Enable the document preview service on the computer running DeepSeek Harness.',
-+  unavailable: 'Office previews are unavailable. Enable the document preview service on the computer running IAM Harness.',
++  unavailable: 'Office previews are unavailable. Enable the document preview service on the computer running ModelGo.',
    invalid: 'This Office file cannot be previewed. It may be damaged, password protected, or have the wrong extension.',
    tooLarge: 'The Office file or converted PDF exceeds the preview size limit. Reduce the file size or adjust the preview configuration.',
    failed: 'Office conversion did not produce a usable PDF. Check the file and try again.',
@@ -3515,7 +3515,7 @@ index 57f12ef13b..f87f47bd31 100644
  const OFFICIAL_CLIENT_BUILD_ENVIRONMENT = {
    DSH_CLIENT_BUILD_PROFILE: 'official',
 -  DSH_CLIENT_TITLE: 'DeepSeek Harness',
-+  DSH_CLIENT_TITLE: 'IAM Harness',
++  DSH_CLIENT_TITLE: 'ModelGo',
  } as const
  
  /** Public variable carrying the source commit embedded in client artifacts. */

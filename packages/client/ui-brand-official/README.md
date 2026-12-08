@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package gives an `official` client build the SmartWorks sidebar artwork. The shipped Web and Desktop compositions load it by default. Other build profiles retain their existing branding. The plugin contributes browser presentation only and adds no model requests.
+This package gives an `official` client build the ModelGo sidebar artwork. The shipped Web and Desktop compositions load it by default. Other build profiles retain their existing branding. The plugin contributes browser presentation only and adds no model requests.
 
 ## Table of Contents
 

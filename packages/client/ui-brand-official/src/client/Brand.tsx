@@ -15,7 +15,7 @@ export function OfficialBrandMark({ size }: SidebarBrandMarkOwnerProps) {
  *
  * The host's brand row owns the typography (size, weight, tracking), so the
  * occupant supplies the words only. The name comes from the sidebar dictionary
- * so the Chinese UI reads 智图工坊 and every other language reads SmartWorks.
+ * so the Chinese UI reads 模基工坊 and every other language reads ModelGo.
  * @param t - sidebar-namespace translate seat injected by the slot registration.
  * @returns the product name.
  */

@@ -1,4 +1,4 @@
-/** Build a complete SmartWorks installer with the built-in mining plugins. */
+/** Build a complete ModelGo installer with the built-in mining plugins. */
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'

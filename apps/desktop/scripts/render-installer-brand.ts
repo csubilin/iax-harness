@@ -69,7 +69,7 @@ function banner(mark: string, ink: string, scale: 1 | 2): string {
   </defs>
   <circle cx="${String(BADGE.cx)}" cy="${String(BADGE.cy)}" r="${String(BADGE.radius)}" fill="url(#badge)" stroke="#e7e9ec" stroke-width="1" filter="url(#shadow)"/>
   <svg x="${String(BADGE.cx - MARK_EDGE / 2)}" y="${String(BADGE.cy - MARK_EDGE / 2)}" width="${String(MARK_EDGE)}" height="${String(MARK_EDGE)}" viewBox="0 0 512 512">${mark}</svg>
-  <text x="${String(WORDMARK.x)}" y="${String(WORDMARK.baseline)}" text-anchor="middle" font-family="Montserrat, Segoe UI, sans-serif" font-size="${String(WORDMARK.size)}" font-weight="600" letter-spacing="0.2" fill="${ink}">SmartWorks</text>
+  <text x="${String(WORDMARK.x)}" y="${String(WORDMARK.baseline)}" text-anchor="middle" font-family="Montserrat, Segoe UI, sans-serif" font-size="${String(WORDMARK.size)}" font-weight="600" letter-spacing="0.2" fill="${ink}">ModelGo</text>
 </svg>`
 }
 

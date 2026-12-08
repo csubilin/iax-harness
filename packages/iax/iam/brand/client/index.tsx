@@ -47,7 +47,7 @@ function IamBrandMark({ size }: { readonly size?: number }): JSX.Element {
  * The product's name, as the sidebar draws it.
  *
  * The sidebar dictionary carries the name in every shipped language: Chinese
- * reads 智图工坊 and the others read SmartWorks. A `<span>` at the sidebar's own
+ * reads 模基工坊 and the others read ModelGo. A `<span>` at the sidebar's own
  * brand type size rather than an `<h1>` or a styled div: the slot's owner
  * decides the layout, and this supplies the words.
  */

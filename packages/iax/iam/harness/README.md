@@ -140,7 +140,7 @@ provider's, and never a package identifier.
   patch changes only a comment in it.
 - **The model provider's name.** "DeepSeek models", "DeepSeek Account" and the
   provider rows are about the service the harness talks to, not about the
-  application, and a user reading "IAM Harness Account" would be reading
+  application, and a user reading "ModelGo Account" would be reading
   something untrue.
 
 ### Known consequences
@@ -164,4 +164,4 @@ git apply --check /path/to/iax-harness/packages/iax/iam/harness/iam-harness-rebr
 A clean `--check` means the strings are still where the patch expects them. A
 rejection naming a file means that file moved and the patch needs the same edit
 made against the new one — the substitutions are listed above, and they are all
-`DeepSeek Harness` → `IAM Harness` in user-visible copy.
+`DeepSeek Harness` → `ModelGo` in user-visible copy.

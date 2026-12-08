@@ -85,10 +85,10 @@ describe('official browser-brand plugin', () => {
   })
 
   it('renders the official name independently from both requested mark sizes', () => {
-    const t = vi.fn(() => 'SmartWorks')
+    const t = vi.fn(() => 'ModelGo')
     const name = render(<OfficialBrandName t={t} />)
     expect(t).toHaveBeenCalledWith('brand.name')
-    expect(name.container.textContent).toBe('SmartWorks')
+    expect(name.container.textContent).toBe('ModelGo')
     name.unmount()
 
     const mark = render(<OfficialBrandMark size={34} />)

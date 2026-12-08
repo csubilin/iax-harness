@@ -1,5 +1,5 @@
-SmartWorks
-SmartWorks
+ModelGo
+ModelGo
 Browser didn’t open automatically?
 Copy sign-in link
 Completing sign in… [disabled]
