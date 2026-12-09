@@ -30,7 +30,9 @@ import {
   type IpcMainInvokeEvent,
   type MenuItemConstructorOptions,
 } from 'electron'
+import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import { resolveDesktopPaths } from './paths.ts'
+import { ensureInsightsDeployment } from './insights-deployment.ts'
 import { DesktopProjectManager } from './project-manager.ts'
 import { createDesktopSharedTextures } from './shared-texture/main.ts'
 import { DesktopHostFatalError, DesktopHostProcess, DesktopHostUncleanExitError } from './host-process.ts'
@@ -85,6 +87,9 @@ import {
 let focusPrimaryWindow = (): void => {}
 let stopForRecovery = async (): Promise<void> => { await stopOperationReports() }
 let shuttingDown = false
+// The installed terminal command reads the user's own harness home, not the
+// isolated packaged home this process substitutes for its Host below.
+const installedCommandHome = resolveDshHome()
 // A packaged build is a standalone product: keep its Harness home inside Electron
 // userData so it never shows a developer or CLI installation's model credentials,
 // workspaces, or sessions. An explicit DSH_HOME still wins.
@@ -663,6 +668,11 @@ async function main(): Promise<void> {
     isQuitting,
     messages: () => currentDesktopLocale().messages,
     show: ordinaryMessageBox,
+    ensureInsightsDeployment: () => {
+      try { ensureInsightsDeployment(installedCommandHome) } catch (error) {
+        console.error('desktop insights deployment: deployment file was not created', error)
+      }
+    },
   })
   const insightsSettingsWindow = new DesktopInsightsSettingsWindow(
     currentMainWindow,

@@ -1,7 +1,7 @@
 /** Build one release target with matching Electron and dsh architecture. */
 
 import { spawn } from 'node:child_process'
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync, writeSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { join, resolve } from 'node:path'
 import {
@@ -120,6 +120,47 @@ export function desktopElectronBuilderEnvironment(environment: NodeJS.ProcessEnv
 export function withoutDesktopUploadCredentials(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return Object.fromEntries(Object.entries(environment)
     .filter(([name]) => !DESKTOP_UPLOAD_CREDENTIAL_ENV_NAMES.has(name)))
+}
+
+/**
+ * Hold one target's shared build directories for this process's packaging run.
+ * Two runs for the same target would delete the runtime the other run is verifying.
+ * @param root - Target-owned output directory.
+ * @returns Release for the caller's finally block; a lock left by a dead process is reclaimed.
+ */
+export function acquirePackagingLock(root: string): () => void {
+  mkdirSync(root, { recursive: true })
+  const path = join(root, 'packaging.lock')
+  for (;;) {
+    let descriptor: number
+    try {
+      descriptor = openSync(path, 'wx', 0o600)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+      const owner = Number.parseInt(readFileSync(path, 'utf8').trim(), 10)
+      let active = !Number.isSafeInteger(owner) || owner <= 0
+      if (!active) {
+        try {
+          process.kill(owner, 0)
+          active = true
+        } catch (signalError) {
+          active = (signalError as NodeJS.ErrnoException).code !== 'ESRCH'
+        }
+      }
+      if (active) throw new Error(`desktop package: another packaging run holds ${path}`)
+      unlinkSync(path)
+      continue
+    }
+    try {
+      writeSync(descriptor, `${process.pid}\n`)
+    } catch (error) {
+      closeSync(descriptor)
+      unlinkSync(path)
+      throw error
+    }
+    closeSync(descriptor)
+    return () => unlinkSync(path)
+  }
 }
 
 function isTargetName(value: string): value is DesktopPackageTargetName {
@@ -375,7 +416,9 @@ async function main(): Promise<void> {
   const previousDirectory = process.env.DSH_DESKTOP_PACKAGING_RUN_DIR
   process.env.DSH_DESKTOP_PACKAGING_RUN_DIR = run.directory
   let success = false
+  let releasePackagingLock: (() => void) | undefined
   try {
+    releasePackagingLock = acquirePackagingLock(desktopTargetBuildPaths(target.name, environment).root)
     await packagingStep(run.directory, 'configuration', async () => { validateDesktopPackageEnvironment(environment, target, invocation) }, secrets)
     await packagingStep(run.directory, 'toolchain', () => requireDesktopToolchain(target.platform, environment), secrets)
     if (target.platform === 'darwin') {
@@ -397,7 +440,7 @@ async function main(): Promise<void> {
   } finally {
     if (previousDirectory === undefined) delete process.env.DSH_DESKTOP_PACKAGING_RUN_DIR
     else process.env.DSH_DESKTOP_PACKAGING_RUN_DIR = previousDirectory
-    run.finish(success)
+    try { run.finish(success) } finally { releasePackagingLock?.() }
   }
   if (success && target.platform === 'darwin' && !invocation.directory && !invocation.prepareOnly) {
     const paths = desktopTargetBuildPaths(target.name, environment)

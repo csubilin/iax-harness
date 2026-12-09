@@ -81,14 +81,30 @@ async function fixture(options: {
     '',
   ].join('\n'))
   const show = vi.fn<(options: MessageBoxOptions) => Promise<MessageBoxReturnValue>>()
+  const ensureInsightsDeployment = vi.fn()
   const manager = new DesktopCommandManager({
     resources, isPackaged: true, isInstalledLocation: () => true, isInstalling: () => false, isQuitting: () => false,
-    messages: () => options.messages ?? en, show,
+    messages: () => options.messages ?? en, show, ensureInsightsDeployment,
   })
   const calls = async (): Promise<Array<{ operation: string; expected?: string }>> =>
     (await readFile(join(worker, 'calls.jsonl'), 'utf8')).trim().split('\n').map(line => JSON.parse(line) as { operation: string; expected?: string })
-  return { manager, show, calls }
+  return { manager, show, calls, ensureInsightsDeployment }
 }
+
+it('creates the deployment file once a command install succeeds', async () => {
+  const f = await fixture()
+  f.show.mockResolvedValue({ response: 0, checkboxChecked: false })
+  await f.manager.show()
+  expect(f.ensureInsightsDeployment).toHaveBeenCalledTimes(1)
+  expect(await f.calls()).toEqual([{ operation: 'inspect' }, { operation: 'install', expected: 'a'.repeat(64) }, { operation: 'inspect' }])
+})
+
+it('leaves the deployment file alone when the user cancels', async () => {
+  const f = await fixture()
+  f.show.mockResolvedValue({ response: 1, checkboxChecked: false })
+  await f.manager.show()
+  expect(f.ensureInsightsDeployment).not.toHaveBeenCalled()
+})
 
 it('requires confirmation before replacing an existing command', async () => {
   const f = await fixture()

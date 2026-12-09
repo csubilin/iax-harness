@@ -41,6 +41,8 @@ export interface CommandManagerOptions {
   readonly isQuitting: () => boolean
   readonly messages: () => DesktopMessages
   readonly show: (options: UpdateDialogOptions) => Promise<MessageBoxReturnValue>
+  /** Best-effort deployment-file creation after a successful install; must not throw. */
+  readonly ensureInsightsDeployment?: () => void
 }
 
 class CommandWorkerError extends Error {
@@ -210,6 +212,7 @@ export class DesktopCommandManager {
         if (confirmation.response !== 0 || this.options.isQuitting()) return
       }
       const result = await this.worker(operation, state.fingerprint)
+      if (operation === 'install') this.options.ensureInsightsDeployment?.()
       if (this.options.isQuitting()) return
       const current = await this.inspect()
       const shadowed = current.activeCommand !== undefined && !sameCommand(current.activeCommand, current.destination, process.platform)
