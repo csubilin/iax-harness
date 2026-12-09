@@ -201,7 +201,7 @@ packages/bundle/iax-platform-admin/   @deepseek-ai/iax-platform-admin-workspace 
 
 第一版实现交付 `packages/insights/protocol`、`packages/insights/reporter`、`packages/insights/server`、`packages/client/ui-platform-insights` 与 `packages/bundle/iax-platform-admin`。共享平台 bundle 挂载报告器；`platform-admin` profile 挂载服务端与管理台。
 
-报告器写入本地 JSONL outbox，并从规范的 `tool/call`/`tool/result` 对解析失败与授权，而不是追加插件记录会话事件；`packages/experimental/` 之外的生产代码不得写插件记录。管理台读取受 token 保护的 HTTP 管理 API，而不是 Typert Remote，因此服务端包不携带生成的 Remote 产物。报告器的设置行编辑 `aggregateSignals`；报告附件与提交文件通过接收路由传输，并通过管理路由下载。工具卡片报告按钮、按视图拆分路由与分页、报告详情抽屉、限速与 GitHub issue 创建仍未实现。
+报告器写入本地 JSONL outbox，并从规范的 `tool/call`/`tool/result` 对解析失败与授权，而不是追加插件记录会话事件；`packages/experimental/` 之外的生产代码不得写插件记录。管理台读取受 token 保护的 HTTP 管理 API，而不是 Typert Remote，因此服务端包不携带生成的 Remote 产物。报告器的设置行编辑 `aggregateSignals`；报告附件与提交文件通过接收路由传输，并通过管理路由下载。限速、可选的 GitHub issue 创建、提交结构校验、随身份删除文件以及管理台的设置/审计视图已实现。工具卡片报告按钮、按视图拆分路由与分页、报告详情抽屉仍未实现。
 
 ## Alternatives considered
 

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdtempSync } from 'node:fs'
+import { existsSync, mkdtempSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -198,5 +198,83 @@ describe('platform insights routes', () => {
     ))
     expect(get.status).toBe(200)
     expect(get.bytes).toEqual(content)
+  })
+
+  it('validates a submission manifest and its file paths', async () => {
+    const sha = createHash('sha256').update('x').digest('hex')
+    const valid = await call('/insights/v1/submissions', request('POST', '/insights/v1/submissions', {
+      submission: {
+        schema_version: 1,
+        submission_id: 'sub-1',
+        anonymous_id: 'user-b',
+        domain: 'iam',
+        algorithm: { id: 'slope.stability', title: 'Slope stability' },
+        manifest: { id: 'slope.stability' },
+        license: { statement: 'MIT' },
+        consent: { statement: 'I have the right to contribute this.' },
+        files: [{ path: 'algorithm.py', sha256: sha, bytes: 1, kind: 'source' }],
+      },
+    }, 'ingest-secret'))
+    expect(valid.status).toBe(202)
+
+    const escaping = await call('/insights/v1/submissions', request('POST', '/insights/v1/submissions', {
+      submission: {
+        schema_version: 1,
+        submission_id: 'sub-2',
+        anonymous_id: 'user-b',
+        domain: 'iam',
+        algorithm: { id: 'slope.stability', title: 'Slope stability' },
+        manifest: { id: 'slope.stability' },
+        license: { statement: 'MIT' },
+        consent: { statement: 'I have the right to contribute this.' },
+        files: [{ path: '../escape.py', sha256: sha, bytes: 1, kind: 'source' }],
+      },
+    }, 'ingest-secret'))
+    expect(escaping.status).toBe(400)
+  })
+
+  it('serves settings and removes a deleted identity\'s files', async () => {
+    const settings = await call('/insights/v1/admin/settings', request('GET', '/insights/v1/admin/settings', undefined, 'admin-secret'))
+    expect(settings.status).toBe(200)
+    expect(json(settings.body)['settings']).toMatchObject({ demandDistinctUsers: 3, notificationWebhook: false })
+
+    const content = Buffer.from('delete me')
+    const sha = createHash('sha256').update(content).digest('hex')
+    const posted = await call('/insights/v1/reports', request('POST', '/insights/v1/reports', {
+      report: {
+        schema_version: 1,
+        report_id: 'report-delete',
+        event_id: 'event-delete',
+        anonymous_id: 'user-delete',
+        consent: { scope: 'minimal', label: 'Upload minimal report (metadata only)' },
+        algorithm: { domain: 'iac', tool: 'iac_algorithm_run', id: 'geometry.polygon.boolean' },
+        failure: { name: 'HarnessError', code: 'ALGORITHM_BRIDGE_FAILED', message: 'boom' },
+        attachments: [{ name: 'note.txt', sha256: sha, bytes: content.length }],
+      },
+    }, 'ingest-secret'))
+    expect(posted.status).toBe(202)
+    const put = await call('/insights/v1/reports/files', request(
+      'PUT',
+      `/insights/v1/reports/files?id=report-delete&sha256=${sha}&name=note.txt`,
+      content,
+      'ingest-secret',
+    ))
+    expect(put.status).toBe(201)
+    const stored = join(directory, 'reports', 'report-delete', sha)
+    expect(existsSync(stored)).toBe(true)
+
+    const deleted = await call('/insights/v1/admin/delete', request(
+      'POST',
+      '/insights/v1/admin/delete',
+      { anonymous_id: 'user-delete' },
+      'admin-secret',
+    ))
+    expect(deleted.status).toBe(200)
+    expect(existsSync(stored)).toBe(false)
+
+    const audit = await call('/insights/v1/admin/audit', request('GET', '/insights/v1/admin/audit', undefined, 'admin-secret'))
+    const events = json(audit.body)['audit']
+    expect(Array.isArray(events)).toBe(true)
+    if (Array.isArray(events)) expect(events.length).toBeGreaterThan(0)
   })
 })

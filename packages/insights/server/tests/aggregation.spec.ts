@@ -13,7 +13,14 @@ function service(demandDistinctUsers = 3): InsightsService {
     demandWindowDays: 30,
     retentionDays: 180,
     maxFileBytes: 1024 * 1024,
+    maxSubmissionBytes: 1024 * 1024,
+    ingestRequestsPerMinute: 120,
+    adminRequestsPerMinute: 60,
     notificationWebhook: '',
+    githubOwner: '',
+    githubRepo: '',
+    githubTokenEnv: 'GITHUB_TOKEN',
+    githubLabels: 'algorithm-insights',
   }
   return { db: openDatabase(':memory:'), config, logger: { warn: () => {} } }
 }

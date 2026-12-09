@@ -21,7 +21,7 @@ The server plugin owns the receiving side of algorithm insights. It registers `/
 <a id="use-this-package"></a>
 ## Use this package
 
-Configure the row with `database`, `filesDir`, `demandDistinctUsers`, `demandWindowDays`, `retentionDays`, and `notificationWebhook`. The ingest token comes from `IAX_INSIGHTS_INGEST_TOKEN`; the admin token comes from `IAX_INSIGHTS_ADMIN_TOKEN`. Both routes fail closed when the named variable is empty.
+Configure the row with `database`, `filesDir`, `demandDistinctUsers`, `demandWindowDays`, `retentionDays`, `maxFileBytes`, `maxSubmissionBytes`, `ingestRequestsPerMinute`, `adminRequestsPerMinute`, `notificationWebhook`, and the optional `githubOwner`/`githubRepo`/`githubTokenEnv`/`githubLabels`. The ingest token comes from `IAX_INSIGHTS_INGEST_TOKEN`; the admin token comes from `IAX_INSIGHTS_ADMIN_TOKEN`. Both routes fail closed when the named variable is empty.
 
 Ingest routes:
 
@@ -44,12 +44,16 @@ Admin routes, all bearing the admin token:
 | `GET /insights/v1/admin/errors` | Latest 200 error clusters |
 | `GET /insights/v1/admin/demands` | Latest 200 demands by distinct users |
 | `GET /insights/v1/admin/submissions` | Latest 200 submissions |
+| `GET /insights/v1/admin/audit` | Latest 200 admin actions |
+| `GET /insights/v1/admin/settings` | Effective thresholds, limits, and notification switches |
 | `GET /insights/v1/admin/files?kind=&id=&sha256=&path=` | Stored report attachment or submission file |
 | `POST /insights/v1/admin/demand-update?id=` | Set `{status}` to `open`, `planned`, `done`, or `wontfix` |
 | `POST /insights/v1/admin/submission-review?id=` | Set `{status}` to `accepted`, `rejected`, or `needs-review` |
 | `POST /insights/v1/admin/delete` | Erase one `{anonymous_id}` |
 
-A demand opens when its distinct anonymous users inside the window reach `demandDistinctUsers`; one webhook notification is sent for each new open demand and each new error cluster. `delete` removes the identity's rows and recomputes both distinct-user counters.
+A demand opens when its distinct anonymous users inside the window reach `demandDistinctUsers`; one webhook notification and, when configured, one GitHub issue are attempted for each new open demand and each new error cluster. Report and submission payloads are structurally validated before storage: required fields, safe relative file paths, SHA-256 digests, byte counts, and total size. User code is never executed. `delete` removes the identity's rows and file directories and recomputes both distinct-user counters.
+
+Every ingest and admin request is counted in a per-process fixed one-minute window keyed by the shared token; a request over the configured ceiling answers `429`.
 
 ## Dev Note
 
@@ -60,6 +64,6 @@ A demand opens when its distinct anonymous users inside the window reach `demand
 - **Files are stored, not previewed.** Report attachments and submission files are written under `filesDir` and served one at a time; there is no preview, bulk archive, or virus scan.
 - **SQLite has one writer.** The synchronous driver blocks the event loop for each write; expected ingest volume is low.
 - **No Typert Remote.** The console uses the token-protected HTTP admin API, so the server publishes no Cordis service.
-- **Notification is a single webhook.** GitHub issue creation, retry, and delivery receipts are not implemented.
-- **Retention deletes raw outcomes and reports only.** Aggregate rows survive, and the deletion timer runs once per day.
-- **No rate limiter beyond body and batch limits.** A deployment should put the ingest route behind a reverse proxy.
+- **Notifications are best-effort.** A webhook and an optional GitHub issue are attempted once; there is no retry, receipt, or issue deduplication beyond the demand's `notified_at`.
+- **Retention removes raw outcomes, reports, and their attachment directories.** Aggregate rows and submission files survive, and the deletion timer runs once per day.
+- **Rate limits are per-process fixed windows.** They are keyed by the shared token, not per user, and are not distributed across replicas.

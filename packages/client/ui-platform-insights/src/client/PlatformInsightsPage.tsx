@@ -66,6 +66,29 @@ interface FileRef {
   bytes: number
 }
 
+/** One audit row from the admin API. */
+interface AuditRow {
+  id: number
+  at: number
+  actor: string
+  action: string
+  object_type: string
+  object_id: string
+}
+
+/** The read-only deployment settings the admin API exposes. */
+interface SettingsView {
+  demandDistinctUsers: number
+  demandWindowDays: number
+  retentionDays: number
+  maxFileBytes: number
+  maxSubmissionBytes: number
+  ingestRequestsPerMinute: number
+  adminRequestsPerMinute: number
+  notificationWebhook: boolean
+  githubIssues: boolean
+}
+
 /** The four admin reads the page renders together. */
 interface ConsoleData {
   overview: {
@@ -79,6 +102,8 @@ interface ConsoleData {
   demands: Demand[]
   submissions: Submission[]
   reports: ReportRow[]
+  audit: AuditRow[]
+  settings: SettingsView
 }
 
 /** Page props: the main slot plus this plugin's copy. */
@@ -151,6 +176,15 @@ function filesOf(payload: string, field: 'attachments' | 'files'): FileRef[] {
     })
   } catch {
     return []
+  }
+}
+
+/** Pretty-print a stored payload, or return it verbatim when it is not JSON. */
+function pretty(payload: string): string {
+  try {
+    return JSON.stringify(JSON.parse(payload), null, 2)
+  } catch {
+    return payload
   }
 }
 
@@ -261,32 +295,49 @@ function SubmissionRow({ submission, token, t, reload }: {
   )
 }
 
-/** Render one report row with its attachment download buttons. */
+/** Render one report row with its attachment download buttons and payload detail. */
 function ReportRowView({ report, token, t }: {
   report: ReportRow
   token: string
   t: Translate
 }): ReactNode {
+  const [open, setOpen] = useState(false)
   const files = filesOf(report.payload_json, 'attachments')
   return (
-    <tr>
-      <td style={cell}>{report.domain ?? ''}</td>
-      <td style={cell}>{report.algorithm ?? ''}</td>
-      <td style={cell}>{report.consent_scope}</td>
-      <td style={cell}>{when(report.received_at)}</td>
-      <td style={cell}>
-        {files.map(file => (
-          <button
-            type="button"
-            key={file.name ?? file.sha256}
-            style={{ marginRight: 6 }}
-            onClick={() => { void downloadFile(token, 'report', report.report_id, file) }}
-          >
-            {file.name ?? t('download')}
+    <>
+      <tr>
+        <td style={cell}>{report.domain ?? ''}</td>
+        <td style={cell}>{report.algorithm ?? ''}</td>
+        <td style={cell}>{report.consent_scope}</td>
+        <td style={cell}>{when(report.received_at)}</td>
+        <td style={cell}>
+          {files.map(file => (
+            <button
+              type="button"
+              key={file.name ?? file.sha256}
+              style={{ marginRight: 6 }}
+              onClick={() => { void downloadFile(token, 'report', report.report_id, file) }}
+            >
+              {file.name ?? t('download')}
+            </button>
+          ))}
+        </td>
+        <td style={cell}>
+          <button type="button" onClick={() => { setOpen(value => !value) }}>
+            {open ? t('close') : t('details')}
           </button>
-        ))}
-      </td>
-    </tr>
+        </td>
+      </tr>
+      {open ? (
+        <tr>
+          <td colSpan={6} style={cell}>
+            <pre style={{ maxHeight: 320, overflow: 'auto', whiteSpace: 'pre-wrap', margin: 0 }}>
+              {pretty(report.payload_json)}
+            </pre>
+          </td>
+        </tr>
+      ) : null}
+    </>
   )
 }
 
@@ -311,14 +362,18 @@ export function PlatformInsightsPage({ t }: PageProps): ReactNode {
       get<{ demands: Demand[] }>('/demands', value),
       get<{ submissions: Submission[] }>('/submissions', value),
       get<{ reports: ReportRow[] }>('/reports', value),
+      get<{ audit: AuditRow[] }>('/audit', value),
+      get<{ settings: SettingsView }>('/settings', value),
     ])
-      .then(([overview, errors, demands, submissions, reports]) => {
+      .then(([overview, errors, demands, submissions, reports, audit, settings]) => {
         setData({
           overview,
           errors: errors.errors,
           demands: demands.demands,
           submissions: submissions.submissions,
           reports: reports.reports,
+          audit: audit.audit,
+          settings: settings.settings,
         })
       })
       .catch((failure: unknown) => {
@@ -376,6 +431,34 @@ export function PlatformInsightsPage({ t }: PageProps): ReactNode {
             </div>
           </Section>
 
+          <Section title={t('settings')}>
+            {(() => {
+              const rows: Array<[PlatformInsightsKey, string | number]> = [
+                ['demandThreshold', data.settings.demandDistinctUsers],
+                ['demandWindow', data.settings.demandWindowDays],
+                ['retention', data.settings.retentionDays],
+                ['maxFile', data.settings.maxFileBytes],
+                ['maxSubmission', data.settings.maxSubmissionBytes],
+                ['ingestRate', data.settings.ingestRequestsPerMinute],
+                ['adminRate', data.settings.adminRequestsPerMinute],
+                ['webhook', data.settings.notificationWebhook ? t('enabled') : t('disabled')],
+                ['github', data.settings.githubIssues ? t('enabled') : t('disabled')],
+              ]
+              return (
+                <table style={{ borderCollapse: 'collapse' }}>
+                  <tbody>
+                    {rows.map(([key, value]) => (
+                      <tr key={key}>
+                        <td style={cell}>{t(key)}</td>
+                        <td style={cell}>{value}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )
+            })()}
+          </Section>
+
           <Section title={t('reports')}>
             {data.reports.length === 0 ? <p style={{ opacity: 0.7 }}>{t('empty')}</p> : (
               <table style={{ borderCollapse: 'collapse', width: '100%' }}>
@@ -386,6 +469,7 @@ export function PlatformInsightsPage({ t }: PageProps): ReactNode {
                     <th style={head}>{t('scope')}</th>
                     <th style={head}>{t('received')}</th>
                     <th style={head}>{t('files')}</th>
+                    <th style={head}>{t('details')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -467,6 +551,31 @@ export function PlatformInsightsPage({ t }: PageProps): ReactNode {
                 <tbody>
                   {data.submissions.map(row => (
                     <SubmissionRow key={row.submission_id} submission={row} token={token} t={t} reload={reload} />
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </Section>
+
+          <Section title={t('audit')}>
+            {data.audit.length === 0 ? <p style={{ opacity: 0.7 }}>{t('empty')}</p> : (
+              <table style={{ borderCollapse: 'collapse', width: '100%' }}>
+                <thead>
+                  <tr>
+                    <th style={head}>{t('when')}</th>
+                    <th style={head}>{t('actor')}</th>
+                    <th style={head}>{t('action')}</th>
+                    <th style={head}>{t('object')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.audit.map(row => (
+                    <tr key={row.id}>
+                      <td style={cell}>{when(row.at)}</td>
+                      <td style={cell}>{row.actor}</td>
+                      <td style={cell}>{row.action}</td>
+                      <td style={cell}>{row.object_type}:{row.object_id}</td>
+                    </tr>
                   ))}
                 </tbody>
               </table>

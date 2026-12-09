@@ -8,7 +8,7 @@
 
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
@@ -39,8 +39,22 @@ export interface Config {
   retentionDays?: number
   /** Largest uploaded report attachment or submission file, in bytes. */
   maxFileBytes?: number
+  /** Largest complete submission, in bytes. */
+  maxSubmissionBytes?: number
+  /** Fixed-window ingest request ceiling per minute. */
+  ingestRequestsPerMinute?: number
+  /** Fixed-window admin request ceiling per minute. */
+  adminRequestsPerMinute?: number
   /** Webhook notified once for each new open demand or error cluster. */
   notificationWebhook?: string
+  /** GitHub repository owner for optional issue creation. */
+  githubOwner?: string
+  /** GitHub repository name for optional issue creation. */
+  githubRepo?: string
+  /** Environment variable holding the GitHub token. */
+  githubTokenEnv?: string
+  /** Comma-separated labels applied to created issues. */
+  githubLabels?: string
 }
 
 /** Runtime schema for one server row. */
@@ -53,7 +67,14 @@ export const Config: z<Config> = z.object({
   demandWindowDays: z.number().step(1).min(1).max(3650).default(30),
   retentionDays: z.number().step(1).min(1).max(3650).default(180),
   maxFileBytes: z.number().step(1).min(1024).max(1024 * 1024 * 1024).default(104_857_600),
+  maxSubmissionBytes: z.number().step(1).min(1024).max(1024 * 1024 * 1024).default(104_857_600),
+  ingestRequestsPerMinute: z.number().step(1).min(1).max(1_000_000).default(120),
+  adminRequestsPerMinute: z.number().step(1).min(1).max(1_000_000).default(60),
   notificationWebhook: z.string().default(''),
+  githubOwner: z.string().default(''),
+  githubRepo: z.string().default(''),
+  githubTokenEnv: z.string().default('GITHUB_TOKEN'),
+  githubLabels: z.string().default('algorithm-insights'),
 })
 
 export const name = 'platform-insights'
@@ -165,6 +186,54 @@ function requiredString(value: unknown, field: string): string {
 function requiredDomain(value: unknown): 'iam' | 'iac' | 'iaa' {
   if (value === 'iam' || value === 'iac' || value === 'iaa') return value
   throw new HttpError(400, 'domain must be iam, iac or iaa')
+}
+
+/** A required non-negative number. */
+function requiredNumber(value: unknown, field: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+    throw new HttpError(400, `${field} must be a non-negative number`)
+  }
+  return value
+}
+
+/** An id safe to use as one filesystem segment. */
+function requiredId(value: unknown, field: string): string {
+  const id = requiredString(value, field)
+  if (!/^[A-Za-z0-9_-]{1,80}$/u.test(id)) throw new HttpError(400, `${field} must match [A-Za-z0-9_-]{1,80}`)
+  return id
+}
+
+/** A lowercase or uppercase SHA-256 digest. */
+function requiredSha(value: unknown, field: string): string {
+  const sha = requiredString(value, field)
+  if (!/^[0-9a-f]{64}$/iu.test(sha)) throw new HttpError(400, `${field} must be a SHA-256 digest`)
+  return sha.toLowerCase()
+}
+
+/** A relative path that cannot escape its owning directory. */
+function safeRelativePath(value: unknown, field: string): string {
+  const text = requiredString(value, field).replaceAll('\\', '/')
+  if (text.startsWith('/') || text.split('/').includes('..') || text.includes('\0')) {
+    throw new HttpError(400, `${field} must be a safe relative path`)
+  }
+  return text
+}
+
+/** A filename without directory separators. */
+function safeFileName(value: unknown, field: string): string {
+  const name = requiredString(value, field)
+  if (name.includes('/') || name.includes('\\') || name.includes('\0')) {
+    throw new HttpError(400, `${field} must be a filename, not a path`)
+  }
+  return name
+}
+
+/** Project one string column out of database rows. */
+function columnStrings(rows: readonly unknown[], key: string): string[] {
+  return rows.flatMap((row) => {
+    const value = record(row)?.[key]
+    return typeof value === 'string' ? [value] : []
+  })
 }
 
 /** One upsert input for a demand. */
@@ -284,14 +353,47 @@ function upsertCluster(
 /** POST one notification payload; failures are logged, never reflected into the request. */
 async function notify(service: InsightsService, payload: unknown): Promise<void> {
   const url = service.config.notificationWebhook.trim()
-  if (url.length === 0) return
+  if (url.length > 0) {
+    try {
+      await fetch(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(10_000),
+      })
+    } catch (error) {
+      service.logger.warn(error)
+    }
+  }
+  const owner = service.config.githubOwner.trim()
+  const repo = service.config.githubRepo.trim()
+  const token = process.env[service.config.githubTokenEnv] ?? ''
+  if (owner.length === 0 || repo.length === 0 || token.length === 0) return
+  const data = record(payload)
+  const kind = typeof data?.['kind'] === 'string' ? data['kind'] : 'insight'
+  const textField = (value: unknown): string | undefined => typeof value === 'string' ? value : undefined
+  const subject = kind === 'demand'
+    ? textField(data?.['key_text']) ?? textField(data?.['demand_id']) ?? 'unknown'
+    : textField(data?.['algorithm']) ?? textField(data?.['cluster_id']) ?? 'unknown'
+  const title = kind === 'demand' ? `Algorithm demand: ${subject}` : `Algorithm error cluster: ${subject}`
+  const labels = service.config.githubLabels.split(',').map(label => label.trim()).filter(Boolean)
   try {
-    await fetch(url, {
+    const response = await fetch(`https://api.github.com/repos/${owner}/${repo}/issues`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(payload),
+      headers: {
+        accept: 'application/vnd.github+json',
+        authorization: `Bearer ${token}`,
+        'content-type': 'application/json',
+        'x-github-api-version': '2022-11-28',
+      },
+      body: JSON.stringify({
+        title,
+        body: ['```json', JSON.stringify(payload, null, 2), '```'].join('\n'),
+        ...labels.length === 0 ? {} : { labels },
+      }),
       signal: AbortSignal.timeout(10_000),
     })
+    if (!response.ok) service.logger.warn(`github issue creation failed (${response.status})`)
   } catch (error) {
     service.logger.warn(error)
   }
@@ -371,17 +473,38 @@ function ingestReport(service: InsightsService, report: Record<string, unknown>)
   if (report['schema_version'] !== INSIGHTS_SCHEMA_VERSION) {
     throw new HttpError(400, `schema_version must be ${INSIGHTS_SCHEMA_VERSION}`)
   }
-  const reportId = requiredString(report['report_id'], 'report_id')
+  const reportId = requiredId(report['report_id'], 'report_id')
   const anonymousId = requiredString(report['anonymous_id'], 'anonymous_id')
   const algorithm = record(report['algorithm'])
   const domain = requiredDomain(algorithm?.['domain'])
+  requiredString(algorithm?.['tool'], 'algorithm.tool')
   const algorithmId = typeof algorithm?.['id'] === 'string' ? algorithm['id'] : undefined
   const failure = record(report['failure'])
-  const errorName = typeof failure?.['name'] === 'string' ? failure['name'] : undefined
-  const errorCode = typeof failure?.['code'] === 'string' ? failure['code'] : undefined
+  if (failure === undefined) throw new HttpError(400, 'failure must be an object')
+  const errorName = requiredString(failure['name'], 'failure.name')
+  const errorCode = requiredString(failure['code'], 'failure.code')
+  requiredString(failure['message'], 'failure.message')
   const consent = record(report['consent'])
   const consentScope = requiredString(consent?.['scope'], 'consent.scope')
+  if (consentScope !== 'minimal' && consentScope !== 'session') {
+    throw new HttpError(400, 'consent.scope must be minimal or session')
+  }
   const consentLabel = requiredString(consent?.['label'], 'consent.label')
+  const attachments = report['attachments']
+  if (attachments !== undefined) {
+    if (!Array.isArray(attachments)) throw new HttpError(400, 'attachments must be an array')
+    let total = 0
+    for (const item of attachments) {
+      const file = record(item)
+      if (file === undefined) throw new HttpError(400, 'each attachment must be an object')
+      safeFileName(file['name'], 'attachments[].name')
+      requiredSha(file['sha256'], 'attachments[].sha256')
+      total += requiredNumber(file['bytes'], 'attachments[].bytes')
+    }
+    if (total > service.config.maxSubmissionBytes) {
+      throw new HttpError(413, 'report attachments exceed the configured total')
+    }
+  }
   const result = service.db.prepare(`
     INSERT OR IGNORE INTO reports (
       report_id, event_id, received_at, anonymous_id, consent_scope, consent_label,
@@ -391,15 +514,15 @@ function ingestReport(service: InsightsService, report: Record<string, unknown>)
     reportId,
     typeof report['event_id'] === 'string' ? report['event_id'] : '',
     Date.now(), anonymousId, consentScope, consentLabel, domain,
-    algorithmId ?? null, errorName ?? null, errorCode ?? null,
+    algorithmId ?? null, errorName, errorCode,
     JSON.stringify(report),
   )
   if (result.changes > 0) {
     upsertCluster(service, {
       domain,
       ...algorithmId === undefined ? {} : { algorithm: algorithmId },
-      reason: errorCode ?? 'report',
-      ...errorCode === undefined ? {} : { errorCode },
+      reason: errorCode,
+      errorCode,
       anonymousId,
       at: Date.now(),
     })
@@ -446,7 +569,14 @@ export function apply(ctx: Context, config: Config = {}): void {
     demandWindowDays: config.demandWindowDays ?? 30,
     retentionDays: config.retentionDays ?? 180,
     maxFileBytes: config.maxFileBytes ?? 104_857_600,
+    maxSubmissionBytes: config.maxSubmissionBytes ?? 104_857_600,
+    ingestRequestsPerMinute: config.ingestRequestsPerMinute ?? 120,
+    adminRequestsPerMinute: config.adminRequestsPerMinute ?? 60,
     notificationWebhook: config.notificationWebhook ?? '',
+    githubOwner: config.githubOwner ?? '',
+    githubRepo: config.githubRepo ?? '',
+    githubTokenEnv: config.githubTokenEnv ?? 'GITHUB_TOKEN',
+    githubLabels: config.githubLabels ?? 'algorithm-insights',
   }
   const db = openDatabase(resolved.database)
   mkdirSync(resolved.filesDir, { recursive: true })
@@ -456,6 +586,19 @@ export function apply(ctx: Context, config: Config = {}): void {
 
   const ingestToken = (): string => process.env[resolved.ingestTokenEnv] ?? ''
   const adminToken = (): string => process.env[resolved.adminTokenEnv] ?? ''
+  const rateWindows = new Map<string, { start: number; count: number }>()
+  const withinLimit = (kind: 'ingest' | 'admin', token: string, limit: number): boolean => {
+    const now = Date.now()
+    const key = `${kind}:${token}`
+    const current = rateWindows.get(key)
+    if (current === undefined || now - current.start >= 60_000) {
+      rateWindows.set(key, { start: now, count: 1 })
+      return true
+    }
+    if (current.count >= limit) return false
+    current.count += 1
+    return true
+  }
 
   type Auth = 'none' | 'ingest' | 'admin'
   type Handler = (req: IncomingMessage, res: ServerResponse, url: URL) => void | Promise<void>
@@ -479,6 +622,11 @@ export function apply(ctx: Context, config: Config = {}): void {
             }
             if (!bearerMatches(req, expected)) {
               sendJson(res, 401, { ok: false, error: 'unauthorized' })
+              return
+            }
+            const limit = auth === 'ingest' ? resolved.ingestRequestsPerMinute : resolved.adminRequestsPerMinute
+            if (!withinLimit(auth, expected, limit)) {
+              sendJson(res, 429, { ok: false, error: 'rate limit exceeded' })
               return
             }
           }
@@ -548,12 +696,34 @@ export function apply(ctx: Context, config: Config = {}): void {
     if (submission['schema_version'] !== INSIGHTS_SCHEMA_VERSION) {
       throw new HttpError(400, `schema_version must be ${INSIGHTS_SCHEMA_VERSION}`)
     }
-    const submissionId = requiredString(submission['submission_id'], 'submission_id')
+    const submissionId = requiredId(submission['submission_id'], 'submission_id')
     const anonymousId = requiredString(submission['anonymous_id'], 'anonymous_id')
     const domain = requiredDomain(submission['domain'])
     const algorithm = record(submission['algorithm'])
     const algorithmId = requiredString(algorithm?.['id'], 'algorithm.id')
+    requiredString(algorithm?.['title'], 'algorithm.title')
     const operation = typeof algorithm?.['operation'] === 'string' ? algorithm['operation'] : undefined
+    const manifest = record(submission['manifest'])
+    if (manifest === undefined || Object.keys(manifest).length === 0) {
+      throw new HttpError(400, 'manifest must be a non-empty object')
+    }
+    const license = record(submission['license'])
+    requiredString(license?.['statement'], 'license.statement')
+    const consent = record(submission['consent'])
+    requiredString(consent?.['statement'], 'consent.statement')
+    const files = submission['files']
+    if (!Array.isArray(files) || files.length === 0) throw new HttpError(400, 'files must be a non-empty array')
+    let total = 0
+    for (const item of files) {
+      const file = record(item)
+      if (file === undefined) throw new HttpError(400, 'each file must be an object')
+      safeRelativePath(file['path'], 'files[].path')
+      requiredSha(file['sha256'], 'files[].sha256')
+      total += requiredNumber(file['bytes'], 'files[].bytes')
+    }
+    if (total > resolved.maxSubmissionBytes) {
+      throw new HttpError(413, 'submission files exceed the configured total')
+    }
     service.db.prepare(`
       INSERT OR IGNORE INTO submissions (
         submission_id, received_at, anonymous_id, domain, algorithm_id, operation, payload_json, status
@@ -569,6 +739,9 @@ export function apply(ctx: Context, config: Config = {}): void {
     if (reportId === null || sha === null || name === null) {
       throw new HttpError(400, 'id, sha256 and name are required')
     }
+    requiredId(reportId, 'id')
+    const sha256 = requiredSha(sha, 'sha256')
+    const fileName = safeFileName(name, 'name')
     const row = db.prepare('SELECT payload_json FROM reports WHERE report_id = ?').get(reportId)
     const payload = jsonObject(record(row)?.['payload_json'], 'report payload')
     const attachments = payload['attachments']
@@ -578,19 +751,19 @@ export function apply(ctx: Context, config: Config = {}): void {
         const value = record(item)
         return value === undefined ? [] : [value]
       })
-      .find(item => item['sha256'] === sha && item['name'] === name)
+      .find(item => item['sha256'] === sha256 && item['name'] === fileName)
     if (attachment === undefined) throw new HttpError(400, 'attachment is not listed by the report')
     const bytes = await readBytes(req, resolved.maxFileBytes)
     if (bytes.length !== attachment['bytes']) throw new HttpError(400, 'attachment size does not match')
-    if (createHash('sha256').update(bytes).digest('hex') !== sha) {
+    if (createHash('sha256').update(bytes).digest('hex') !== sha256) {
       throw new HttpError(400, 'attachment hash does not match')
     }
-    const storage = join(resolved.filesDir, 'reports', reportId, sha)
+    const storage = join(resolved.filesDir, 'reports', reportId, sha256)
     await mkdir(dirname(storage), { recursive: true })
     await writeFile(storage, bytes)
     db.prepare(`
       INSERT OR REPLACE INTO attachments (report_id, name, sha256, bytes, storage_path) VALUES (?, ?, ?, ?, ?)
-    `).run(reportId, name, sha, bytes.length, storage)
+    `).run(reportId, fileName, sha256, bytes.length, storage)
     sendJson(res, 201, { ok: true })
   })
 
@@ -601,6 +774,9 @@ export function apply(ctx: Context, config: Config = {}): void {
     if (submissionId === null || filePath === null || sha === null) {
       throw new HttpError(400, 'id, path and sha256 are required')
     }
+    requiredId(submissionId, 'id')
+    const sha256 = requiredSha(sha, 'sha256')
+    const normalizedPath = safeRelativePath(filePath, 'path')
     const row = db.prepare('SELECT payload_json FROM submissions WHERE submission_id = ?').get(submissionId)
     const payload = jsonObject(record(row)?.['payload_json'], 'submission payload')
     const files = payload['files']
@@ -610,26 +786,22 @@ export function apply(ctx: Context, config: Config = {}): void {
         const value = record(item)
         return value === undefined ? [] : [value]
       })
-      .find(item => item['path'] === filePath && item['sha256'] === sha)
+      .find(item => item['path'] === normalizedPath && item['sha256'] === sha256)
     if (file === undefined) throw new HttpError(400, 'file is not listed by the submission')
-    const normalized = filePath.replaceAll('\\', '/')
-    if (normalized.startsWith('/') || normalized.split('/').includes('..')) {
-      throw new HttpError(400, 'file path escapes the submission')
-    }
     const root = resolve(resolved.filesDir, 'submissions', submissionId)
-    const storage = resolve(root, normalized)
+    const storage = resolve(root, normalizedPath)
     const inside = relative(root, storage)
     if (inside.startsWith('..') || isAbsolute(inside)) throw new HttpError(400, 'file path escapes the submission')
     const bytes = await readBytes(req, resolved.maxFileBytes)
     if (bytes.length !== file['bytes']) throw new HttpError(400, 'file size does not match')
-    if (createHash('sha256').update(bytes).digest('hex') !== sha) {
+    if (createHash('sha256').update(bytes).digest('hex') !== sha256) {
       throw new HttpError(400, 'file hash does not match')
     }
     await mkdir(dirname(storage), { recursive: true })
     await writeFile(storage, bytes)
     db.prepare(`
       INSERT OR REPLACE INTO submission_files (submission_id, path, sha256, bytes, storage_path) VALUES (?, ?, ?, ?, ?)
-    `).run(submissionId, normalized, sha, bytes.length, storage)
+    `).run(submissionId, normalizedPath, sha256, bytes.length, storage)
     sendJson(res, 201, { ok: true })
   })
 
@@ -642,26 +814,47 @@ export function apply(ctx: Context, config: Config = {}): void {
     })
   })
 
+  route('GET', '/insights/v1/admin/audit', 'admin', (_req, res) => {
+    sendJson(res, 200, { audit: db.prepare('SELECT * FROM audit_log ORDER BY id DESC LIMIT 200').all() })
+  })
+
+  route('GET', '/insights/v1/admin/settings', 'admin', (_req, res) => {
+    sendJson(res, 200, {
+      settings: {
+        demandDistinctUsers: resolved.demandDistinctUsers,
+        demandWindowDays: resolved.demandWindowDays,
+        retentionDays: resolved.retentionDays,
+        maxFileBytes: resolved.maxFileBytes,
+        maxSubmissionBytes: resolved.maxSubmissionBytes,
+        ingestRequestsPerMinute: resolved.ingestRequestsPerMinute,
+        adminRequestsPerMinute: resolved.adminRequestsPerMinute,
+        notificationWebhook: resolved.notificationWebhook.length > 0,
+        githubIssues: resolved.githubOwner.length > 0 && resolved.githubRepo.length > 0,
+      },
+    })
+  })
+
   route('GET', '/insights/v1/admin/files', 'admin', async (_req, res, url) => {
     const kind = url.searchParams.get('kind')
     const id = url.searchParams.get('id')
     const sha = url.searchParams.get('sha256')
     if (id === null || sha === null) throw new HttpError(400, 'id and sha256 are required')
+    const fileId = requiredId(id, 'id')
+    const sha256 = requiredSha(sha, 'sha256')
     let storage: string
     let name: string
     if (kind === 'report') {
-      const value = record(db.prepare('SELECT name, storage_path FROM attachments WHERE report_id = ? AND sha256 = ?').get(id, sha))
+      const value = record(db.prepare('SELECT name, storage_path FROM attachments WHERE report_id = ? AND sha256 = ?').get(fileId, sha256))
       if (value === undefined || typeof value['name'] !== 'string' || typeof value['storage_path'] !== 'string') {
         throw new HttpError(404, 'attachment not found')
       }
       storage = value['storage_path']
       name = value['name']
     } else if (kind === 'submission') {
-      const filePath = url.searchParams.get('path')
-      if (filePath === null) throw new HttpError(400, 'path is required for a submission file')
+      const filePath = safeRelativePath(url.searchParams.get('path'), 'path')
       const value = record(db.prepare(`
         SELECT path, storage_path FROM submission_files WHERE submission_id = ? AND sha256 = ? AND path = ?
-      `).get(id, sha, filePath))
+      `).get(fileId, sha256, filePath))
       if (value === undefined || typeof value['path'] !== 'string' || typeof value['storage_path'] !== 'string') {
         throw new HttpError(404, 'submission file not found')
       }
@@ -677,7 +870,7 @@ export function apply(ctx: Context, config: Config = {}): void {
       throw new HttpError(404, 'stored file not found')
     }
     const safeName = name.replace(/["\\\r\n]/gu, '')
-    audit(service, 'file-download', kind, id, { sha256: sha, name: safeName })
+    audit(service, 'file-download', kind, fileId, { sha256, name: safeName })
     res.writeHead(200, {
       'content-type': 'application/octet-stream',
       'content-disposition': `attachment; filename="${safeName}"`,
@@ -741,6 +934,24 @@ export function apply(ctx: Context, config: Config = {}): void {
   route('POST', '/insights/v1/admin/delete', 'admin', async (req, res) => {
     const body = record(await readJson(req))
     const anonymousId = requiredString(body?.['anonymous_id'], 'anonymous_id')
+    const reportIds = columnStrings(
+      db.prepare('SELECT report_id FROM reports WHERE anonymous_id = ?').all(anonymousId),
+      'report_id',
+    )
+    const submissionIds = columnStrings(
+      db.prepare('SELECT submission_id FROM submissions WHERE anonymous_id = ?').all(anonymousId),
+      'submission_id',
+    )
+    for (const reportId of reportIds) {
+      await rm(join(resolved.filesDir, 'reports', reportId), { recursive: true, force: true })
+    }
+    for (const submissionId of submissionIds) {
+      await rm(join(resolved.filesDir, 'submissions', submissionId), { recursive: true, force: true })
+    }
+    db.prepare('DELETE FROM attachments WHERE report_id IN (SELECT report_id FROM reports WHERE anonymous_id = ?)')
+      .run(anonymousId)
+    db.prepare('DELETE FROM submission_files WHERE submission_id IN (SELECT submission_id FROM submissions WHERE anonymous_id = ?)')
+      .run(anonymousId)
     db.prepare('DELETE FROM outcomes WHERE anonymous_id = ?').run(anonymousId)
     db.prepare('DELETE FROM reports WHERE anonymous_id = ?').run(anonymousId)
     db.prepare('DELETE FROM submissions WHERE anonymous_id = ?').run(anonymousId)
@@ -752,10 +963,22 @@ export function apply(ctx: Context, config: Config = {}): void {
   })
 
   ctx.effect(() => {
-    const timer = setInterval(() => {
+    const cleanup = async (): Promise<void> => {
       const cutoff = Date.now() - resolved.retentionDays * 86_400_000
-      db.prepare('DELETE FROM outcomes WHERE occurred_at < ?').run(cutoff)
+      const expired = columnStrings(
+        db.prepare('SELECT report_id FROM reports WHERE received_at < ?').all(cutoff),
+        'report_id',
+      )
+      for (const reportId of expired) {
+        await rm(join(resolved.filesDir, 'reports', reportId), { recursive: true, force: true })
+      }
+      db.prepare('DELETE FROM attachments WHERE report_id IN (SELECT report_id FROM reports WHERE received_at < ?)')
+        .run(cutoff)
       db.prepare('DELETE FROM reports WHERE received_at < ?').run(cutoff)
+      db.prepare('DELETE FROM outcomes WHERE occurred_at < ?').run(cutoff)
+    }
+    const timer = setInterval(() => {
+      void cleanup().catch((error: unknown) => { ctx.logger.warn(error) })
     }, 86_400_000)
     return () => { clearInterval(timer) }
   }, 'platform-insights: retention timer')

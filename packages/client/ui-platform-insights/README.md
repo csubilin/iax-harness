@@ -28,10 +28,12 @@ The page shows:
 | Section | Content |
 |---|---|
 | Overview | Outcome, report, cluster, demand, and submission counts |
+| Settings | Effective demand threshold, window, retention, file limits, rate limits, and notification switches |
 | Reports | Domain, algorithm, consent scope, received time, attachment download |
 | Errors | Domain, algorithm, reason, error code, distinct users, events, last seen |
 | Demands | Domain, request key, distinct users, events, status, last seen, status action |
 | Submissions | Domain, algorithm, status, received time, file download, accept/reject/needs-review actions |
+| Audit | Latest admin actions with actor, action, object, and time |
 
 ## Dev Note
 
@@ -41,7 +43,7 @@ The panel follows the plugin manager's `main` keyed-slot and `sidebar.panellist`
 
 - **Downloads are one file at a time.** A report attachment or submission file downloads through the admin route; there is no preview or bulk archive.
 - **Two locales are translated.** English and Chinese copy are real; the other shipped locales fall back to English.
-- **One page, five sections.** There is no separate route per view, search, pagination, or cluster detail drawer yet.
+- **One page, seven sections.** There is no separate route per view, search, pagination, or cluster detail drawer yet.
 - **The token is held in `sessionStorage`.** A private window without storage still works for the current page session, but the token is not remembered.
 - **The page assumes the harness origin is the API origin.** A reverse-proxied deployment with a path prefix needs a configurable base URL.
 - **No optimistic UI.** Each action reloads all five reads.
