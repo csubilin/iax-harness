@@ -114,9 +114,11 @@ function stageVendor() {
       recursive: true, force: true, filter: (path) => !path.endsWith('.pyc') && !path.includes('__pycache__'),
     })
   }
+  // The staged package owns the schemas beside its module; the checkout no
+  // longer carries an Algorithms directory to copy them from.
   for (const name of ['algorithm-results.schema.json', 'geometry-payload.schema.json']) {
     write(`python/vendor/iam_algorithms/data/${name}`,
-      readFileSync(resolve(root, '..', '..', 'Algorithms', name), 'utf8'))
+      readFileSync(resolve(algorithms, 'data', name), 'utf8'))
   }
 }
 

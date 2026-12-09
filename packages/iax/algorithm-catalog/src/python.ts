@@ -177,8 +177,10 @@ function bridgeEnvironment(bridge: PythonBridgeConfig, executable: string): Node
  *
  * The process is started lazily and stays alive because a native project
  * handle is only meaningful in the process that opened it. Requests queue;
- * a timeout or abort kills the process (the native call may be stuck), drops
- * the open handles and starts a fresh process for the next request.
+ * a timeout or abort kills the process (the native call may be stuck). The
+ * confirmed handles are remembered by their open request and replayed into
+ * the next process, so a restarted bridge keeps them as long as the source
+ * still exists.
  */
 class ProcessSession implements AlgorithmSession {
   private readonly bridge: PythonBridgeConfig
@@ -187,6 +189,9 @@ class ProcessSession implements AlgorithmSession {
   private stderr = ''
   private current: Pending | undefined
   private readonly queue: Pending[] = []
+  private readonly handles = new Map<string, { payload: Record<string, unknown>; confirmed: boolean }>()
+  private replayIds: string[] = []
+  private nextHandle = 1
   private disposed = false
 
   constructor(bridge: PythonBridgeConfig) {
@@ -202,7 +207,22 @@ class ProcessSession implements AlgorithmSession {
   }
 
   handle(action: 'open' | 'close' | 'document', payload: Record<string, unknown>, signal: AbortSignal): Promise<unknown> {
-    return this.request({ method: 'handle', action, ...payload }, signal)
+    if (action !== 'open') {
+      const id = typeof payload.handle === 'string' ? payload.handle : String(payload.handle ?? '')
+      const value = this.request({ method: 'handle', action, handle: id }, signal)
+      return action === 'close'
+        ? value.then((result) => { this.handles.delete(id); return result })
+        : value
+    }
+    // The id is assigned here, not in the child, so a replay can keep the same
+    // name across a restart.
+    const id = `h${this.nextHandle++}`
+    const entry = { payload, confirmed: false }
+    this.handles.set(id, entry)
+    return this.request({ method: 'handle', action: 'open', handle: id, ...payload }, signal).then(
+      (value) => { entry.confirmed = true; return value },
+      (error) => { this.handles.delete(id); throw error },
+    )
   }
 
   dispose(): void {
@@ -277,6 +297,7 @@ class ProcessSession implements AlgorithmSession {
     const child = this.child
     this.child = undefined
     this.buffer = ''
+    this.replayIds = []
     if (child !== undefined) {
       try { child.kill() } catch { /* Already gone. */ }
     }
@@ -321,6 +342,16 @@ class ProcessSession implements AlgorithmSession {
         'ALGORITHM_BRIDGE_FAILED',
       ))
     })
+    // Confirm the handles into the new process before the request that
+    // triggered the spawn; each open answers before the request's response.
+    this.replayIds = [...this.handles.entries()]
+      .filter(([, entry]) => entry.confirmed)
+      .map(([id]) => id)
+    for (const id of this.replayIds) {
+      const entry = this.handles.get(id)
+      if (entry === undefined) continue
+      child.stdin?.write(JSON.stringify({ method: 'handle', action: 'open', handle: id, ...entry.payload }) + '\n')
+    }
     return child
   }
 
@@ -343,11 +374,6 @@ class ProcessSession implements AlgorithmSession {
   }
 
   private onResponse(line: string): void {
-    const pending = this.current
-    if (pending === undefined) return
-    this.current = undefined
-    if (pending.timer !== undefined) clearTimeout(pending.timer)
-    pending.signal.removeEventListener('abort', pending.onAbort)
     let response: { ok?: unknown; value?: unknown; status?: unknown; error?: unknown }
     const reviver = this.bridge.reviveRevision === true
       ? (key: string, value: unknown, context?: { source: string }) => (
@@ -357,10 +383,20 @@ class ProcessSession implements AlgorithmSession {
     try {
       response = JSON.parse(line, reviver) as typeof response
     } catch (cause) {
-      pending.reject(new HarnessError('The algorithm bridge returned invalid JSON.', 'ALGORITHM_BRIDGE_INVALID_RESPONSE', { cause }))
-      this.pump()
+      this.failCurrent(new HarnessError('The algorithm bridge returned invalid JSON.', 'ALGORITHM_BRIDGE_INVALID_RESPONSE', { cause }))
       return
     }
+    // Replayed opens answer before the request that triggered the restart.
+    if (this.replayIds.length > 0) {
+      const id = this.replayIds.shift()
+      if (id !== undefined && response.ok !== true) this.handles.delete(id)
+      return
+    }
+    const pending = this.current
+    if (pending === undefined) return
+    this.current = undefined
+    if (pending.timer !== undefined) clearTimeout(pending.timer)
+    pending.signal.removeEventListener('abort', pending.onAbort)
     if (response.ok === true) {
       pending.resolve(response.value)
     } else if (response.status === 2) {

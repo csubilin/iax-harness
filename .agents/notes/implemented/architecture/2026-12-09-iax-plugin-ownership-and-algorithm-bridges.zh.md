@@ -14,7 +14,7 @@ IAC 与 IAA 暴露了固定的原生工具，却没有算法目录。模型无�
 
 平台级插件直接放在 `packages/iax/` 下：`brand`、`capability-forge` 与 `app-publisher`，包名为 `@deepseek-ai/iax-*`。`packages/bundle/iax` 中的 `@deepseek-ai/iax-platform-workspace` 一次性插入这三行；随产品交付的 web 模板与 Desktop 包闭包把它与 `@deepseek-ai/iax-views` 并列，`createPluginProfile` 会把它补进既有的 IAX 组合。`@deepseek-ai/iam-mining-workspace` 现在只插入矿山与图件的五行：import、render、views、algorithm bridge 与 repository。
 
-`@deepseek-ai/iax-algorithm-catalog` 是领域桥接共用的 harness 半边。它按插件实例保留一个 Python 子进程，导入该领域的 nanobind 包，读取 `Library().catalog`，并按条目声明的路由运行：`call_kind: direct`（IAA/IAC 的默认值）调用生成的 `python_direct` 函数，把操作输入作为原生关键字参数传入；`call_kind: invoke` 或没有该字段的目录则调用 `Library().invoke(id, arguments)`。它把无效参数映射为 `ToolArgsError`、执行失败映射为 `HarnessError`，并构建 `search`、`describe`、`run` 与 `handle` 四个工具。handle 工具打开、关闭或读取原生工程句柄（Architecture 为 `ArchitectureProject`，Civil 为 `CivilProject`）；run 的 `arguments.$handle` 在该快照上执行工程操作，常驻进程让句柄跨调用存活。describe 或 run 的未知 id 返回拒绝（describe 附带最近 id），运行时缺少必填输入返回 `needs_input` 问题，status 3 的拒绝作为值返回，沿用 IAM 桥接的回答形状。领域负责提供解释器与包目录，并把目录条目关联到固定操作的 JSON Schema；计算仍留在 C/C++。
+`@deepseek-ai/iax-algorithm-catalog` 是领域桥接共用的 harness 半边。它按插件实例保留一个 Python 子进程，导入该领域的 nanobind 包，读取 `Library().catalog`，并按条目声明的路由运行：`call_kind: direct`（IAA/IAC 的默认值）调用生成的 `python_direct` 函数，把操作输入作为原生关键字参数传入；`call_kind: invoke` 或没有该字段的目录则调用 `Library().invoke(id, arguments)`。它把无效参数映射为 `ToolArgsError`、执行失败映射为 `HarnessError`，并构建 `search`、`describe`、`run` 与 `handle` 四个工具。handle 工具打开、关闭或读取原生工程句柄（Architecture 为 `ArchitectureProject`，Civil 为 `CivilProject`）；run 的 `arguments.$handle` 在该快照上执行工程操作，常驻进程让句柄跨调用存活。进程重启后会按打开请求重放已确认的句柄，因此超时或崩溃不会静默使其失效。describe 或 run 的未知 id 返回拒绝（describe 附带最近 id），运行时缺少必填输入返回 `needs_input` 问题，status 3 的拒绝作为值返回，沿用 IAM 桥接的回答形状。领域负责提供解释器与包目录，并把目录条目关联到固定操作的 JSON Schema；计算仍留在 C/C++。
 
 `@deepseek-ai/iac-algorithm-bridge` 导入合并后的 `iac_algorithms` 包，该包把路线与工程操作放在一个目录里并按 id 自动路由。`@deepseek-ai/iaa-algorithm-bridge` 导入 `iaa_algorithms`。两者都用 `entry.operation` 完成 describe 与运行前的参数校验，provider 选择与回退都留在包里。Civil 响应保留数值型 `revision`，由宿主还原为固定工具使用的 64 位源字符串。
 
@@ -43,7 +43,7 @@ IAC 与 IAA 暴露了固定的原生工具，却没有算法目录。模型无�
 
 ## 测试
 
-`pnpm run test:iax` 覆盖迁移后的包、IAM 发现桥接与执行运行时、目录库与两个领域桥接。IAM 套件报告 328 个测试，272 pass，56 个因缺少原生构建跳过，0 fail；目录与桥接套件通过，其中集成用例在未设置 `IAA_PYTHON_PACKAGE_DIR`/`IAC_PYTHON_PACKAGE_DIR` 与 `IAX_PYTHON` 时跳过。目录桥接测试覆盖 direct 条目经生成函数运行、invoke 与旧目录回退、status 3 拒绝作为值返回，以及常驻进程为后续调用保留工程句柄；领域套件打开真实工程句柄、在句柄上运行操作、从文档克隆 Architecture 句柄，并确认关闭后的句柄会拒绝。IAM 桥接测试包含一个假 Python 包用例，覆盖内置算法运行（含 invoke 标志为 false 的 direct 条目）、检索路由、原生参数拒绝、禁用 invoke 条目、`needs_input`、describe/run 拒绝与公开目录查找。IAA 桥接用 `iaa_algorithms` 验证（14 个目录条目、describe 关联、成功运行 `iaa.project.describe`、未知 id 与缺少参数被拒绝）。IAC 桥接用 `iac_algorithms` 验证（44 个条目、describe 关联、`iac.project.inspect`、revision 保留为字符串）。仓库中包依赖、生成的 config 与 plugin 目录、README 章节、Markdown 链接以及本次涉及的双语配对门禁均通过。
+`pnpm run test:iax` 覆盖迁移后的包、IAM 发现桥接与执行运行时、目录库与两个领域桥接。IAM 套件报告 328 个测试，274 pass，54 个因缺少原生构建跳过，0 fail；目录与桥接套件通过，其中集成用例在未设置 `IAA_PYTHON_PACKAGE_DIR`/`IAC_PYTHON_PACKAGE_DIR` 与 `IAX_PYTHON` 时跳过。目录桥接测试覆盖 direct 条目经生成函数运行、invoke 与旧目录回退、status 3 拒绝作为值返回、常驻进程为后续调用保留工程句柄，以及超时重启进程后重放已打开的句柄；领域套件打开真实工程句柄、在句柄上运行操作、从文档克隆 Architecture 句柄，并确认关闭后的句柄会拒绝。IAM 桥接测试包含一个假 Python 包用例，覆盖内置算法运行（含 invoke 标志为 false 的 direct 条目）、检索路由、原生参数拒绝、禁用 invoke 条目、`needs_input`、describe/run 拒绝与公开目录查找。IAA 桥接用 `iaa_algorithms` 验证（14 个目录条目、describe 关联、成功运行 `iaa.project.describe`、未知 id 与缺少参数被拒绝）。IAC 桥接用 `iac_algorithms` 验证（44 个条目、describe 关联、`iac.project.inspect`、revision 保留为字符串）。仓库中包依赖、生成的 config 与 plugin 目录、README 章节、Markdown 链接以及本次涉及的双语配对门禁均通过。
 
 ## 相关文档
 

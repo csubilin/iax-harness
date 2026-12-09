@@ -13,7 +13,7 @@
 
 The host keeps one Python child per plugin instance. It imports `iaa_algorithms`, reads `Library().catalog`, and runs the route the entry declares: `call_kind: direct` (the default) calls the generated `python_direct` function with the operation inputs as native keyword arguments, while `call_kind: invoke` calls `Library().invoke(id, arguments)`. The C/C++ libraries own computation; the Python package owns discovery, the generated direct API, the native project handles and invocation.
 
-An `ArchitectureProject` handle owns one validated snapshot, so the source file may be removed after opening. Open it from a file or a project document with `iaa_algorithm_handle`, put its id in a run's top-level `arguments.$handle`, and close it when done; `document` returns the snapshot as a project document. A timeout, abort or crash restarts the process and invalidates its handles.
+An `ArchitectureProject` handle owns one validated snapshot, so the source file may be removed after opening. Open it from a file or a project document with `iaa_algorithm_handle`, put its id in a run's top-level `arguments.$handle`, and close it when done; `document` returns the snapshot as a project document. A timeout, abort or crash restarts the process; the confirmed handles are reopened from their original path or document before the next request, and a handle whose source can no longer be opened is refused.
 
 Catalog entries do not carry JSON Schema. The bridge joins `entry.operation` to the fixed tool definitions owned by `@deepseek-ai/iaa-architecture`; the joined `arguments` schema validates a run before the child starts, and `result` validates the response. Describe also returns the package's `catalog_version`, `algorithm_version` and `abi_version`.
 

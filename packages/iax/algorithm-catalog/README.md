@@ -10,4 +10,5 @@ The shared harness half of a domain bridge. One Python process per plugin import
 - **Run is one invocation.** It does not provide generated-program execution, workflow freezing, background jobs or capability storage; those belong to the IAM bridge and the capability forge.
 - **Word matching is literal.** Every whitespace-separated query word must appear in the entry text; there is no stemming, synonym table or fuzzy match.
 - **The catalog is read per call.** There is no cache, so provider or build changes are visible on the next call; the read runs in the already-started process.
-- **A restarted process loses its handles.** One process per plugin keeps the handles alive between calls. A timeout, an abort or a crash restarts it, and an old handle then answers with a refusal telling the caller to reopen.
+- **Handles survive a restart by replay.** One process per plugin keeps the handles alive between calls. A timeout, an abort or a crash restarts it, and the confirmed handles are reopened from their original path or document before the next request. A handle whose source can no longer be opened is dropped, and its next use answers with a refusal telling the caller to reopen.
+- **Calls are serialized.** One process answers one request at a time so a handle cannot race its own snapshot; concurrent tool calls queue behind the current one.

@@ -150,7 +150,14 @@ def open_handle(domain, module, handles, counter, request):
         if not isinstance(source, str) or not source:
             raise TypeError("open needs a project path or document")
         handle = project.from_file(source)
-    identifier = str(next(counter))
+    # The harness names the handle so its id survives a restart and replay;
+    # a raw caller may leave it out and take the next generated id.
+    identifier = request.get("handle")
+    if not isinstance(identifier, str) or not identifier:
+        identifier = str(next(counter))
+    existing = handles.pop(identifier, None)
+    if existing is not None:
+        existing.close()
     handles[identifier] = handle
     return {"handle": identifier, "path": source,
             "closed": bool(getattr(handle, "closed", False))}

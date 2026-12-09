@@ -856,6 +856,9 @@ print(json.dumps(dict(fractions=[s["fraction"] for s in dense["intervals"][0]["i
     assert.equal(existsSync(vendor), false, 'a normal checkout still contains copied bindings')
     const staged = build('package')
     assert.equal(staged.status, 0, staged.stderr)
+    // A deployment has no generated package beside it: the vendor copy is
+    // what the bridge and its child must import.
+    delete process.env.IAM_PYTHON_PACKAGE_DIR
     try {
       const platformRoot = mkdtemp('bridge-platform-')
       const { json } = await call(mount({ platformRoot }), 'iam_program_run', {

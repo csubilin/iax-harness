@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { catalogToolNames, catalogTools } from '../lib/index.js'
+import { catalogToolNames, catalogTools, createAlgorithmSession } from '../lib/index.js'
 
 const signal = new AbortController().signal
 
@@ -168,6 +168,8 @@ function fakePackage() {
   const packageDir = join(root, 'iac_algorithms')
   mkdirSync(packageDir, { recursive: true })
   writeFileSync(join(packageDir, '__init__.py'), [
+    'import time',
+    '',
     'class IacError(Exception):',
     '    status = 2',
     '',
@@ -211,6 +213,8 @@ function fakePackage() {
     '        return CivilProject(path)',
     '',
     '    def inspect(self, **arguments):',
+    "        if arguments.get('slow'):",
+    '            time.sleep(1)',
     "        return {'route': 'handle', 'path': self._path, 'arguments': arguments}",
     '',
     '    def close(self):',
@@ -304,6 +308,25 @@ test('serve keeps a project handle alive for a later invoke', { skip: skipBridge
     assert.match(responses[5].value.refused, /file path only/u)
     assert.deepEqual(responses[6].value, { ok: false, status: 3, refused: 'not today' })
   } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('an open handle is replayed after the process restarts', { skip: skipBridge }, async () => {
+  const root = fakePackage()
+  const session = createAlgorithmSession({ domain: 'iac', python, packageDir: root, timeoutMs: 150 })
+  try {
+    const opened = await session.handle('open', { path: 'road.iac' }, signal)
+    assert.equal(opened.handle, 'h1')
+    await assert.rejects(
+      session.invoke('iac.sample.run', { $handle: opened.handle, slow: true }, signal),
+      /did not finish/u,
+    )
+    const value = await session.invoke('iac.sample.run', { $handle: opened.handle }, signal)
+    assert.equal(value.route, 'handle')
+    assert.deepEqual(value.arguments, {})
+  } finally {
+    session.dispose()
     rmSync(root, { recursive: true, force: true })
   }
 })
