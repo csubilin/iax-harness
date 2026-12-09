@@ -151,7 +151,8 @@ function bridgeEnvironment(bridge: PythonBridgeConfig, executable: string): Node
     environment[PROVIDERS_ENV[bridge.domain]] = bridge.providers.join(process.platform === 'win32' ? ';' : ':')
   }
   if (bridge.userImplementations !== undefined && Object.keys(bridge.userImplementations).length > 0) {
-    environment[USER_IMPLEMENTATIONS_ENV[bridge.domain]] = JSON.stringify(bridge.userImplementations)
+    environment[USER_IMPLEMENTATIONS_ENV[bridge.domain]] = Object.entries(bridge.userImplementations)
+      .map(([id, implementation]) => `${id}=${implementation}`).join(';')
   }
   const extra = bridge.pythonPath ?? []
   if (extra.length > 0) {
@@ -399,7 +400,7 @@ class ProcessSession implements AlgorithmSession {
     pending.signal.removeEventListener('abort', pending.onAbort)
     if (response.ok === true) {
       pending.resolve(response.value)
-    } else if (response.status === 2) {
+    } else if (response.status === 1) {
       pending.reject(new ToolArgsError([typeof response.error === 'string' ? response.error : 'The algorithm request was invalid.']))
     } else {
       pending.reject(new HarnessError(
@@ -476,13 +477,13 @@ export async function runPythonAlgorithm(
   resultSchema?: JsonSchemaNode,
 ): Promise<unknown> {
   const value = await session.invoke(id, args, signal)
-  // A refusal is a fact about the call, not a result: a status-3 package
+  // A refusal is a fact about the call, not a result: a status-2 package
   // refusal, or a handle that is closed or does not support the operation.
   // The bridge emits it as a value so the model can read it and adjust.
   if (value !== null && typeof value === 'object') {
     const answer = value as Record<string, unknown>
     if (answer.ok === false
-        && (answer.status === 3 || Object.hasOwn(answer, 'refused') || Object.hasOwn(answer, 'needs_input'))) {
+        && (answer.status === 2 || Object.hasOwn(answer, 'refused') || Object.hasOwn(answer, 'needs_input'))) {
       return value
     }
   }

@@ -8,8 +8,8 @@ JSON document: `catalog` returns the compiled catalog, `invoke` runs one id.
     bridge.py invoke --domain iaa --id iaa.project.describe < arguments.json
     bridge.py serve --domain iaa < requests.jsonl   # keeps handles alive
 
-A one-shot call the package rejects exits with its status (2 caller error,
-3 refusal, 4 execution failure); a bridge or import failure exits 1. Every
+A one-shot call the package rejects exits with its status (1 caller error,
+2 refusal, 5 execution failure); a bridge or import failure exits 1. Every
 failure names the cause on stderr; stdout stays empty. `serve` answers one
 JSON request per stdin line and writes one JSON response per stdout line, so
 project handles opened by one request serve the next.
@@ -243,12 +243,12 @@ def serve(domain):
             response = {"ok": True, "value": handle_request(state, request)}
         except Exception as error:  # noqa: BLE001 - the status is the protocol
             status = getattr(error, "status", None)
-            if status == 3:
+            if status == 2:
                 response = {"ok": True,
-                            "value": {"ok": False, "status": 3, "refused": str(error)}}
+                            "value": {"ok": False, "status": 2, "refused": str(error)}}
             else:
                 response = {"ok": False,
-                            "status": status if status in (2, 4) else 1,
+                            "status": status if status in (1, 5) else 1,
                             "error": "%s: %s" % (type(error).__name__, error)}
         try:
             sys.stdout.write(json.dumps(response, ensure_ascii=False) + "\n")
@@ -289,12 +289,12 @@ def main(argv=None):
         return emit(invoke_entry(library_, library_.describe(options.id), arguments()))
     except Exception as error:  # noqa: BLE001 - the status is the protocol
         status = getattr(error, "status", None)
-        if status == 3:
+        if status == 2:
             # A refusal is a fact about the data, not a failed call; emit it
             # as a value the model can read and adjust.
-            return emit({"ok": False, "status": 3, "refused": str(error)})
+            return emit({"ok": False, "status": 2, "refused": str(error)})
         sys.stderr.write("algorithm-catalog: %s: %s\n" % (type(error).__name__, error))
-        return status if status in (2, 4) else 1
+        return status if status in (1, 5) else 1
 
 
 if __name__ == "__main__":

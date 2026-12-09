@@ -171,10 +171,10 @@ function fakePackage() {
     'import time',
     '',
     'class IacError(Exception):',
-    '    status = 2',
+    '    status = 1',
     '',
     'class Refusal(Exception):',
-    '    status = 3',
+    '    status = 2',
     '',
     'class Library:',
     '    def __init__(self, providers=None):',
@@ -269,11 +269,11 @@ test('the bridge falls back to Library.invoke for invoke and legacy entries', { 
   }
 })
 
-test('a status-3 refusal from a direct entry is a value', { skip: skipBridge }, () => {
+test('a status-2 refusal from a direct entry is a value', { skip: skipBridge }, () => {
   const root = fakePackage()
   try {
     assert.deepEqual(runBridge(root, 'iac.sample.refuse', {}),
-      { ok: false, status: 3, refused: 'not today' })
+      { ok: false, status: 2, refused: 'not today' })
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
@@ -306,7 +306,7 @@ test('serve keeps a project handle alive for a later invoke', { skip: skipBridge
     assert.deepEqual(responses[3].value, { handle: '1', closed: true })
     assert.match(responses[4].value.refused, /not open/u)
     assert.match(responses[5].value.refused, /file path only/u)
-    assert.deepEqual(responses[6].value, { ok: false, status: 3, refused: 'not today' })
+    assert.deepEqual(responses[6].value, { ok: false, status: 2, refused: 'not today' })
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

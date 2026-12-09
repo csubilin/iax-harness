@@ -168,7 +168,8 @@ export function callBridge(
     environment.IAM_ALGORITHM_PROVIDERS = options.providers.join(process.platform === 'win32' ? ';' : ':')
   } else delete environment.IAM_ALGORITHM_PROVIDERS
   if (options.userImplementations && Object.keys(options.userImplementations).length) {
-    environment.IAM_ALGORITHM_USER_IMPLEMENTATIONS = JSON.stringify(options.userImplementations)
+    environment.IAM_ALGORITHM_USER_IMPLEMENTATIONS = Object.entries(options.userImplementations)
+      .map(([id, implementation]) => `${id}=${implementation}`).join(';')
   } else delete environment.IAM_ALGORITHM_USER_IMPLEMENTATIONS
   // bridge.py chooses generated build packages before its packaged fallback for both
   // itself and the programs it runs. Only caller-supplied paths belong here.

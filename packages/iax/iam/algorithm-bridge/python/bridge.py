@@ -382,18 +382,18 @@ def algorithm_environment():
 
     selected_error = None
     raw = os.environ.get("IAM_ALGORITHM_USER_IMPLEMENTATIONS", "")
-    if not raw.strip():
-        selected = {}
-    else:
-        try:
-            selected = json.loads(raw)
-        except ValueError as error:
+    selected = {}
+    for row in raw.split(";"):
+        if not row.strip():
+            continue
+        identifier, equals, target = row.partition("=")
+        provider, slash, implementation = target.partition("/")
+        if not equals or not slash:
+            selected_error = ("IAM_ALGORITHM_USER_IMPLEMENTATIONS must be "
+                              "id=provider/implementation;...")
             selected = {}
-            selected_error = str(error)
-        else:
-            if not isinstance(selected, dict):
-                selected_error = ("IAM_ALGORITHM_USER_IMPLEMENTATIONS must be a JSON object")
-                selected = {}
+            break
+        selected[identifier] = "%s/%s" % (provider, implementation)
 
     result = {**versions, "providers": providers, "user_implementations": selected}
     if providers_error is not None:
@@ -599,7 +599,7 @@ def verb_search(options):
         if user_errors:
             index["workspace_errors"] = user_errors
         return index
-    entries = native.discover(query or None, options.backend)
+    entries = native.discover(query or None, backend=options.backend)
     if operation and operation != WHOLE_CATALOG:
         entries = [entry for entry in entries
                    if entry.get("operation", "").casefold() == operation.casefold()]

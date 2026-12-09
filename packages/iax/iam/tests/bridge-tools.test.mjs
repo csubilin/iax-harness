@@ -1907,9 +1907,9 @@ describe('a run records the files it produced', () => {
       '    abi_version = 9',
       '    def provider_names(self): return ["builtin", "user"]',
       'module.library = lambda: Catalog()',
-      'os.environ["IAM_ALGORITHM_USER_IMPLEMENTATIONS"] = "{not json"',
+      'os.environ["IAM_ALGORITHM_USER_IMPLEMENTATIONS"] = "not-a-selection"',
       'bad = module.algorithm_environment()',
-      'os.environ["IAM_ALGORITHM_USER_IMPLEMENTATIONS"] = \'{"geometry.boolean": "custom"}\'',
+      'os.environ["IAM_ALGORITHM_USER_IMPLEMENTATIONS"] = \'geometry.boolean=custom/impl\'',
       'good = module.algorithm_environment()',
       'def broken(): raise RuntimeError("no library")',
       'module.library = broken',
@@ -1921,11 +1921,11 @@ describe('a run records the files it produced', () => {
     assert.equal(result.status, 0, result.stderr)
     const parsed = JSON.parse(result.stdout)
     assert.deepEqual(parsed.bad.user_implementations, {})
-    assert.match(parsed.bad.user_implementations_error, /JSON|Expecting|property/i)
+    assert.match(parsed.bad.user_implementations_error, /id=provider\/implementation/i)
     assert.equal(parsed.bad.catalog, 7)
     assert.equal(parsed.bad.algorithm, 8)
     assert.equal(parsed.bad.abi, 9)
-    assert.deepEqual(parsed.good.user_implementations, { 'geometry.boolean': 'custom' })
+    assert.deepEqual(parsed.good.user_implementations, { 'geometry.boolean': 'custom/impl' })
     assert.equal(parsed.good.user_implementations_error, undefined)
     assert.equal(parsed.missing.catalog, null)
     assert.match(parsed.missing.versions_error, /no library/)
@@ -1938,14 +1938,14 @@ describe('a run records the files it produced', () => {
     // already produced its answer into a failed tool call.
     const workspace = mkdtemp('bridge-ws-')
     const previous = process.env.IAM_ALGORITHM_USER_IMPLEMENTATIONS
-    process.env.IAM_ALGORITHM_USER_IMPLEMENTATIONS = '{not json'
+    process.env.IAM_ALGORITHM_USER_IMPLEMENTATIONS = 'not-a-selection'
     try {
       const ran = await call(mount({ workspace }), 'iam_program_run',
         { workspace, code: 'print("ok")' })
       assert.equal(ran.json.exit_code, 0)
       const record = recordOf(ran)
       assert.deepEqual(record.user_implementations, {})
-      assert.match(record.user_implementations_error, /JSON|Expecting|property/i)
+      assert.match(record.user_implementations_error, /id=provider\/implementation/i)
       for (const key of ['catalog', 'algorithm', 'abi', 'catalog_version']) {
         assert.ok(key in record, `run.json is missing ${key}`)
       }

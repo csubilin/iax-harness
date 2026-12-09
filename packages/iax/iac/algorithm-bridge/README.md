@@ -17,7 +17,7 @@ A `CivilProject` handle owns one validated snapshot, so the source file may be r
 
 Catalog entries do not carry JSON Schema. The bridge joins `entry.operation` to the fixed tool definitions owned by `@deepseek-ai/iac-alignment`; the joined `arguments` schema validates a run before the child starts, and `result` validates the response. Describe also returns the package's `catalog_version`, `algorithm_version` and `abi_version`. Civil responses keep `revision` numeric; the host restores the 64-bit source string the fixed tools expect.
 
-The tools follow the IAM answer shapes: an unknown describe or run id returns `{ok: false, refused: "..."}` (describe adds the nearest ids); a run's missing required input returns `{ok: false, needs_input: true, questions: [...]}` instead of failing; a status-3 refusal from the package is returned as `{ok: false, status: 3, refused: "..."}`. Invalid types and execution failures are still errors.
+The tools follow the IAM answer shapes: an unknown describe or run id returns `{ok: false, refused: "..."}` (describe adds the nearest ids); a run's missing required input returns `{ok: false, needs_input: true, questions: [...]}` instead of failing; a status-2 refusal from the package is returned as `{ok: false, status: 2, refused: "..."}`. Invalid types and execution failures are still errors.
 
 Configuration:
 
