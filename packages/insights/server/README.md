@@ -10,7 +10,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The server plugin owns the receiving side of algorithm insights. It registers `/insights/v1/` routes on `ctx.webServer`, stores outcomes, reports, demands, and submissions in SQLite, aggregates error clusters and per-user demand counts after each write, and serves a token-protected admin JSON API for the console. It is mounted by the `platform-admin` profile and requires a web server.
+The server plugin owns the receiving side of algorithm insights. It registers `/insights/v1/` routes on `ctx.webServer`, stores outcomes, reports, demands, and submissions in SQLite, aggregates error clusters and per-user demand counts after each write, and serves a token-protected admin JSON API for the console. It is mounted by the `platform-admin` bundle: the dedicated `platform-admin` profile runs it alone, and the opt-in `web-admin` profile runs it beside the user Web bundles. It requires a web server.
 
 ## Table of Contents
 
@@ -21,7 +21,7 @@ The server plugin owns the receiving side of algorithm insights. It registers `/
 <a id="use-this-package"></a>
 ## Use this package
 
-Configure the row with `database`, `filesDir`, `demandDistinctUsers`, `demandWindowDays`, `retentionDays`, `maxFileBytes`, `maxSubmissionBytes`, `ingestRequestsPerMinute`, `adminRequestsPerMinute`, `notificationWebhook`, and the optional `githubOwner`/`githubRepo`/`githubTokenEnv`/`githubLabels`. The ingest token comes from `IAX_INSIGHTS_INGEST_TOKEN`; the admin token comes from `IAX_INSIGHTS_ADMIN_TOKEN`. Both routes fail closed when the named variable is empty.
+Configure the row with `database`, `filesDir`, `demandDistinctUsers`, `demandWindowDays`, `retentionDays`, `maxFileBytes`, `maxSubmissionBytes`, `ingestRequestsPerMinute`, `adminRequestsPerMinute`, `notificationWebhook`, and the optional `githubOwner`/`githubRepo`/`githubTokenEnv`/`githubLabels`. The ingest token comes from `IAX_INSIGHTS_INGEST_TOKEN`; the admin token comes from `IAX_INSIGHTS_ADMIN_TOKEN`. Both routes fail closed when the named variable is empty. At startup the server also reads `<DSH_HOME>/platform-insights/deployment.json`; a value present in that file (reporter endpoint, enable flag, aggregate preference, ingest token, admin token) fills the matching variable only when the environment has not already set it. This lets a shared `web-admin` process run without any `IAX_INSIGHTS_*` exports.
 
 Ingest routes:
 

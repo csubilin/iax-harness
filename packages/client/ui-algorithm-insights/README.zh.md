@@ -38,29 +38,19 @@ pnpm dsh web
 
 ### 向运营服务端发送数据
 
-Web UI 在本地运行；平台所有者的 `platform-admin` 服务端是另一个部署。在 `$DSH_HOME/profiles/web/cordis.patch.yml` 中把报告器行指向它的接收基地址：
-
-```yaml
-- id: iax-algorithm-insights
-  name: '@deepseek-ai/dsh-algorithm-insights'
-  config:
-    endpoint: https://insights.example.com/insights/v1
-    enabled: true
-    aggregateSignals: false
-    maxAttachmentBytes: 52428800
-```
-
-用共享的只写 token 启动用户进程：
+Web UI 在本地运行；平台所有者的 `platform-admin` 服务端是另一个部署。用运营服务的接收基地址、启用标志与共享只写 token 启动用户进程；报告器读取这些环境变量覆盖值，因此不需要编辑 profile：
 
 ```sh
+IAX_INSIGHTS_ENDPOINT=https://insights.example.com/insights/v1 \
+IAX_INSIGHTS_ENABLED=true IAX_INSIGHTS_AGGREGATE=false \
 IAX_INSIGHTS_INGEST_TOKEN=... pnpm dsh web
 ```
 
 显式发送（`/algorithm-request ... --send`、`/algorithm-report --upload`、`/algorithm-submit ... --send`）在关闭 `aggregateSignals` 时也会工作；设置开关额外开启自动的无内容结果事件。没有 endpoint 时，所有内容都留在本地 outbox。接收侧见 [`platform-admin` bundle](../../bundle/iax-platform-admin/README.zh.md)。
 
-桌面端组合相同的 `web` bundle 加自己的私有 host 行，其 profile 位于 `$DSH_HOME/profiles/desktop`。因此用当前源码构建的桌面端（`pnpm dev:desktop`，或 `pnpm package:iax` 生成的安装包）也包含报告器与该操作；旧的安装包不含这些行。桌面端构建提供 **应用 → 共享洞察主机…**：在其中填写接收基地址与 token，启用共享并重启应用即可。配置保存在 Electron userData 下并传给 Host，不需要编辑 profile 或设置环境变量。没有该菜单的纯源码 Web 组合仍可使用 profile patch 与 `IAX_INSIGHTS_INGEST_TOKEN`。`platform-admin` 管理台是独立的运营部署，不是桌面端功能。
+桌面端组合相同的 `web` bundle 加自己的私有 host 行，其 profile 位于 `$DSH_HOME/profiles/desktop`。因此用当前源码构建的桌面端（`pnpm dev:desktop`，或 `pnpm package:iax` 生成的安装包）也包含报告器与该操作；旧的安装包不含这些行。桌面端构建提供 **应用 → 共享洞察主机…**：在其中填写接收基地址与 token，启用共享并重启应用即可。配置保存在 Electron userData 下并传给 Host，不需要编辑 profile 或设置环境变量。没有该菜单的纯源码 Web 组合仍可在环境中设置同一组 `IAX_INSIGHTS_*` 值。`platform-admin` 管理台是独立的运营部署，不是桌面端功能。
 
-若采用单后端部署，可启动 `web-admin` profile（用户 web bundle 加运营 bundle），而不是拆分成两套；把报告器指向同一个服务端即可。profile 与其管理 token 注意事项见 [`platform-admin` bundle](../../bundle/iax-platform-admin/README.zh.md)。
+若采用单后端部署，可启动 `web-admin` profile（用户 web bundle 加运营 bundle），而不是拆分成两套。一次性写入 `<DSH_HOME>/platform-insights/deployment.json` 的 endpoint 与 token 后，该进程中的服务端会把它们提供给报告器，因此启动时不需要 `IAX_INSIGHTS_*` 变量。该文件、profile 与管理 token 注意事项见 [`platform-admin` bundle](../../bundle/iax-platform-admin/README.zh.md)。
 
 <a id="dev-note"></a>
 ## 开发备注

@@ -1,5 +1,5 @@
 ---
-description: "The platform-admin profile bundle: inserts the insights server and console rows as one operator composition."
+description: "The operator insights bundle: inserts the server and console rows for the dedicated platform-admin profile or the shared web-admin profile."
 kind: "package-bundle"
 ---
 
@@ -30,59 +30,43 @@ IAX_INSIGHTS_INGEST_TOKEN=ingest-secret IAX_INSIGHTS_ADMIN_TOKEN=admin-secret \
   pnpm dsh --profile platform-admin --no-open --port 8899
 ```
 
-The CLI prints a `dsh web:` URL carrying a login token; open that URL, then open the "Platform insights" sidebar entry and paste the admin token. The ingest token authenticates reporter uploads only; the console never sees it. The server's row config may override the database path, demand thresholds, retention, and webhook URL.
+The CLI prints a `dsh web:` URL carrying a login token; open that URL, then open the "Platform insights" sidebar entry and paste the admin token. The ingest token authenticates reporter uploads only; the console never sees it. The server's row config may override the database path, demand thresholds, retention, and webhook URL. The same two tokens can come from the deployment file described below.
 
 ### Shared backend (simplified)
 
-For one process that serves both the user Web UI and this console, launch the `web-admin` profile instead of the pair:
+For one process that serves both the user Web UI and this console, write the deployment settings once to `$DSH_HOME/platform-insights/deployment.json` (default `~/.dsh/platform-insights/deployment.json`) and launch the `web-admin` profile without environment variables:
+
+```json
+{
+  "endpoint": "http://192.168.1.10:8899/insights/v1",
+  "enabled": true,
+  "aggregateSignals": true,
+  "ingestToken": "ingest-secret",
+  "adminToken": "admin-secret"
+}
+```
 
 ```sh
-IAX_INSIGHTS_INGEST_TOKEN=ingest-secret IAX_INSIGHTS_ADMIN_TOKEN=admin-secret \
-  pnpm dsh --profile web-admin --no-open --port 8899
+pnpm dsh --profile web-admin --no-open --port 8899 --host 192.168.1.10
 ```
 
-The profile is the user `web` bundle list plus this bundle. On first launch it creates `$DSH_HOME/profiles/web-admin`; create or edit its `cordis.patch.yml` to point the reporter at the same server, then restart:
-
-```yaml
-- id: iax-algorithm-insights
-  name: '@deepseek-ai/dsh-algorithm-insights'
-  config:
-    endpoint: http://127.0.0.1:8899/insights/v1
-    enabled: true
-    aggregateSignals: true
-    maxAttachmentBytes: 52428800
-```
-
-Open the printed URL: the sidebar carries both the user workspace and "Platform insights". The process supplies the ingest token to the reporter and the admin token to the console, so no cross-service token setup is needed. The console is mounted in every user's Web UI; the admin token still gates its data, but use the split profiles when users are untrusted.
+The profile is the user `web` bundle list plus this bundle. At startup the server reads the file and fills unset `IAX_INSIGHTS_ENDPOINT`, `IAX_INSIGHTS_ENABLED`, `IAX_INSIGHTS_AGGREGATE`, `IAX_INSIGHTS_INGEST_TOKEN`, and `IAX_INSIGHTS_ADMIN_TOKEN`; an explicit environment value still wins. An endpoint without `enabled` turns delivery on, and an omitted `aggregateSignals` leaves the reporter row's preference. Open the printed URL: the sidebar carries both the user workspace and "Platform insights"; enter the file's `adminToken` there. For a loopback-only deployment use `http://127.0.0.1:8899/insights/v1` and omit `--host`. The file holds both tokens, so restrict it to the operator account. The console is mounted in every user's Web UI; the admin token still gates its data, but use the split profiles when users are untrusted.
 
 ### Multi-machine deployment
 
 The backend serves the page; other computers need a browser, not a second `dsh` server.
 
-1. On computer 1, bind a concrete LAN address and start the shared backend. The listener binds only that address, and the wildcard address is rejected:
+1. On computer 1, write the deployment file with the LAN endpoint shown above and start the shared backend. The listener binds only the concrete address, the wildcard address is rejected, and the reporter targets the same address because loopback is not bound:
 
 ```sh
-IAX_INSIGHTS_INGEST_TOKEN=ingest-secret IAX_INSIGHTS_ADMIN_TOKEN=admin-secret \
-  pnpm dsh --profile web-admin --no-open --port 8899 --host 192.168.1.10
+pnpm dsh --profile web-admin --no-open --port 8899 --host 192.168.1.10
 ```
 
 Allow inbound TCP 8899 in computer 1's firewall, then open the printed `http://192.168.1.10:8899/?token=...` URL on computer 1.
 
-2. Point the reporter on computer 1 at the same address, because the listener does not also bind loopback. Edit `$DSH_HOME/profiles/web-admin/cordis.patch.yml` and restart:
-
-```yaml
-- id: iax-algorithm-insights
-  name: '@deepseek-ai/dsh-algorithm-insights'
-  config:
-    endpoint: http://192.168.1.10:8899/insights/v1
-    enabled: true
-    aggregateSignals: true
-    maxAttachmentBytes: 52428800
-```
-
-3. On computer 2, open `http://192.168.1.10:8899/` and sign in with a login link copied from computer 1's Settings → Remote connection, a QR code, or a pairing request. No `dsh` installation or frontend server is needed; computer 1 serves the page.
-4. On computer 4, repeat step 3 and enter the admin token in the "Platform insights" panel. Computer 1 can do the same.
-5. On computer 5, launch the Desktop app. It runs its own local Host; it does not join computer 1's backend for chats. Open **Application → Shared Insights Host…**, enter the endpoint above and the ingest token, enable sharing, and restart the app. The settings stay under Electron userData and reach the Host without a profile edit. A current Desktop build is required.
+2. On computer 2, open `http://192.168.1.10:8899/` and sign in with a login link copied from computer 1's Settings → Remote connection, a QR code, or a pairing request. No `dsh` installation or frontend server is needed; computer 1 serves the page.
+3. On computer 4, repeat step 2 and enter the admin token in the "Platform insights" panel. Computer 1 can do the same.
+4. On computer 5, launch the Desktop app. It runs its own local Host; it does not join computer 1's backend for chats. Open **Application → Shared Insights Host…**, enter the file's endpoint and `ingestToken`, enable sharing, and restart the app. The settings stay under Electron userData and reach the Host without a profile edit. A current Desktop build is required.
 
 Every signed-in browser is an owner of the shared Host; the admin token only separates the insights console. Use HTTPS (`--tls-cert`/`--tls-key`) or a trusted network, because plain HTTP carries the login token.
 
@@ -93,33 +77,23 @@ Every signed-in browser is an owner of the shared Host; the admin token only sep
 1. Open **Application → Shared Insights Host…**, enter the ingest base URL and token, enable sharing, and save. The values stay under Electron userData; no profile patch or environment variable is needed.
 2. Restart the app so the Host picks up the settings. Optionally set `DSH_HOME` before the first launch when you want a predictable Harness data directory.
 
-A current installer also carries the admin bundle, so the installed `dsh` command can serve the shared backend on that machine:
+A current installer also carries the admin bundle, so the installed `dsh` command can serve the shared backend on that machine. Write the same `deployment.json` under that command's harness home (default `~/.dsh`; this is separate from the Desktop app's userData home) and launch:
 
 ```sh
 dsh web-admin --no-open --port 8899 --host 192.168.1.10
 ```
 
-Other browsers open the printed URL. `dsh web` starts the user-only Web host; `dsh web-admin` adds this operator console. The reporter still reads its endpoint from the `web-admin` profile patch, as in the shared-backend section.
+Other browsers open the printed URL. `dsh web` starts the user-only Web host; `dsh web-admin` adds this operator console. The command reads the deployment file, so no environment block or profile edit is needed.
 
 The shared Web backend has no installer of its own. The private IAX bundles are packed into the Desktop install by the `iax` release family and are not published to npm; npm's `dsh web` does not contain them. Run computer 1 from a built source checkout, or use the installed Desktop command above. If you need a dedicated distributable server artifact, build one from that checkout or extend the release packaging. Computers 2 and 4 still need only browsers.
 
 ### Connect user reporters
 
-Users run their own `web` profile; nothing reaches this server until their reporter row names it. In the user's `$DSH_HOME/profiles/web/cordis.patch.yml`:
-
-```yaml
-- id: iax-algorithm-insights
-  name: '@deepseek-ai/dsh-algorithm-insights'
-  config:
-    endpoint: http://127.0.0.1:8899/insights/v1
-    enabled: true
-    aggregateSignals: true
-    maxAttachmentBytes: 52428800
-```
-
-Start the user process with the same ingest token configured above:
+Users run their own `web` profile; nothing reaches this server until their reporter has an endpoint. Only the process that mounts the insights server reads the deployment file; a separate user-side `web` process still takes the reporter settings from its environment. Start that process with the operator's reachable address and the shared ingest token; no profile edit is needed:
 
 ```sh
+IAX_INSIGHTS_ENDPOINT=http://192.168.1.10:8899/insights/v1 \
+IAX_INSIGHTS_ENABLED=true IAX_INSIGHTS_AGGREGATE=true \
 IAX_INSIGHTS_INGEST_TOKEN=ingest-secret pnpm dsh web
 ```
 
@@ -137,7 +111,7 @@ The rows are inserted by this bundle rather than by the shared platform bundle s
 
 - **The bundle is checkout-local.** Its dependencies use `workspace:*`; a published bundle needs versioned dependencies.
 - **The server and console use the same web app.** There is no separate admin executable or port.
-- **Tokens are environment-only.** The bundle stores no tokens and offers no rotation UI.
+- **Tokens live in the environment or the deployment file.** The bundle offers no rotation UI.
 - **No Desktop template.** The admin profile is a `dsh` web composition; it is not added to the Desktop product.
 - **No server installer.** The shared Web backend runs from a source checkout; the `iax` package target builds the Desktop installer only.
 - **The shared profile exposes the console panel to every user.** The admin token still gates its data, but this is not a multi-tenant permission model; the split `web` + `platform-admin` pair is safer when users are untrusted.

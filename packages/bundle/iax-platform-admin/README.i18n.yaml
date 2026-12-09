@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/bundle/iax-platform-admin/README.md
 /:
-  en: 1c32cab017f7f91e
-  zh: 9d56e671764ffa9f
+  en: a091ee000ab49159
+  zh: 945d501261907dba
 /deepseek-ai-iax-platform-admin-workspace:
   en: 920e17529d9ba7f9
   zh: a07fd9e49d227e17
@@ -15,23 +15,23 @@
   en: bb634c60bea32b51
   zh: d71f04cc5b2ecf8f
 /deepseek-ai-iax-platform-admin-workspace/use-this-package:
-  en: fa386de1fbbd800e
-  zh: 4129a066727aac8d
+  en: 565a7379bd76d64b
+  zh: a9e490b44deaecda
 /deepseek-ai-iax-platform-admin-workspace/use-this-package/shared-backend-simplified:
-  en: 4ef76bcecdba158e
-  zh: d2c8e5e12ab52e37
+  en: 27790546ce8dcddb
+  zh: 2685101aea261c06
 /deepseek-ai-iax-platform-admin-workspace/use-this-package/multi-machine-deployment:
-  en: 25eadfc8523ea923
-  zh: 1f4d72851356dbc0
+  en: 6674cc11bdeb7bd6
+  zh: 943aa51b4bdbb20d
 /deepseek-ai-iax-platform-admin-workspace/use-this-package/packaged-and-installed-deployments:
-  en: 2f5f16c571a3ae43
-  zh: 34dc6247e752bfac
+  en: cdb4fe160dce8323
+  zh: 6087c5e8e7ecb09e
 /deepseek-ai-iax-platform-admin-workspace/use-this-package/connect-user-reporters:
-  en: 8460eedf323fdaa9
-  zh: 2afc0d9d759766fc
+  en: be5703dadbd6d322
+  zh: 9570ef4c675cb85e
 /deepseek-ai-iax-platform-admin-workspace/dev-note:
   en: d7b700c3dab26b4d
   zh: 1f01cc0d1d32e98b
 /deepseek-ai-iax-platform-admin-workspace/known-limitations-and-deferred-work:
-  en: 5b4511669674686a
-  zh: e82cc46e00575157
+  en: 016a83d9828c13a4
+  zh: 60c4125b28df8983

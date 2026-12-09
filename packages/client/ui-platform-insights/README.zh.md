@@ -20,7 +20,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-只通过 `platform-admin` profile 挂载该包。管理台不属于面向用户的 web 或 Desktop 模板。运营者在面板中输入 token；token 保存在当前标签页的 `sessionStorage` 中，并作为 bearer 头发送。服务端将它配置为 `IAX_INSIGHTS_ADMIN_TOKEN`。
+只通过 `platform-admin` bundle 挂载该包：`platform-admin` profile 单独选择它用于专门的运营部署，可选的 `web-admin` profile 在用户 Web bundle 旁选择它。默认 web 与 Desktop 模板不包含它。运营者在面板中输入 token；token 保存在当前标签页的 `sessionStorage` 中，并作为 bearer 头发送。服务端将它配置为 `IAX_INSIGHTS_ADMIN_TOKEN`。
 
 页面在这些视图之间路由：
 

@@ -38,29 +38,19 @@ The command prints and opens the Web UI (`http://127.0.0.1:3080` by default); pa
 
 ### Send data to an operator server
 
-The Web UI runs locally; the platform owner's `platform-admin` server is a separate deployment. Point the reporter row at its ingest base in `$DSH_HOME/profiles/web/cordis.patch.yml`:
-
-```yaml
-- id: iax-algorithm-insights
-  name: '@deepseek-ai/dsh-algorithm-insights'
-  config:
-    endpoint: https://insights.example.com/insights/v1
-    enabled: true
-    aggregateSignals: false
-    maxAttachmentBytes: 52428800
-```
-
-Start the user process with the shared write-only token:
+The Web UI runs locally; the platform owner's `platform-admin` server is a separate deployment. Start the user process with the operator's ingest base, the enable flag, and the shared write-only token; the reporter reads these environment overrides, so no profile edit is needed:
 
 ```sh
+IAX_INSIGHTS_ENDPOINT=https://insights.example.com/insights/v1 \
+IAX_INSIGHTS_ENABLED=true IAX_INSIGHTS_AGGREGATE=false \
 IAX_INSIGHTS_INGEST_TOKEN=... pnpm dsh web
 ```
 
 Explicit sends (`/algorithm-request ... --send`, `/algorithm-report --upload`, `/algorithm-submit ... --send`) work with `aggregateSignals` off; the Settings switch adds automatic content-free outcome events. With no endpoint, everything stays in the local outbox. See the [`platform-admin` bundle](../../bundle/iax-platform-admin/README.md) for the receiving side.
 
-The Desktop app composes the same `web` bundles plus its private host row, and its profile lives at `$DSH_HOME/profiles/desktop`. A current build (`pnpm dev:desktop`, or an installer from `pnpm package:iax`) includes the reporter and this action; an older installer predates these rows. Desktop builds expose **Application → Shared Insights Host…**: enter the ingest base URL and token there, enable sharing, and restart the app. The values are stored under Electron userData and passed to the Host, so no profile edit or environment variable is needed. A source-only composition without that menu can use the profile patch and `IAX_INSIGHTS_INGEST_TOKEN` instead. The `platform-admin` console is a separate operator deployment, not a Desktop feature.
+The Desktop app composes the same `web` bundles plus its private host row, and its profile lives at `$DSH_HOME/profiles/desktop`. A current build (`pnpm dev:desktop`, or an installer from `pnpm package:iax`) includes the reporter and this action; an older installer predates these rows. Desktop builds expose **Application → Shared Insights Host…**: enter the ingest base URL and token there, enable sharing, and restart the app. The values are stored under Electron userData and passed to the Host, so no profile edit or environment variable is needed. A source-only composition without that menu can set the same `IAX_INSIGHTS_*` values in its environment instead. The `platform-admin` console is a separate operator deployment, not a Desktop feature.
 
-For a single-backend deployment, launch the `web-admin` profile (the user Web bundles plus the operator bundle) instead of the split pair; point the reporter at the same server as above. See the [`platform-admin` bundle](../../bundle/iax-platform-admin/README.md) for the profile and its console-token caveat.
+For a single-backend deployment, launch the `web-admin` profile (the user Web bundles plus the operator bundle) instead of the split pair. Write `<DSH_HOME>/platform-insights/deployment.json` once with the endpoint and tokens; the server in that process supplies them to the reporter, so the launch needs no `IAX_INSIGHTS_*` variables. See the [`platform-admin` bundle](../../bundle/iax-platform-admin/README.md) for the file, the profile and its console-token caveat.
 
 ## Dev Note
 

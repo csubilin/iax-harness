@@ -26,7 +26,7 @@ Mount the plugin in a tool-bearing profile. The deployment sets `endpoint` and `
 
 The receiving side is the `platform-admin` profile's insights server; see the [`platform-admin` bundle](../../bundle/iax-platform-admin/README.md) for the server launch, the shared ingest token, and the console that reads the stored demands.
 
-A shell can also supply deployment settings through `IAX_INSIGHTS_ENDPOINT`, `IAX_INSIGHTS_ENABLED`, `IAX_INSIGHTS_INGEST_TOKEN`, and `IAX_INSIGHTS_AGGREGATE`; these override the row values, so no profile edit is needed. The Desktop application uses them for its **Application → Shared Insights Host…** form.
+A shell can also supply deployment settings through `IAX_INSIGHTS_ENDPOINT`, `IAX_INSIGHTS_ENABLED`, `IAX_INSIGHTS_INGEST_TOKEN`, and `IAX_INSIGHTS_AGGREGATE`; these override the row values, so no profile edit is needed. When the reporter shares a process with the insights server (the `web-admin` profile), the server fills these variables from `<DSH_HOME>/platform-insights/deployment.json` instead, and the reporter reads them at send time. The Desktop application uses the same variables for its **Application → Shared Insights Host…** form.
 
 The outbox lives at `<workspace>/.iax/insights/outbox/` when the Session has a workspace, otherwise at `<DSH_HOME>/algorithm-insights/`. Reports are JSON files; events are one JSON object per line; submissions contain the copied files and a `submission.json`.
 

@@ -21,7 +21,7 @@ The console is a Client plugin contributed to the harness shell. It registers on
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the package only through the `platform-admin` profile. The console is not part of the user-facing web or Desktop templates. The operator enters the token in the panel; it is kept in `sessionStorage` for the tab and sent as a bearer header on each request. The token is configured on the server as `IAX_INSIGHTS_ADMIN_TOKEN`.
+Mount the package only through the `platform-admin` bundle: the `platform-admin` profile selects it alone for a dedicated operator deployment, and the opt-in `web-admin` profile selects it beside the user Web bundles. The default web and Desktop templates do not include it. The operator enters the token in the panel; it is kept in `sessionStorage` for the tab and sent as a bearer header on each request. The token is configured on the server as `IAX_INSIGHTS_ADMIN_TOKEN`.
 
 The page routes between these views:
 

@@ -77,6 +77,8 @@ Host face:
 - Registers `algorithm_report` and the three commands.
 - Builds reports and bundles, applies redaction and secret scanning, writes the outbox, and runs a retrying delivery queue. An upload is idempotent by `report_id`.
 - Registers the aggregate-signal setting through `configForms` and serves it in the General → Data settings group.
+- Reads `IAX_INSIGHTS_ENDPOINT`, `IAX_INSIGHTS_ENABLED`, `IAX_INSIGHTS_INGEST_TOKEN`, and `IAX_INSIGHTS_AGGREGATE` as overrides for row configuration, so a shell can supply deployment settings without a profile edit. The Desktop application's **Application → Shared Insights Host…** form uses them.
+- The insights server reads `<DSH_HOME>/platform-insights/deployment.json` at startup and fills those variables, plus its own tokens, only where the environment is unset. The shared `web-admin` process therefore starts with no `IAX_INSIGHTS_*` exports; the reporter reads the overrides at send time because the server row applies after it.
 
 Client face:
 
@@ -97,7 +99,7 @@ Commands are user-typed, so the second invocation is the authorization act. No c
 
 ### Server plugin
 
-`@deepseek-ai/iax-platform-insights` is a Host plugin mounted by the `platform-admin` profile. It:
+`@deepseek-ai/iax-platform-insights` is a Host plugin mounted by the `platform-admin` bundle; the dedicated `platform-admin` profile runs it alone, and the opt-in `web-admin` profile runs it beside the user Web bundles. It:
 
 - Opens the SQLite database at `<DSH_HOME>/platform-insights/insights.sqlite` with `node:sqlite`, WAL, and a versioned schema. Attachments and submission files live under `<DSH_HOME>/platform-insights/files/`.
 - Registers ingest routes on `ctx.webServer` under `/insights/v1/`:
@@ -118,7 +120,7 @@ The plugin can be mounted without the console for ingest-only deployments. It re
 
 ### Console plugin
 
-`@deepseek-ai/iax-platform-insights-console` is a Client plugin, mounted only by the `platform-admin` bundle:
+`@deepseek-ai/iax-platform-insights-console` is a Client plugin, mounted only by the `platform-admin` bundle; the opt-in `web-admin` profile mounts that bundle beside the user Web bundles:
 
 - Registers the `platform-insights` panel in the `main` keyed slot and one `sidebar.panellist` entry, following the plugin manager page pattern. It is absent from every profile that does not mount the bundle.
 - Routes between seven views: Overview, Reports, Errors, Demands, Submissions, Settings, Audit. List views fetch one `limit`/`offset` page at a time and report payloads open in a drawer.
@@ -195,7 +197,7 @@ The reporter row is added to `packages/bundle/iax/cordis.patch.yml`. The admin b
 
 ### Testing
 
-Unit tests cover classification, redaction, secret scanning, consent verification, report and bundle building, delivery retry, SQLite schema and aggregation, demand thresholds and per-day dedupe, ingest authentication and limits, submission validation and quarantine, deletion, and audit writes. Client tests cover the reporter's settings row and the tool-card action's report-question selection, plus the console's routing, paging, report drawer, and unauthorized state. End-to-end tests drive `/algorithm-report` through the shipped Web composition and boot the `platform-admin` profile against an ephemeral database. Snapshot tests update the model-visible tool descriptions, the new `algorithm_report` schema, and the TypeScript/Python SDK expected outputs in the same change.
+Unit tests cover classification, redaction, secret scanning, consent verification, report and bundle building, delivery retry, SQLite schema and aggregation, demand thresholds and per-day dedupe, ingest authentication and limits, submission validation and quarantine, deletion, and audit writes. Client tests cover the reporter's settings row and the tool-card action's report-question selection, plus the console's routing, paging, report drawer, and unauthorized state. The Desktop settings store, its environment mapping, and the reporter's environment delivery have unit tests. End-to-end coverage for `/algorithm-report` through the shipped Web composition and a `platform-admin` boot against an ephemeral database remains a repository follow-up. Snapshot tests update the model-visible tool descriptions, the new `algorithm_report` schema, and the TypeScript/Python SDK expected outputs in the same change.
 
 ### Implementation status
 

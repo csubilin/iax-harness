@@ -1,5 +1,5 @@
 ---
-description: "IAX 共享组装组合包：一次 profile 安装就把侧栏品牌、能力工坊与应用发布带入 dsh --profile 表层。"
+description: "IAX 共享组装组合包：一次 profile 安装就把侧栏品牌、能力工坊、应用发布与算法洞察报告器带入 dsh --profile 表层。"
 kind: "package-bundle"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 概述
 
-安装本组合包等于装齐平台级 IAX 插件：侧栏品牌、能力工坊与应用发布。本包自身不含代码；`cordis.patch.yml` 插入 `iax-brand`、`iax-capability-forge` 与 `iax-app-publisher` 三行，每行所属的包负责该插件。三个领域组合包——`@deepseek-ai/iam-mining-workspace`、`@deepseek-ai/iac-civil-workspace` 与 `@deepseek-ai/iaa-architecture-workspace`——安装读取各自原生数据的工具与视图。共享视图宿主与二维页面是独立的 `@deepseek-ai/iax-views` 组合包。`file:` 依赖只适合本地源码安装；发布到制品库时需要改为版本依赖。
+安装本组合包等于装齐平台级 IAX 插件：侧栏品牌、能力工坊、应用发布，以及算法洞察报告器与其 Client 面。本包自身不含代码；`cordis.patch.yml` 插入 `iax-brand`、`iax-capability-forge`、`iax-app-publisher`、`iax-algorithm-insights` 与 `iax-algorithm-insights-client` 五行，每行所属的包负责该插件。三个领域组合包——`@deepseek-ai/iam-mining-workspace`、`@deepseek-ai/iac-civil-workspace` 与 `@deepseek-ai/iaa-architecture-workspace`——安装读取各自原生数据的工具与视图。共享视图宿主与二维页面是独立的 `@deepseek-ai/iax-views` 组合包。`file:` 依赖只适合本地源码安装；发布到制品库时需要改为版本依赖。
 
 ## 目录
 
@@ -35,7 +35,7 @@ pnpm dsh plugin --profile web add <harness>/packages/bundle/iax
 
 ### 得到什么
 
-三个插入行：`iax-brand`（侧栏图标与名称）、`iax-capability-forge`（五个 `capability_*` 工具）与 `iax-app-publisher`（`iam_app_publish` 与 `dsh app publish` 命令）。打包后的 Desktop 通过环境变量指定工坊的 Python 半边与发布器的源码树；源码检出则回退到同级的 IAX 构建。
+插入的行：`iax-brand`（侧栏图标与名称）、`iax-capability-forge`（五个 `capability_*` 工具）、`iax-app-publisher`（`iam_app_publish` 与 `dsh app publish` 命令），以及 `iax-algorithm-insights` 与其 Client 行（报告器、outbox、`algorithm_report` 工具、三个命令、设置 → 通用 → 数据行与工具卡片报告操作）。打包后的 Desktop 通过环境变量指定工坊的 Python 半边与发布器的源码树；源码检出则回退到同级的 IAX 构建。报告器在部署指定 endpoint 前只写本地；桌面端可在 **应用 → 共享洞察主机…** 中设置 endpoint 与只写 token。
 
 -----
 
@@ -49,7 +49,7 @@ pnpm dsh plugin --profile web add <harness>/packages/bundle/iax
 <a id="further-exploration"></a>
 ## 进一步探索
 
-- [共享 IAX 插件](../../iax/README.zh.md)——本层安装的三个插件，以及领域桥接共用的目录库。
+- [共享 IAX 插件](../../iax/README.zh.md)——本层安装的插件，以及领域桥接共用的目录库。
 - [矿山组合包](../iam/README.zh.md)、[土木组合包](../iac/README.zh.md)与[建筑组合包](../iaa/README.zh.md)——与本层并列的领域层。
 - [组合包索引](../README.zh.md)——其他组合包及各自组合的内容。
 
@@ -69,7 +69,7 @@ pnpm dsh plugin --profile web add <harness>/packages/bundle/iax
 <a id="known-limitations-and-deferred-work"></a>
 
 - **组合包只适合检出内安装**——`file:` 依赖只能从本地源码检出安装；发布到制品库时须改为版本依赖。
-- **必须先构建平台**——缺少三个插件包的构建产物时，品牌、工坊与发布器无法使用。
+- **必须先构建平台**——缺少品牌、工坊、发布器与洞察包的构建产物时，相应功能无法使用。
 - **工坊与发布器仍使用 IAM 格式**——能力是 `.iax/workflows` 目录，发布的应用围绕 IAM 基础可执行文件。包是共享的，但土木与建筑数据目前还没有工作流或应用发布格式。
 - **视图宿主是独立的**——本组合包不插入视图行；profile 还需要 `@deepseek-ai/iax-views` 与一个领域组合包才有页面。
 

@@ -17,6 +17,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import { INSIGHTS_SCHEMA_VERSION } from '@deepseek-ai/dsh-insights-protocol'
 import z from '@deepseek-ai/schemastery'
+import { applyInsightsDeployment, readInsightsDeployment } from './deployment.ts'
 import { openDatabase } from './schema.ts'
 
 export { SCHEMA_VERSION } from './schema.ts'
@@ -589,6 +590,11 @@ export function apply(ctx: Context, config: Config = {}): void {
     githubTokenEnv: config.githubTokenEnv ?? 'GITHUB_TOKEN',
     githubLabels: config.githubLabels ?? 'algorithm-insights',
   }
+  applyInsightsDeployment(
+    readInsightsDeployment(home, ctx.logger),
+    resolved.ingestTokenEnv,
+    resolved.adminTokenEnv,
+  )
   const db = openDatabase(resolved.database)
   mkdirSync(resolved.filesDir, { recursive: true })
   const service: InsightsService = { db, config: resolved, logger: ctx.logger }

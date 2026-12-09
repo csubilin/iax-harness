@@ -25,7 +25,7 @@ kind: "package-reference"
 
 接收侧是 `platform-admin` profile 的洞察服务端；服务端启动、共享接收 token 与读取已存需求的管理台见 [`platform-admin` bundle](../../bundle/iax-platform-admin/README.zh.md)。
 
-外壳也可通过 `IAX_INSIGHTS_ENDPOINT`、`IAX_INSIGHTS_ENABLED`、`IAX_INSIGHTS_INGEST_TOKEN` 与 `IAX_INSIGHTS_AGGREGATE` 提供部署配置；它们覆盖行配置，因此无需编辑 profile。桌面端的 **应用 → 共享洞察主机…** 表单使用这些变量。
+外壳也可通过 `IAX_INSIGHTS_ENDPOINT`、`IAX_INSIGHTS_ENABLED`、`IAX_INSIGHTS_INGEST_TOKEN` 与 `IAX_INSIGHTS_AGGREGATE` 提供部署配置；它们覆盖行配置，因此无需编辑 profile。报告器与洞察服务端在同一进程时（`web-admin` profile），由服务端从 `<DSH_HOME>/platform-insights/deployment.json` 填充这些变量，报告器在发送时读取。桌面端的 **应用 → 共享洞察主机…** 表单使用同一组变量。
 
 会话有工作区时，outbox 位于 `<workspace>/.iax/insights/outbox/`；否则位于 `<DSH_HOME>/algorithm-insights/`。报告是 JSON 文件；事件每行一个 JSON 对象；提交目录包含复制的文件与 `submission.json`。
 

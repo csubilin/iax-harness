@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-服务端插件持有算法洞察的接收侧。它在 `ctx.webServer` 上注册 `/insights/v1/` 路由，把结果、报告、需求与提交存进 SQLite，每次写入后聚合错误簇与按用户计数的需求，并为管理台提供受 token 保护的 JSON API。它由 `platform-admin` profile 挂载，需要 web server。
+服务端插件持有算法洞察的接收侧。它在 `ctx.webServer` 上注册 `/insights/v1/` 路由，把结果、报告、需求与提交存进 SQLite，每次写入后聚合错误簇与按用户计数的需求，并为管理台提供受 token 保护的 JSON API。它由 `platform-admin` bundle 挂载：专门的 `platform-admin` profile 单独运行它，可选的 `web-admin` profile 在用户 Web bundle 旁运行它。它需要 web server。
 
 ## 目录
 
@@ -20,7 +20,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-行配置包括 `database`、`filesDir`、`demandDistinctUsers`、`demandWindowDays`、`retentionDays`、`maxFileBytes`、`maxSubmissionBytes`、`ingestRequestsPerMinute`、`adminRequestsPerMinute`、`notificationWebhook`，以及可选的 `githubOwner`/`githubRepo`/`githubTokenEnv`/`githubLabels`。接收 token 来自 `IAX_INSIGHTS_INGEST_TOKEN`；管理 token 来自 `IAX_INSIGHTS_ADMIN_TOKEN`。变量为空时两条路由都失败关闭。
+行配置包括 `database`、`filesDir`、`demandDistinctUsers`、`demandWindowDays`、`retentionDays`、`maxFileBytes`、`maxSubmissionBytes`、`ingestRequestsPerMinute`、`adminRequestsPerMinute`、`notificationWebhook`，以及可选的 `githubOwner`/`githubRepo`/`githubTokenEnv`/`githubLabels`。接收 token 来自 `IAX_INSIGHTS_INGEST_TOKEN`；管理 token 来自 `IAX_INSIGHTS_ADMIN_TOKEN`。变量为空时两条路由都失败关闭。启动时服务端还会读取 `<DSH_HOME>/platform-insights/deployment.json`：文件中的报告器 endpoint、启用标志、聚合偏好、接收 token 与管理 token 只在对应环境变量未设置时填充。这样共享的 `web-admin` 进程无需导出任何 `IAX_INSIGHTS_*` 变量。
 
 接收路由：
 

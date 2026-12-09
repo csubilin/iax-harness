@@ -77,6 +77,8 @@ Host 半边：
 - 注册 `algorithm_report` 与三个命令。
 - 构建报告与提交包，执行脱敏与密钥扫描，写入 outbox，并运行可重试的投递队列。上传按 `report_id` 幂等。
 - 通过 `configForms` 注册聚合信号设置，并在“通用 → 数据”设置组中提供。
+- 将 `IAX_INSIGHTS_ENDPOINT`、`IAX_INSIGHTS_ENABLED`、`IAX_INSIGHTS_INGEST_TOKEN` 与 `IAX_INSIGHTS_AGGREGATE` 作为行配置的覆盖值，使外壳无需编辑 profile 即可提供部署配置。桌面端的 **应用 → 共享洞察主机…** 表单使用这些变量。
+- 洞察服务端启动时读取 `<DSH_HOME>/platform-insights/deployment.json`，只在环境变量未设置时填充上述变量及其自身的两个 token。因此共享的 `web-admin` 进程启动时无需导出任何 `IAX_INSIGHTS_*` 变量；由于服务端行在报告器之后应用，报告器在发送时读取这些覆盖值。
 
 Client 半边：
 
@@ -97,7 +99,7 @@ Client 半边：
 
 ### Server plugin
 
-`@deepseek-ai/iax-platform-insights` 是由 `platform-admin` profile 挂载的 Host 插件。它：
+`@deepseek-ai/iax-platform-insights` 是由 `platform-admin` bundle 挂载的 Host 插件；专门的 `platform-admin` profile 单独运行它，可选的 `web-admin` profile 在用户 Web bundle 旁运行它。它：
 
 - 用 `node:sqlite` 打开 `<DSH_HOME>/platform-insights/insights.sqlite`，启用 WAL 与版本化 schema。附件与提交文件位于 `<DSH_HOME>/platform-insights/files/`。
 - 在 `ctx.webServer` 上注册 `/insights/v1/` 下的接收路由：
@@ -118,7 +120,7 @@ Client 半边：
 
 ### Console plugin
 
-`@deepseek-ai/iax-platform-insights-console` 是 Client 插件，只由 `platform-admin` bundle 挂载：
+`@deepseek-ai/iax-platform-insights-console` 是 Client 插件，只由 `platform-admin` bundle 挂载；可选的 `web-admin` profile 把该 bundle 与用户 Web bundle 一起挂载：
 
 - 按插件管理页模式，在 `main` keyed slot 注册 `platform-insights` 面板，并注册一个 `sidebar.panellist` 条目。未挂载该 bundle 的 profile 都没有它。
 - 在七个视图之间路由：概览、报告、错误、需求、提交、设置、审计。列表视图每次读取一页 `limit`/`offset`，报告载荷在抽屉中打开。
@@ -195,7 +197,7 @@ packages/bundle/iax-platform-admin/   @deepseek-ai/iax-platform-admin-workspace 
 
 ### Testing
 
-单元测试覆盖分类、脱敏、密钥扫描、授权校验、报告与提交包构建、投递重试、SQLite schema 与聚合、需求阈值与按天去重、接收认证与限制、提交校验与隔离、删除与审计写入。客户端测试覆盖报告器的设置行与工具卡片操作的报告问题选择，以及管理台的路由、分页、报告抽屉与未授权状态。端到端测试通过随产品交付的 Web 组合驱动 `/algorithm-report`，并针对临时数据库启动 `platform-admin` profile。快照测试在同一次变更中更新模型可见的工具描述、新的 `algorithm_report` schema 以及 TypeScript/Python SDK 的预期输出。
+单元测试覆盖分类、脱敏、密钥扫描、授权校验、报告与提交包构建、投递重试、SQLite schema 与聚合、需求阈值与按天去重、接收认证与限制、提交校验与隔离、删除与审计写入。客户端测试覆盖报告器的设置行与工具卡片操作的报告问题选择，以及管理台的路由、分页、报告抽屉与未授权状态。桌面端设置存储、其环境变量映射与报告器的环境投递有单元测试。通过随产品交付的 Web 组合驱动 `/algorithm-report`、并针对临时数据库启动 `platform-admin` 的端到端覆盖仍是仓库后续工作。快照测试在同一次变更中更新模型可见的工具描述、新的 `algorithm_report` schema 以及 TypeScript/Python SDK 的预期输出。
 
 ### 落地状态
 

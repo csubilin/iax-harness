@@ -193,7 +193,6 @@ function algorithmReportTool(config: Config) {
  */
 export function apply(ctx: Context, config: Config = {}): void {
   const delivery = deliveryOf(config)
-  const aggregateSignals = aggregateSignalsOf(config)
   const workspaces = new Set<string>()
 
   ctx.tools.register(algorithmReportTool(config))
@@ -212,13 +211,15 @@ export function apply(ctx: Context, config: Config = {}): void {
       classification,
     )
     void appendEvent(cwd, event)
-      .then(() => aggregateSignals ? flushEvents(cwd, delivery) : 0)
+      // Read at use time: the shared backend loads its deployment file after
+      // this row applies, and the environment is how the two rows meet.
+      .then(() => aggregateSignalsOf(config) ? flushEvents(cwd, delivery) : 0)
       .catch((error: unknown) => { ctx.logger.warn(error) })
   })
 
   ctx.effect(() => {
     const timer = setInterval(() => {
-      if (!aggregateSignals) return
+      if (!aggregateSignalsOf(config)) return
       for (const cwd of workspaces) {
         void flushEvents(cwd.length === 0 ? undefined : cwd, delivery)
           .catch((error: unknown) => { ctx.logger.warn(error) })

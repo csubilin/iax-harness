@@ -1,5 +1,5 @@
 ---
-description: "The shared IAX assembly bundle: one profile install brings the sidebar brand, the capability workshop and the app publisher into a dsh --profile surface."
+description: "The shared IAX assembly bundle: one profile install brings the sidebar brand, the capability workshop, the app publisher, and the algorithm insights reporter into a dsh --profile surface."
 kind: "package-bundle"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Installing this bundle installs the platform-wide IAX plugins: the sidebar brand, the capability forge and the app publisher. The package carries no code of its own; its `cordis.patch.yml` inserts the `iax-brand`, `iax-capability-forge` and `iax-app-publisher` rows, and each row's package owns that plugin. The domain bundles — `@deepseek-ai/iam-mining-workspace`, `@deepseek-ai/iac-civil-workspace` and `@deepseek-ai/iaa-architecture-workspace` — install the tools and views that read their own native data. The shared view host and the 2D page are the separate `@deepseek-ai/iax-views` bundle. The `file:` dependencies suit a local source install; a published bundle needs versioned dependencies instead.
+Installing this bundle installs the platform-wide IAX plugins: the sidebar brand, the capability forge, the app publisher, and the algorithm insights reporter with its Client face. The package carries no code of its own; its `cordis.patch.yml` inserts the `iax-brand`, `iax-capability-forge`, `iax-app-publisher`, `iax-algorithm-insights`, and `iax-algorithm-insights-client` rows, and each row's package owns that plugin. The domain bundles — `@deepseek-ai/iam-mining-workspace`, `@deepseek-ai/iac-civil-workspace` and `@deepseek-ai/iaa-architecture-workspace` — install the tools and views that read their own native data. The shared view host and the 2D page are the separate `@deepseek-ai/iax-views` bundle. The `file:` dependencies suit a local source install; a published bundle needs versioned dependencies instead.
 
 ## Table of Contents
 
@@ -35,7 +35,7 @@ The shipped `web` profile template lists this bundle beside `@deepseek-ai/iax-vi
 
 ### What you get
 
-The three inserted rows: `iax-brand` (sidebar mark and name), `iax-capability-forge` (the five `capability_*` tools) and `iax-app-publisher` (`iam_app_publish` and the `dsh app publish` command). The forge's Python half and the publisher's source trees are named by the packaged Desktop through environment variables; a source checkout falls back to the sibling IAX build.
+The inserted rows: `iax-brand` (sidebar mark and name), `iax-capability-forge` (the five `capability_*` tools), `iax-app-publisher` (`iam_app_publish` and the `dsh app publish` command), and `iax-algorithm-insights` plus its Client row (the reporter, the outbox, the `algorithm_report` tool, the three commands, the General → Data settings row, and the tool-card report action). The forge's Python half and the publisher's source trees are named by the packaged Desktop through environment variables; a source checkout falls back to the sibling IAX build. The reporter is local-only until a deployment names an endpoint; the Desktop app can set that endpoint and its write-only token from **Application → Shared Insights Host…**.
 
 -----
 
@@ -49,7 +49,7 @@ The three inserted rows: `iax-brand` (sidebar mark and name), `iax-capability-fo
 <a id="further-exploration"></a>
 ## Further Exploration
 
-- [The shared IAX packages](../../iax/README.md) — the three plugins this layer installs and the catalog library the domain bridges use.
+- [The shared IAX packages](../../iax/README.md) — the plugins this layer installs and the catalog library the domain bridges use.
 - [The Mining bundle](../iam/README.md), [the Civil bundle](../iac/README.md) and [the Architecture bundle](../iaa/README.md) — the domain layers this one sits beside.
 - [Bundle package map](../README.md) — the other bundles and what each one composes.
 
@@ -67,7 +67,7 @@ The bundle itself adds no request prefix; each inserted row's package owns any c
 ## Known Limitations and Deferred Work
 
 - **The bundle is checkout-local** — its `file:` dependencies install only from a local source checkout; publishing to an artifact repository requires versioned dependencies.
-- **The platform must be built first** — installing without the three plugin builds leaves the brand, forge and publisher unusable.
+- **The platform must be built first** — installing without the brand, forge, publisher, and insights package builds leaves those features unusable.
 - **The forge and publisher still speak the IAM format** — a capability is a `.iax/workflows` directory and a published app wraps an IAM base executable. The packages are shared, but Civil and Architecture data has no workflow or app-publish format yet.
 - **The view host is separate** — this bundle inserts no view row; a profile also needs `@deepseek-ai/iax-views` and a domain bundle for a page.
 
