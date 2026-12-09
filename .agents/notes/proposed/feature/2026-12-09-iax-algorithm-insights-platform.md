@@ -184,11 +184,11 @@ The ingest token comes from the environment, never from the profile file. The re
 ### Plugin topology and registration
 
 ```
-packages/iax/insights/protocol/     @deepseek-ai/iax-insights-protocol        library
-packages/iax/insights/reporter/     @deepseek-ai/iax-algorithm-insights       Host + Client plugin
-packages/iax/insights/server/       @deepseek-ai/iax-platform-insights        Host plugin
-packages/iax/insights/console/      @deepseek-ai/iax-platform-insights-console Client plugin
-packages/bundle/iax-platform-admin/ @deepseek-ai/iax-platform-admin-workspace bundle
+packages/insights/protocol/           @deepseek-ai/dsh-insights-protocol           library
+packages/insights/reporter/           @deepseek-ai/dsh-algorithm-insights          Host plugin
+packages/insights/server/             @deepseek-ai/dsh-platform-insights           Host plugin
+packages/client/ui-platform-insights/ @deepseek-ai/dsh-client-ui-platform-insights Client plugin
+packages/bundle/iax-platform-admin/   @deepseek-ai/iax-platform-admin-workspace    bundle
 ```
 
 The reporter row is added to `packages/bundle/iax/cordis.patch.yml`. The admin bundle's patch inserts the server and console rows. `PROFILE_TEMPLATES['platform-admin']` selects `@deepseek-ai/dsh-base`, `@deepseek-ai/dsh-web-app`, and `@deepseek-ai/iax-platform-admin-workspace`. The packages are listed in `packages/iax/manifest.json`, the bundle list, and the relevant test package lists. The `platform-admin` profile is launched with `dsh --profile platform-admin`; it is not added to the web or Desktop templates.
@@ -196,6 +196,12 @@ The reporter row is added to `packages/bundle/iax/cordis.patch.yml`. The admin b
 ### Testing
 
 Unit tests cover classification, redaction, secret scanning, consent verification, report and bundle building, delivery retry, SQLite schema and aggregation, demand thresholds and per-day dedupe, ingest authentication and limits, submission validation and quarantine, deletion, and audit writes. Client tests cover the reporter's settings row and tool-card action, the console's six views in empty/loading/unavailable/error states, review actions, and localized copy. End-to-end tests drive `/algorithm-report` through the shipped Web composition and boot the `platform-admin` profile against an ephemeral database. Snapshot tests update the model-visible tool descriptions, the new `algorithm_report` schema, and the TypeScript/Python SDK expected outputs in the same change.
+
+### Implementation status
+
+The first implementation ships `packages/insights/protocol`, `packages/insights/reporter`, `packages/insights/server`, `packages/client/ui-platform-insights`, and `packages/bundle/iax-platform-admin`. The shared platform bundle mounts the reporter; the `platform-admin` profile mounts the server and console.
+
+The shipped reporter writes a local JSONL outbox and resolves failures and consent from the canonical `tool/call`/`tool/result` pair instead of appending a plugin-record Session event; production code outside `packages/experimental/` may not write plugin records. The console reads a token-protected HTTP admin API rather than a Typert Remote, so the server package carries no generated Remote artifacts. The reporter's settings row edits `aggregateSignals`; report attachments and submission files transfer through the ingest routes and download through the admin route. The tool-card report action, per-view routing and pagination, a report detail drawer, rate limiting, and GitHub issue creation remain deferred.
 
 ## Alternatives considered
 

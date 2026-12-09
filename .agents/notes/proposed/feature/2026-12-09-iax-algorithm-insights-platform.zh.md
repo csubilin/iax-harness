@@ -184,11 +184,11 @@ config:
 ### Plugin topology and registration
 
 ```
-packages/iax/insights/protocol/     @deepseek-ai/iax-insights-protocol        library
-packages/iax/insights/reporter/     @deepseek-ai/iax-algorithm-insights       Host + Client plugin
-packages/iax/insights/server/       @deepseek-ai/iax-platform-insights        Host plugin
-packages/iax/insights/console/      @deepseek-ai/iax-platform-insights-console Client plugin
-packages/bundle/iax-platform-admin/ @deepseek-ai/iax-platform-admin-workspace bundle
+packages/insights/protocol/           @deepseek-ai/dsh-insights-protocol           library
+packages/insights/reporter/           @deepseek-ai/dsh-algorithm-insights          Host plugin
+packages/insights/server/             @deepseek-ai/dsh-platform-insights           Host plugin
+packages/client/ui-platform-insights/ @deepseek-ai/dsh-client-ui-platform-insights Client plugin
+packages/bundle/iax-platform-admin/   @deepseek-ai/iax-platform-admin-workspace    bundle
 ```
 
 报告器行加入 `packages/bundle/iax/cordis.patch.yml`。管理台 bundle 的 patch 插入服务端与管理台两行。`PROFILE_TEMPLATES['platform-admin']` 选择 `@deepseek-ai/dsh-base`、`@deepseek-ai/dsh-web-app` 与 `@deepseek-ai/iax-platform-admin-workspace`。这些包登记在 `packages/iax/manifest.json`、bundle 清单与相关测试包清单中。`platform-admin` profile 用 `dsh --profile platform-admin` 启动；不加入 web 或 Desktop 模板。
@@ -196,6 +196,12 @@ packages/bundle/iax-platform-admin/ @deepseek-ai/iax-platform-admin-workspace bu
 ### Testing
 
 单元测试覆盖分类、脱敏、密钥扫描、授权校验、报告与提交包构建、投递重试、SQLite schema 与聚合、需求阈值与按天去重、接收认证与限制、提交校验与隔离、删除与审计写入。客户端测试覆盖报告器的设置行与工具卡片操作，以及管理台六个视图的空、加载、不可用与错误状态、评审动作与本地化文案。端到端测试通过随产品交付的 Web 组合驱动 `/algorithm-report`，并针对临时数据库启动 `platform-admin` profile。快照测试在同一次变更中更新模型可见的工具描述、新的 `algorithm_report` schema 以及 TypeScript/Python SDK 的预期输出。
+
+### 落地状态
+
+第一版实现交付 `packages/insights/protocol`、`packages/insights/reporter`、`packages/insights/server`、`packages/client/ui-platform-insights` 与 `packages/bundle/iax-platform-admin`。共享平台 bundle 挂载报告器；`platform-admin` profile 挂载服务端与管理台。
+
+报告器写入本地 JSONL outbox，并从规范的 `tool/call`/`tool/result` 对解析失败与授权，而不是追加插件记录会话事件；`packages/experimental/` 之外的生产代码不得写插件记录。管理台读取受 token 保护的 HTTP 管理 API，而不是 Typert Remote，因此服务端包不携带生成的 Remote 产物。报告器的设置行编辑 `aggregateSignals`；报告附件与提交文件通过接收路由传输，并通过管理路由下载。工具卡片报告按钮、按视图拆分路由与分页、报告详情抽屉、限速与 GitHub issue 创建仍未实现。
 
 ## Alternatives considered
 

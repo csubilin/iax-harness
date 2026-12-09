@@ -543,6 +543,16 @@
       "@deepseek-ai/iax-algorithm-catalog": ["./packages/iax/algorithm-catalog/src/index.ts"],
       "@deepseek-ai/iac-algorithm-bridge": ["./packages/iax/iac/algorithm-bridge/src/index.ts"],
       "@deepseek-ai/iaa-algorithm-bridge": ["./packages/iax/iaa/algorithm-bridge/src/index.ts"],
+      // The insights package names do not match their directories, so the
+      // generated aliases cannot map them; these hand-written entries are the
+      // source-launch resolution the Cordis config gate requires.
+      "@deepseek-ai/dsh-insights-protocol": ["./packages/insights/protocol/src/index.ts"],
+      "@deepseek-ai/dsh-algorithm-insights": ["./packages/insights/reporter/src/index.ts"],
+      "@deepseek-ai/dsh-platform-insights": ["./packages/insights/server/src/index.ts"],
+      "@deepseek-ai/dsh-client-ui-platform-insights": ["./packages/client/ui-platform-insights/src/index.ts"],
+      "@deepseek-ai/dsh-client-ui-platform-insights/client": ["./packages/client/ui-platform-insights/src/client/index.ts"],
+      "@deepseek-ai/dsh-client-ui-algorithm-insights": ["./packages/client/ui-algorithm-insights/src/index.ts"],
+      "@deepseek-ai/dsh-client-ui-algorithm-insights/client": ["./packages/client/ui-algorithm-insights/src/client/index.ts"],
       // BEGIN generated package aliases — pnpm run gen-tsconfig-paths
       "@deepseek-ai/dsh-acp": ["./packages/acp/acp/src"],
       "@deepseek-ai/dsh-acp-app": ["./packages/bundle/acp-app/src"],

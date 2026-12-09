@@ -125,6 +125,7 @@
   },
   "devDependencies": {
     "@deepseek-ai/dsh-brand": "workspace:*",
+    "@deepseek-ai/iax-platform-admin-workspace": "workspace:*",
     "@deepseek-ai/iax-platform-workspace": "workspace:*",
     "@deepseek-ai/iam-mining-workspace": "workspace:*",
     "@deepseek-ai/iac-civil-workspace": "workspace:*",

@@ -1,0 +1,479 @@
+/** The platform insights console page: token entry, overview and three tables. */
+
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { PlatformInsightsKey } from './locales.ts'
+
+/** Console copy callable. */
+type Translate = (key: PlatformInsightsKey) => string
+
+/** One aggregated error cluster from the admin API. */
+interface ErrorCluster {
+  cluster_id: string
+  domain: string
+  algorithm: string | null
+  reason: string
+  error_code: string | null
+  event_count: number
+  distinct_users: number
+  status: string
+  last_seen: number
+}
+
+/** One aggregated demand from the admin API. */
+interface Demand {
+  demand_id: string
+  domain: string
+  operation: string | null
+  key_text: string | null
+  signal: string
+  event_count: number
+  distinct_users: number
+  status: string
+  last_seen: number
+}
+
+/** One submission from the admin API. */
+interface Submission {
+  submission_id: string
+  anonymous_id: string
+  domain: string
+  algorithm_id: string
+  operation: string | null
+  status: string
+  received_at: number
+  payload_json: string
+}
+
+/** One report from the admin API. */
+interface ReportRow {
+  report_id: string
+  received_at: number
+  anonymous_id: string
+  consent_scope: string
+  domain: string | null
+  algorithm: string | null
+  error_name: string | null
+  error_code: string | null
+  payload_json: string
+}
+
+/** One attachment listed by a report or one file listed by a submission. */
+interface FileRef {
+  name?: string
+  path?: string
+  sha256: string
+  bytes: number
+}
+
+/** The four admin reads the page renders together. */
+interface ConsoleData {
+  overview: {
+    outcomes: number
+    reports: number
+    error_clusters: number
+    demands: number
+    submissions: number
+  }
+  errors: ErrorCluster[]
+  demands: Demand[]
+  submissions: Submission[]
+  reports: ReportRow[]
+}
+
+/** Page props: the main slot plus this plugin's copy. */
+type PageProps = PropsRuntime<'main'> & PropsLocale<'platformInsights'>
+
+/** Saved token key; session-scoped so closing the tab forgets it. */
+const TOKEN_KEY = 'platform-insights.admin-token'
+
+/** Read the saved token without failing in a private window. */
+function savedToken(): string {
+  try {
+    return sessionStorage.getItem(TOKEN_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+/** Persist the token for this tab. */
+function rememberToken(token: string): void {
+  try {
+    sessionStorage.setItem(TOKEN_KEY, token)
+  } catch {
+    // Storage may be unavailable; the in-memory token still works.
+  }
+}
+
+/** One authorized admin GET. */
+async function get<T>(path: string, token: string): Promise<T> {
+  const response = await fetch(`/insights/v1/admin${path}`, {
+    headers: { authorization: `Bearer ${token}` },
+  })
+  if (response.status === 401 || response.status === 403) throw new Error('unauthorized')
+  if (!response.ok) throw new Error(`admin request failed (${response.status})`)
+  return await response.json() as T
+}
+
+/** One authorized admin POST. */
+async function post(path: string, token: string, body: unknown): Promise<void> {
+  const response = await fetch(`/insights/v1/admin${path}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+    body: JSON.stringify(body),
+  })
+  if (response.status === 401 || response.status === 403) throw new Error('unauthorized')
+  if (!response.ok) throw new Error(`admin request failed (${response.status})`)
+}
+
+/** A compact timestamp for a table cell. */
+function when(value: number): string {
+  return new Date(value).toISOString().replace('T', ' ').slice(0, 16)
+}
+
+/** Read the file list out of a stored report or submission payload. */
+function filesOf(payload: string, field: 'attachments' | 'files'): FileRef[] {
+  try {
+    const value: unknown = JSON.parse(payload)
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) return []
+    const list = (value as Record<string, unknown>)[field]
+    if (!Array.isArray(list)) return []
+    return list.flatMap((item) => {
+      if (item === null || typeof item !== 'object' || Array.isArray(item)) return []
+      const file = item as Record<string, unknown>
+      if (typeof file['sha256'] !== 'string' || typeof file['bytes'] !== 'number') return []
+      return [{
+        ...typeof file['name'] === 'string' ? { name: file['name'] } : {},
+        ...typeof file['path'] === 'string' ? { path: file['path'] } : {},
+        sha256: file['sha256'],
+        bytes: file['bytes'],
+      }]
+    })
+  } catch {
+    return []
+  }
+}
+
+/** Download one stored file through the token-protected admin route. */
+async function downloadFile(token: string, kind: 'report' | 'submission', id: string, file: FileRef): Promise<void> {
+  const params = new URLSearchParams({ kind, id, sha256: file.sha256 })
+  if (kind === 'submission' && file.path !== undefined) params.set('path', file.path)
+  const response = await fetch(`/insights/v1/admin/files?${params.toString()}`, {
+    headers: { authorization: `Bearer ${token}` },
+  })
+  if (!response.ok) return
+  const url = URL.createObjectURL(await response.blob())
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = file.name ?? file.path?.split('/').pop() ?? file.sha256.slice(0, 12)
+  anchor.click()
+  URL.revokeObjectURL(url)
+}
+
+/** Shared table cell style. */
+const cell = { padding: '6px 10px', borderBottom: '1px solid var(--vscode-panel-border, #3c3c3c)', textAlign: 'left' as const }
+/** Shared header cell style. */
+const head = { ...cell, fontWeight: 600, opacity: 0.8 }
+
+/** A small section heading. */
+function Section({ title, children }: { title: string; children: ReactNode }): ReactNode {
+  return (
+    <section style={{ marginTop: 24 }}>
+      <h2 style={{ fontSize: 14, fontWeight: 600, margin: '0 0 8px' }}>{title}</h2>
+      {children}
+    </section>
+  )
+}
+
+/** Render one demand row with its status action. */
+function DemandRow({ demand, token, t, reload }: {
+  demand: Demand
+  token: string
+  t: Translate
+  reload: () => void
+}): ReactNode {
+  const [status, setStatus] = useState(demand.status)
+  return (
+    <tr>
+      <td style={cell}>{demand.domain}</td>
+      <td style={cell}>{demand.key_text ?? demand.signal}</td>
+      <td style={cell}>{demand.distinct_users}</td>
+      <td style={cell}>{demand.event_count}</td>
+      <td style={cell}>{demand.status}</td>
+      <td style={cell}>{when(demand.last_seen)}</td>
+      <td style={cell}>
+        <select value={status} onChange={(event) => { setStatus(event.target.value) }}>
+          {(['open', 'planned', 'done', 'wontfix'] as const).map(value => (
+            <option key={value} value={value}>{t(value)}</option>
+          ))}
+        </select>
+        <button
+          type="button"
+          style={{ marginLeft: 6 }}
+          onClick={() => {
+            void post(`/demand-update?id=${encodeURIComponent(demand.demand_id)}`, token, { status })
+              .then(reload)
+          }}
+        >
+          {t('refresh')}
+        </button>
+      </td>
+    </tr>
+  )
+}
+
+/** Render one submission row with its file and review actions. */
+function SubmissionRow({ submission, token, t, reload }: {
+  submission: Submission
+  token: string
+  t: Translate
+  reload: () => void
+}): ReactNode {
+  const files = filesOf(submission.payload_json, 'files')
+  const review = (status: 'accepted' | 'rejected' | 'needs-review'): void => {
+    void post(`/submission-review?id=${encodeURIComponent(submission.submission_id)}`, token, { status })
+      .then(reload)
+  }
+  return (
+    <tr>
+      <td style={cell}>{submission.domain}</td>
+      <td style={cell}>{submission.algorithm_id}</td>
+      <td style={cell}>{submission.status}</td>
+      <td style={cell}>{when(submission.received_at)}</td>
+      <td style={cell}>
+        {files.map(file => (
+          <button
+            type="button"
+            key={file.path ?? file.sha256}
+            style={{ marginRight: 6 }}
+            onClick={() => { void downloadFile(token, 'submission', submission.submission_id, file) }}
+          >
+            {file.path ?? t('download')}
+          </button>
+        ))}
+      </td>
+      <td style={cell}>
+        <button type="button" onClick={() => { review('accepted') }}>{t('accept')}</button>
+        <button type="button" style={{ marginLeft: 6 }} onClick={() => { review('rejected') }}>{t('reject')}</button>
+        <button type="button" style={{ marginLeft: 6 }} onClick={() => { review('needs-review') }}>{t('needsReview')}</button>
+      </td>
+    </tr>
+  )
+}
+
+/** Render one report row with its attachment download buttons. */
+function ReportRowView({ report, token, t }: {
+  report: ReportRow
+  token: string
+  t: Translate
+}): ReactNode {
+  const files = filesOf(report.payload_json, 'attachments')
+  return (
+    <tr>
+      <td style={cell}>{report.domain ?? ''}</td>
+      <td style={cell}>{report.algorithm ?? ''}</td>
+      <td style={cell}>{report.consent_scope}</td>
+      <td style={cell}>{when(report.received_at)}</td>
+      <td style={cell}>
+        {files.map(file => (
+          <button
+            type="button"
+            key={file.name ?? file.sha256}
+            style={{ marginRight: 6 }}
+            onClick={() => { void downloadFile(token, 'report', report.report_id, file) }}
+          >
+            {file.name ?? t('download')}
+          </button>
+        ))}
+      </td>
+    </tr>
+  )
+}
+
+/**
+ * Render the console page.
+ * @param props - slot runtime plus this plugin's localized copy.
+ * @returns the panel content.
+ */
+export function PlatformInsightsPage({ t }: PageProps): ReactNode {
+  const [token, setToken] = useState(savedToken)
+  const [data, setData] = useState<ConsoleData | null>(null)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  const load = useCallback((value: string): void => {
+    if (value.trim().length === 0) return
+    setLoading(true)
+    setError('')
+    void Promise.all([
+      get<ConsoleData['overview']>('/overview', value),
+      get<{ errors: ErrorCluster[] }>('/errors', value),
+      get<{ demands: Demand[] }>('/demands', value),
+      get<{ submissions: Submission[] }>('/submissions', value),
+      get<{ reports: ReportRow[] }>('/reports', value),
+    ])
+      .then(([overview, errors, demands, submissions, reports]) => {
+        setData({
+          overview,
+          errors: errors.errors,
+          demands: demands.demands,
+          submissions: submissions.submissions,
+          reports: reports.reports,
+        })
+      })
+      .catch((failure: unknown) => {
+        setError(failure instanceof Error && failure.message === 'unauthorized' ? 'unauthorized' : 'unknownError')
+      })
+      .finally(() => { setLoading(false) })
+  }, [])
+
+  useEffect(() => {
+    if (token.trim().length > 0) load(token)
+    // Mount only: later loads are explicit, so typing a token never sends it.
+  }, [])
+
+  const reload = useCallback((): void => { load(token) }, [load, token])
+
+  return (
+    <div style={{ height: '100%', overflow: 'auto', padding: 24, fontSize: 13 }}>
+      <h1 style={{ fontSize: 18, fontWeight: 600, margin: 0 }}>{t('title')}</h1>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 12 }}>
+        <label htmlFor="platform-insights-token">{t('tokenLabel')}</label>
+        <input
+          id="platform-insights-token"
+          type="password"
+          value={token}
+          placeholder={t('tokenPlaceholder')}
+          onChange={(event) => {
+            setToken(event.target.value)
+            rememberToken(event.target.value)
+          }}
+          style={{ flex: 1, maxWidth: 420 }}
+        />
+        <button type="button" onClick={reload}>{t('refresh')}</button>
+      </div>
+      {token.trim().length === 0 ? <p style={{ opacity: 0.7 }}>{t('noToken')}</p> : null}
+      {loading ? <p style={{ opacity: 0.7 }}>{t('loading')}</p> : null}
+      {error.length > 0
+        ? <p style={{ color: '#f14c4c' }}>{error === 'unauthorized' ? t('unauthorized') : t('unknownError')}</p>
+        : null}
+      {data === null ? null : (
+        <>
+          <Section title={t('overview')}>
+            <div style={{ display: 'flex', gap: 24 }}>
+              {([
+                ['reports', data.overview.reports],
+                ['clusters', data.overview.error_clusters],
+                ['demands', data.overview.demands],
+                ['submissionCount', data.overview.submissions],
+                ['outcomes', data.overview.outcomes],
+              ] as const).map(([key, value]) => (
+                <div key={key}>
+                  <div style={{ fontSize: 20, fontWeight: 600 }}>{value}</div>
+                  <div style={{ opacity: 0.7 }}>{t(key)}</div>
+                </div>
+              ))}
+            </div>
+          </Section>
+
+          <Section title={t('reports')}>
+            {data.reports.length === 0 ? <p style={{ opacity: 0.7 }}>{t('empty')}</p> : (
+              <table style={{ borderCollapse: 'collapse', width: '100%' }}>
+                <thead>
+                  <tr>
+                    <th style={head}>{t('domain')}</th>
+                    <th style={head}>{t('algorithm')}</th>
+                    <th style={head}>{t('scope')}</th>
+                    <th style={head}>{t('received')}</th>
+                    <th style={head}>{t('files')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.reports.map(row => (
+                    <ReportRowView key={row.report_id} report={row} token={token} t={t} />
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </Section>
+
+          <Section title={t('errors')}>
+            {data.errors.length === 0 ? <p style={{ opacity: 0.7 }}>{t('empty')}</p> : (
+              <table style={{ borderCollapse: 'collapse', width: '100%' }}>
+                <thead>
+                  <tr>
+                    <th style={head}>{t('domain')}</th>
+                    <th style={head}>{t('algorithm')}</th>
+                    <th style={head}>{t('reason')}</th>
+                    <th style={head}>{t('code')}</th>
+                    <th style={head}>{t('distinctUsers')}</th>
+                    <th style={head}>{t('events')}</th>
+                    <th style={head}>{t('lastSeen')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.errors.map(row => (
+                    <tr key={row.cluster_id}>
+                      <td style={cell}>{row.domain}</td>
+                      <td style={cell}>{row.algorithm ?? ''}</td>
+                      <td style={cell}>{row.reason}</td>
+                      <td style={cell}>{row.error_code ?? ''}</td>
+                      <td style={cell}>{row.distinct_users}</td>
+                      <td style={cell}>{row.event_count}</td>
+                      <td style={cell}>{when(row.last_seen)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </Section>
+
+          <Section title={t('demands')}>
+            {data.demands.length === 0 ? <p style={{ opacity: 0.7 }}>{t('empty')}</p> : (
+              <table style={{ borderCollapse: 'collapse', width: '100%' }}>
+                <thead>
+                  <tr>
+                    <th style={head}>{t('domain')}</th>
+                    <th style={head}>{t('key')}</th>
+                    <th style={head}>{t('distinctUsers')}</th>
+                    <th style={head}>{t('events')}</th>
+                    <th style={head}>{t('status')}</th>
+                    <th style={head}>{t('lastSeen')}</th>
+                    <th style={head}>{t('actions')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.demands.map(row => (
+                    <DemandRow key={row.demand_id} demand={row} token={token} t={t} reload={reload} />
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </Section>
+
+          <Section title={t('submissions')}>
+            {data.submissions.length === 0 ? <p style={{ opacity: 0.7 }}>{t('empty')}</p> : (
+              <table style={{ borderCollapse: 'collapse', width: '100%' }}>
+                <thead>
+                  <tr>
+                    <th style={head}>{t('domain')}</th>
+                    <th style={head}>{t('algorithm')}</th>
+                    <th style={head}>{t('status')}</th>
+                    <th style={head}>{t('received')}</th>
+                    <th style={head}>{t('files')}</th>
+                    <th style={head}>{t('actions')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.submissions.map(row => (
+                    <SubmissionRow key={row.submission_id} submission={row} token={token} t={t} reload={reload} />
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </Section>
+        </>
+      )}
+    </div>
+  )
+}

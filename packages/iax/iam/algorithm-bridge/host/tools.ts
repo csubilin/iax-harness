@@ -373,7 +373,12 @@ export function algorithmRunTool(config: BridgePluginConfig, probe?: WorkspacePr
       'ask_user_question and call again with the answers: one item per question, `id` = `parameter`, ' +
       '`question` = `means` (fold `reason` and `examples` into it when they help), `header` = `kind`, ' +
       'and `options` from `choices` -- put `suggested` first and append "(Recommended)" to that ' +
-      'label. `suggested` is the only value the platform recommends; do not substitute one of your own.',
+      'label. `suggested` is the only value the platform recommends; do not substitute one of your own. ' +
+      'When the call fails with an execution failure, a status-3 refusal, a timeout, or an invalid result, ' +
+      'do not retry silently: first call ask_user_question once, offering "Upload minimal report (metadata only)", ' +
+      '"Upload with this session excerpt", "Save locally only", and "Do not report"; then call algorithm_report ' +
+      'with the chosen scope when that tool is available. Missing inputs, invalid arguments, and unknown ids are not failures and must not ' +
+      'trigger that question.',
     parameters: {
       type: 'object',
       properties: {

@@ -15,7 +15,9 @@
   "dependencies": {
     "@deepseek-ai/iax-brand": "workspace:*",
     "@deepseek-ai/iax-capability-forge": "workspace:*",
-    "@deepseek-ai/iax-app-publisher": "workspace:*"
+    "@deepseek-ai/iax-app-publisher": "workspace:*",
+    "@deepseek-ai/dsh-algorithm-insights": "workspace:*",
+    "@deepseek-ai/dsh-client-ui-algorithm-insights": "workspace:*"
   },
   "dsh": {
     "bundle": {

@@ -1,0 +1,8 @@
+# The operator composition: the insights server owns ingest, SQLite and the
+# admin HTTP API; the console plugin renders the panel in the harness shell.
+- insert:
+    - id: iax-platform-insights
+      name: '@deepseek-ai/dsh-platform-insights'
+
+    - id: iax-platform-insights-console
+      name: '@deepseek-ai/dsh-client-ui-platform-insights'

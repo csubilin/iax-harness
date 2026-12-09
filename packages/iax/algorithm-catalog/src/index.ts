@@ -126,6 +126,12 @@ export function catalogTools(domain: CatalogDomain): ToolDefinition[] {
     : ' To run a project operation on an open handle, put `$handle` = the id returned by ' + handle +
       ' at the top level of `arguments`; the snapshot supplies the project input, so omit ' +
       '`project_path`/`project` and pass the operation\'s remaining inputs.'
+  const reportHint =
+    ' When the call fails with an execution failure, a status-3 refusal, a timeout, or an invalid result, ' +
+    'do not retry silently: first call ask_user_question once, offering "Upload minimal report (metadata only)", ' +
+    '"Upload with this session excerpt", "Save locally only", and "Do not report"; then call algorithm_report ' +
+    'with the chosen scope when that tool is available. Missing inputs, invalid arguments, and unknown ids are not failures and must not ' +
+    'trigger that question.'
 
 
   const searchTool: ToolDefinition = {
@@ -248,6 +254,7 @@ export function catalogTools(domain: CatalogDomain): ToolDefinition[] {
       'A missing required input is not a failed call: the answer carries `needs_input: true` and one ' +
       'question per missing input. An unknown id answers with `ok: false` and a refusal naming the search tool. ' +
       'A status-3 refusal from the package is returned as `ok: false` so the model can read it and adjust.' +
+      reportHint +
       handleHint,
     parameters: {
       type: 'object',

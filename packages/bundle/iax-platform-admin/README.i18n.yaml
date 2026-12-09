@@ -1,0 +1,25 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/bundle/iax-platform-admin/README.md
+/:
+  en: 1c32cab017f7f91e
+  zh: 9d56e671764ffa9f
+/deepseek-ai-iax-platform-admin-workspace:
+  en: 920e17529d9ba7f9
+  zh: a07fd9e49d227e17
+/deepseek-ai-iax-platform-admin-workspace/summary:
+  en: 865fb5477e9cf68b
+  zh: 0b0461d5685942d4
+/deepseek-ai-iax-platform-admin-workspace/table-of-contents:
+  en: bb634c60bea32b51
+  zh: d71f04cc5b2ecf8f
+/deepseek-ai-iax-platform-admin-workspace/use-this-package:
+  en: be6a1d37da062c7f
+  zh: a53315e9466c673f
+/deepseek-ai-iax-platform-admin-workspace/dev-note:
+  en: 3fba14b5ebdd8d25
+  zh: 5c23342491f0bd50
+/deepseek-ai-iax-platform-admin-workspace/known-limitations-and-deferred-work:
+  en: 60a468e51ba502e7
+  zh: 51d88ba016186623

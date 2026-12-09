@@ -829,6 +829,9 @@ importers:
       '@deepseek-ai/iam-mining-workspace':
         specifier: workspace:*
         version: link:../../packages/bundle/iam
+      '@deepseek-ai/iax-platform-admin-workspace':
+        specifier: workspace:*
+        version: link:../../packages/bundle/iax-platform-admin
       '@deepseek-ai/iax-platform-workspace':
         specifier: workspace:*
         version: link:../../packages/bundle/iax
@@ -3253,6 +3256,12 @@ importers:
 
   packages/bundle/iax:
     dependencies:
+      '@deepseek-ai/dsh-algorithm-insights':
+        specifier: workspace:*
+        version: link:../../insights/reporter
+      '@deepseek-ai/dsh-client-ui-algorithm-insights':
+        specifier: workspace:*
+        version: link:../../client/ui-algorithm-insights
       '@deepseek-ai/iax-app-publisher':
         specifier: workspace:*
         version: link:../../iax/app-publisher
@@ -3262,6 +3271,15 @@ importers:
       '@deepseek-ai/iax-capability-forge':
         specifier: workspace:*
         version: link:../../iax/capability-forge
+
+  packages/bundle/iax-platform-admin:
+    dependencies:
+      '@deepseek-ai/dsh-client-ui-platform-insights':
+        specifier: workspace:*
+        version: link:../../client/ui-platform-insights
+      '@deepseek-ai/dsh-platform-insights':
+        specifier: workspace:*
+        version: link:../../insights/server
 
   packages/bundle/sdk-app:
     dependencies:
@@ -4705,6 +4723,36 @@ importers:
       '@testing-library/react':
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
+
+  packages/client/ui-algorithm-insights:
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@deepseek-ai/dsh-client-locale':
+        specifier: workspace:*
+        version: link:../locale
+      '@deepseek-ai/dsh-client-ui-layout':
+        specifier: workspace:*
+        version: link:../ui-layout
+      '@deepseek-ai/dsh-client-ui-primitives':
+        specifier: workspace:*
+        version: link:../ui-primitives
+      '@deepseek-ai/dsh-client-ui-renderer':
+        specifier: workspace:*
+        version: link:../ui-renderer
+      '@deepseek-ai/dsh-client-ui-settings':
+        specifier: workspace:*
+        version: link:../ui-settings
+      '@deepseek-ai/dsh-client-ui-slots':
+        specifier: workspace:*
+        version: link:../ui-slots
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -6249,6 +6297,36 @@ importers:
       react:
         specifier: ^19.3.1
         version: 19.3.1
+
+  packages/client/ui-platform-insights:
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@deepseek-ai/dsh-client-locale':
+        specifier: workspace:*
+        version: link:../locale
+      '@deepseek-ai/dsh-client-ui-layout':
+        specifier: workspace:*
+        version: link:../ui-layout
+      '@deepseek-ai/dsh-client-ui-primitives':
+        specifier: workspace:*
+        version: link:../ui-primitives
+      '@deepseek-ai/dsh-client-ui-renderer':
+        specifier: workspace:*
+        version: link:../ui-renderer
+      '@deepseek-ai/dsh-client-ui-sidebar':
+        specifier: workspace:*
+        version: link:../ui-sidebar
+      '@deepseek-ai/dsh-client-ui-slots':
+        specifier: workspace:*
+        version: link:../ui-slots
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
 
   packages/client/ui-plugin-manager:
     dependencies:
@@ -17428,6 +17506,59 @@ importers:
       '@deepseek-ai/dsh-home-paths':
         specifier: workspace:*
         version: link:../../util/home-paths
+
+  packages/insights/protocol:
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+
+  packages/insights/reporter:
+    dependencies:
+      '@deepseek-ai/dsh-anonymous-user-id':
+        specifier: workspace:*
+        version: link:../../identity/anonymous-user-id
+      '@deepseek-ai/dsh-commands':
+        specifier: workspace:*
+        version: link:../../interaction/commands
+      '@deepseek-ai/dsh-insights-protocol':
+        specifier: workspace:*
+        version: link:../protocol
+      '@deepseek-ai/dsh-llm':
+        specifier: workspace:*
+        version: link:../../llm/llm
+      '@deepseek-ai/dsh-session':
+        specifier: workspace:*
+        version: link:../../core/session
+      '@deepseek-ai/dsh-tools':
+        specifier: workspace:*
+        version: link:../../core/tools
+      '@deepseek-ai/dsh-user-questions':
+        specifier: workspace:*
+        version: link:../../interaction/user-questions
+      '@deepseek-ai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+
+  packages/insights/server:
+    dependencies:
+      '@deepseek-ai/dsh-insights-protocol':
+        specifier: workspace:*
+        version: link:../protocol
+      '@deepseek-ai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@deepseek-ai/dsh-host-webserver':
+        specifier: workspace:*
+        version: link:../../host/webserver
 
   packages/interaction/action-cards:
     dependencies:

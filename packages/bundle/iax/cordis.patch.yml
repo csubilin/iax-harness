@@ -22,3 +22,9 @@
 
     - id: iax-app-publisher
       name: '@deepseek-ai/iax-app-publisher'
+
+    - id: iax-algorithm-insights
+      name: '@deepseek-ai/dsh-algorithm-insights'
+
+    - id: iax-algorithm-insights-client
+      name: '@deepseek-ai/dsh-client-ui-algorithm-insights'

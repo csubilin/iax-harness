@@ -1,0 +1,66 @@
+---
+description: "平台洞察 Host 插件：认证接收路由、SQLite 存储、错误簇、不同用户需求聚合、提交记录、webhook 通知与管理 JSON API。"
+kind: "package-reference"
+---
+
+# @deepseek-ai/dsh-platform-insights
+
+[English](README.md) | 中文
+
+## 概述
+
+服务端插件持有算法洞察的接收侧。它在 `ctx.webServer` 上注册 `/insights/v1/` 路由，把结果、报告、需求与提交存进 SQLite，每次写入后聚合错误簇与按用户计数的需求，并为管理台提供受 token 保护的 JSON API。它由 `platform-admin` profile 挂载，需要 web server。
+
+## 目录
+
+- [使用本包](#use-this-package)
+- [开发备注](#dev-note)
+- [已知限制与延期工作](#known-limitations-and-deferred-work)
+
+<a id="use-this-package"></a>
+## 使用本包
+
+行配置包括 `database`、`filesDir`、`demandDistinctUsers`、`demandWindowDays`、`retentionDays` 与 `notificationWebhook`。接收 token 来自 `IAX_INSIGHTS_INGEST_TOKEN`；管理 token 来自 `IAX_INSIGHTS_ADMIN_TOKEN`。变量为空时两条路由都失败关闭。
+
+接收路由：
+
+| 路由 | 请求体 |
+|---|---|
+| `POST /insights/v1/events` | `{ events: AlgorithmOutcomeEvent[] }` |
+| `POST /insights/v1/reports` | `{ report: AlgorithmReport }` |
+| `POST /insights/v1/demands` | `{ demand: AlgorithmDemand }` |
+| `POST /insights/v1/submissions` | `{ submission: AlgorithmSubmission }` |
+| `PUT /insights/v1/reports/files?id=&sha256=&name=` | 原始附件字节 |
+| `PUT /insights/v1/submissions/files?id=&path=&sha256=` | 原始提交文件字节 |
+| `GET /insights/v1/health` | 无需认证 |
+
+管理路由，均携带管理 token：
+
+| 路由 | 效果 |
+|---|---|
+| `GET /insights/v1/admin/overview` | 各表计数 |
+| `GET /insights/v1/admin/reports` | 最近 200 份报告及载荷 |
+| `GET /insights/v1/admin/errors` | 最近 200 个错误簇 |
+| `GET /insights/v1/admin/demands` | 按不同用户排序的最近 200 个需求 |
+| `GET /insights/v1/admin/submissions` | 最近 200 个提交 |
+| `GET /insights/v1/admin/files?kind=&id=&sha256=&path=` | 已存储的报告附件或提交文件 |
+| `POST /insights/v1/admin/demand-update?id=` | 把 `{status}` 设为 `open`、`planned`、`done` 或 `wontfix` |
+| `POST /insights/v1/admin/submission-review?id=` | 把 `{status}` 设为 `accepted`、`rejected` 或 `needs-review` |
+| `POST /insights/v1/admin/delete` | 删除一个 `{anonymous_id}` |
+
+需求在窗口内不同匿名用户数达到 `demandDistinctUsers` 时转为 open；每个新 open 需求与每个新错误簇各发送一次 webhook 通知。`delete` 删除该身份的行并重算两个不同用户计数。
+
+<a id="dev-note"></a>
+## 开发备注
+
+`apply` 通过 `ctx.effect` 持有数据库、每条路由与两个定时器，因此销毁该行会关闭监听与数据库。`ingestEvent` 与服务接口为测试导出；生产调用只经过路由。
+
+<a id="known-limitations-and-deferred-work"></a>
+## 已知限制与延期工作
+
+- **文件只存储，不预览。** 报告附件与提交文件写入 `filesDir` 并逐个提供；没有预览、批量归档或病毒扫描。
+- **SQLite 只有一个写者。** 同步驱动会在每次写入时阻塞事件循环；预期接收量很低。
+- **没有 Typert Remote。** 管理台使用受 token 保护的 HTTP 管理 API，因此服务端不发布 Cordis 服务。
+- **通知只有单个 webhook。** GitHub issue 创建、重试与投递回执尚未实现。
+- **保留期只删除原始结果与报告。** 聚合行会保留，删除定时器每天运行一次。
+- **除请求体与批量限制外没有限速器。** 部署应把接收路由放在反向代理之后。

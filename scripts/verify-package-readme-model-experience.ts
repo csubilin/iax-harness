@@ -32,6 +32,11 @@ interface SentenceContract {
 const NO_MODEL_EXPERIENCE_SECTION: Readonly<Record<string, string>> = {
   'packages/iax/algorithm-catalog': 'The package only builds tool definitions from caller-supplied catalogs; the domain bridges own every model-facing schema and description.',
   'packages/iax/brand': 'The package only occupies the sidebar brand slots; it registers no tool, prompt section, or model input.',
+  'packages/insights/protocol': 'The package only defines wire and storage records; the reporter, server, and console own every model-facing use.',
+  'packages/insights/server': 'The Host plugin ingests and aggregates operator data; it registers no tool or prompt text.',
+  'packages/client/ui-platform-insights': 'The Client panel renders operator data in the browser and registers no tool or prompt text.',
+  'packages/client/ui-algorithm-insights': 'The Client settings row edits one Host config switch and registers no tool or prompt text.',
+  'packages/bundle/iax-platform-admin': 'The bundle only composes the Host server and Client panel; the composed packages own any model-facing contribution.',
   'packages/fs/fs-patch': 'The pure library only parses caller-supplied patch text and applies hunks to text; consumers own tools, execution, capture, and model output.',
   'packages/util/file-drag': 'The package resolves export names and declares native file operations; it does not construct model input.',
   'packages/core/scope': 'The package is a model-agnostic registration and lifecycle primitive; model-facing consumers own any context selection.',
