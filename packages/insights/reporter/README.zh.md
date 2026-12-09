@@ -23,7 +23,13 @@ kind: "package-reference"
 
 在带工具的 profile 中挂载该插件。部署在行配置中设置 `endpoint` 与 `enabled`；只写 token 在发送时从 `IAX_INSIGHTS_INGEST_TOKEN` 读取，绝不会写进 profile。`aggregateSignals: true` 开启无内容事件队列；不开启时事件只留在本地。`maxAttachmentBytes` 限制单次报告里用户选择的文件。
 
+接收侧是 `platform-admin` profile 的洞察服务端；服务端启动、共享接收 token 与读取已存需求的管理台见 [`platform-admin` bundle](../../bundle/iax-platform-admin/README.zh.md)。
+
+外壳也可通过 `IAX_INSIGHTS_ENDPOINT`、`IAX_INSIGHTS_ENABLED`、`IAX_INSIGHTS_INGEST_TOKEN` 与 `IAX_INSIGHTS_AGGREGATE` 提供部署配置；它们覆盖行配置，因此无需编辑 profile。桌面端的 **应用 → 共享洞察主机…** 表单使用这些变量。
+
 会话有工作区时，outbox 位于 `<workspace>/.iax/insights/outbox/`；否则位于 `<DSH_HOME>/algorithm-insights/`。报告是 JSON 文件；事件每行一个 JSON 对象；提交目录包含复制的文件与 `submission.json`。
+
+将该行与 `@deepseek-ai/dsh-client-ui-algorithm-insights` 配对，可获得“设置 → 通用 → 数据”行与工具卡片上的“报告此问题”操作。这两个包是工作区私有的；随产品交付的 `web` profile 通过共享 IAX 平台 bundle 获得它们，因此从源码检出处执行 `pnpm install && pnpm run build`，再运行 `pnpm dsh web`。
 
 命令：
 
@@ -58,7 +64,7 @@ kind: "package-reference"
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与延期工作
 
-- **算法工具卡片操作尚未实现。** 设置行编辑 `aggregateSignals`；附件上限仍是行配置。
+- **工具卡片操作位于 Client 包。** `@deepseek-ai/dsh-client-ui-algorithm-insights` 渲染设置行与“报告此问题”操作；本 Host 包持有工具、命令与 outbox。
 - **每条记录的上传是整体成功或整体失败。** 报告或提交清单先发送；某个文件失败会让整条记录留在 outbox 中等待重试。
 - **聚合信号关闭时本地事件会累积。** JSONL 文件目前没有轮转。
 - **没有插件记录会话事件。** 该插件不追加 `algorithm/outcome` 事件，因为 `packages/experimental/` 之外的生产代码不得写插件记录；工具改为扫描规范的 `tool/call` 与 `tool/result` 对。

@@ -191,7 +191,7 @@ packages/client/ui-platform-insights/ @deepseek-ai/dsh-client-ui-platform-insigh
 packages/bundle/iax-platform-admin/   @deepseek-ai/iax-platform-admin-workspace    bundle
 ```
 
-报告器行加入 `packages/bundle/iax/cordis.patch.yml`。管理台 bundle 的 patch 插入服务端与管理台两行。`PROFILE_TEMPLATES['platform-admin']` 选择 `@deepseek-ai/dsh-base`、`@deepseek-ai/dsh-web-app` 与 `@deepseek-ai/iax-platform-admin-workspace`。这些包登记在 `packages/iax/manifest.json`、bundle 清单与相关测试包清单中。`platform-admin` profile 用 `dsh --profile platform-admin` 启动；不加入 web 或 Desktop 模板。
+报告器行加入 `packages/bundle/iax/cordis.patch.yml`。管理台 bundle 的 patch 插入服务端与管理台两行。`PROFILE_TEMPLATES['platform-admin']` 选择 `@deepseek-ai/dsh-base`、`@deepseek-ai/dsh-web-app` 与 `@deepseek-ai/iax-platform-admin-workspace`。这些包登记在 `packages/iax/manifest.json`、bundle 清单与相关测试包清单中。`platform-admin` profile 用 `dsh --profile platform-admin` 启动；不加入默认 web 或 Desktop 模板。另有一个 `web-admin` 模板，选择完整的 `web` bundle 列表加上 `@deepseek-ai/iax-platform-admin-workspace`，用于单后端部署；此时管理台对每个用户可见，管理 token 仍保护其数据。
 
 ### Testing
 
@@ -199,9 +199,9 @@ packages/bundle/iax-platform-admin/   @deepseek-ai/iax-platform-admin-workspace 
 
 ### 落地状态
 
-第一版实现交付 `packages/insights/protocol`、`packages/insights/reporter`、`packages/insights/server`、`packages/client/ui-platform-insights` 与 `packages/bundle/iax-platform-admin`。共享平台 bundle 挂载报告器；`platform-admin` profile 挂载服务端与管理台。
+第一版实现交付 `packages/insights/protocol`、`packages/insights/reporter`、`packages/insights/server`、`packages/client/ui-platform-insights` 与 `packages/bundle/iax-platform-admin`。共享平台 bundle 挂载报告器；`platform-admin` profile 挂载服务端与管理台，可选的 `web-admin` profile 为单后端部署同时挂载用户 web bundle 与管理 bundle。
 
-报告器写入本地 JSONL outbox，并从规范的 `tool/call`/`tool/result` 对解析失败与授权，而不是追加插件记录会话事件；`packages/experimental/` 之外的生产代码不得写插件记录。管理台读取受 token 保护的 HTTP 管理 API，而不是 Typert Remote，因此服务端包不携带生成的 Remote 产物。报告器的设置行编辑 `aggregateSignals`；报告附件与提交文件通过接收路由传输，并通过管理路由下载。限速、可选的 GitHub issue 创建、提交结构校验、随身份删除文件以及管理台的设置/审计视图已实现。报告器的 Client 面注册了工具卡片报告操作：它重新打开仍可回答的报告问题，自身从不上传；管理台在七个视图之间路由，每个列表通过 `limit`/`offset` 分页，并在抽屉中打开报告载荷。
+报告器写入本地 JSONL outbox，并从规范的 `tool/call`/`tool/result` 对解析失败与授权，而不是追加插件记录会话事件；`packages/experimental/` 之外的生产代码不得写插件记录。管理台读取受 token 保护的 HTTP 管理 API，而不是 Typert Remote，因此服务端包不携带生成的 Remote 产物。报告器的设置行编辑 `aggregateSignals`；报告附件与提交文件通过接收路由传输，并通过管理路由下载。限速、可选的 GitHub issue 创建、提交结构校验、随身份删除文件以及管理台的设置/审计视图已实现。报告器的 Client 面注册了工具卡片报告操作：它重新打开仍可回答的报告问题，自身从不上传；管理台在七个视图之间路由，每个列表通过 `limit`/`offset` 分页，并在抽屉中打开报告载荷。桌面端的“应用”菜单提供 **共享洞察主机…**，把 endpoint 与只写 token 存在 Harness profile 之外，并以 `IAX_INSIGHTS_*` 注入其 Host。
 
 ## Alternatives considered
 
@@ -229,7 +229,7 @@ packages/bundle/iax-platform-admin/   @deepseek-ai/iax-platform-admin-workspace 
 - `algorithm_report` 把脱敏报告写入 `.iax/insights/outbox/reports/`；配置了端点且范围为上传时到达服务端，重复 `report_id` 只接受一次。
 - 零结果检索与未知 id 各产生一个缺口信号。开启聚合信号后，三十天内三个不同匿名用户创建一个 open 需求并发送一次通知；两个用户不创建。
 - `/algorithm-submit` 预览确切文件，并拒绝逃逸路径、缺失许可声明或密钥发现；服务端存储提交包，在服务端进程之外校验，管理台可以评审。
-- `platform-admin` profile 显示概览、报告、错误、需求、提交、设置与审计；web 与 Desktop profile 都不显示。删除匿名 id 会移除其行与文件，并保持聚合计数正确。
+- `platform-admin` profile 显示概览、报告、错误、需求、提交、设置与审计；默认 web 与 Desktop profile 都不显示，而可选的 `web-admin` profile 在用户 Web UI 旁显示它们。删除匿名 id 会移除其行与文件，并保持聚合计数正确。
 - 协议、报告器、服务端、管理台、bundle 与 profile 包都能构建、类型检查、lint，并通过单元、客户端与端到端测试；工具描述快照与 SDK 预期输出同步更新。
 - 完整能力通过 `dsh --profile platform-admin` 启动，且不存在新的 `apps/` 入口或独立服务端可执行文件。
 

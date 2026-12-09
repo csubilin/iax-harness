@@ -88,10 +88,22 @@ export async function writeSubmissionFile(
   return path
 }
 
-/** The endpoint with no trailing slash, or undefined when delivery is off. */
+/** Read one boolean environment override, or undefined when unset. */
+function environmentFlag(name: string): boolean | undefined {
+  const value = process.env[name]
+  if (value === undefined) return undefined
+  return value === '1' || value.toLowerCase() === 'true'
+}
+
+/**
+ * The endpoint with no trailing slash, or undefined when delivery is off.
+ * The Desktop shell can supply the deployment settings through the environment
+ * instead of the profile row: `IAX_INSIGHTS_ENDPOINT` names the ingest base and
+ * `IAX_INSIGHTS_ENABLED=true` turns delivery on.
+ */
 function deliveryEndpoint(config: DeliveryConfig): string | undefined {
-  if (config.enabled !== true) return undefined
-  const endpoint = config.endpoint?.trim() ?? ''
+  if (config.enabled !== true && environmentFlag('IAX_INSIGHTS_ENABLED') !== true) return undefined
+  const endpoint = config.endpoint?.trim() || process.env.IAX_INSIGHTS_ENDPOINT?.trim() || ''
   if (endpoint.length === 0) return undefined
   return endpoint.replace(/\/+$/u, '')
 }

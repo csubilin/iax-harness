@@ -24,10 +24,50 @@ kind: "package-reference"
 
 通过 `@deepseek-ai/iax-platform-workspace` 与 `@deepseek-ai/dsh-algorithm-insights` 一起挂载该包。报告器的 Host 表单被服务时，该行出现。表单就绪且可写之前开关保持禁用。Host 表单命名空间是 `iax-algorithm-insights` 行 id，编辑字段是 `aggregateSignals`。
 
+### 启动并查看操作
+
+该操作随面向用户的 `web` profile 通过共享 IAX 平台 bundle 一起提供。这些包是工作区私有的，因此从源码检出处启动：
+
+```sh
+pnpm install
+pnpm run build
+pnpm dsh web
+```
+
+命令会打印并打开 Web UI（默认 `http://127.0.0.1:3080`）；传入 `--no-open` 只打印 URL。当失败的 `iaa_algorithm_run`、`iac_algorithm_run` 或 `iam_algorithm_run` 结果存在，且模型的报告问题仍可回答时，操作会显示在卡片下方。先用问题面板自己的关闭按钮收起面板，再点击失败卡片下的“报告此问题”即可重新打开。该操作从不上传；答案仍经过 `algorithm_report`。
+
+### 向运营服务端发送数据
+
+Web UI 在本地运行；平台所有者的 `platform-admin` 服务端是另一个部署。在 `$DSH_HOME/profiles/web/cordis.patch.yml` 中把报告器行指向它的接收基地址：
+
+```yaml
+- id: iax-algorithm-insights
+  name: '@deepseek-ai/dsh-algorithm-insights'
+  config:
+    endpoint: https://insights.example.com/insights/v1
+    enabled: true
+    aggregateSignals: false
+    maxAttachmentBytes: 52428800
+```
+
+用共享的只写 token 启动用户进程：
+
+```sh
+IAX_INSIGHTS_INGEST_TOKEN=... pnpm dsh web
+```
+
+显式发送（`/algorithm-request ... --send`、`/algorithm-report --upload`、`/algorithm-submit ... --send`）在关闭 `aggregateSignals` 时也会工作；设置开关额外开启自动的无内容结果事件。没有 endpoint 时，所有内容都留在本地 outbox。接收侧见 [`platform-admin` bundle](../../bundle/iax-platform-admin/README.zh.md)。
+
+桌面端组合相同的 `web` bundle 加自己的私有 host 行，其 profile 位于 `$DSH_HOME/profiles/desktop`。因此用当前源码构建的桌面端（`pnpm dev:desktop`，或 `pnpm package:iax` 生成的安装包）也包含报告器与该操作；旧的安装包不含这些行。桌面端构建提供 **应用 → 共享洞察主机…**：在其中填写接收基地址与 token，启用共享并重启应用即可。配置保存在 Electron userData 下并传给 Host，不需要编辑 profile 或设置环境变量。没有该菜单的纯源码 Web 组合仍可使用 profile patch 与 `IAX_INSIGHTS_INGEST_TOKEN`。`platform-admin` 管理台是独立的运营部署，不是桌面端功能。
+
+若采用单后端部署，可启动 `web-admin` profile（用户 web bundle 加运营 bundle），而不是拆分成两套；把报告器指向同一个服务端即可。profile 与其管理 token 注意事项见 [`platform-admin` bundle](../../bundle/iax-platform-admin/README.zh.md)。
+
+<a id="dev-note"></a>
 ## 开发备注
 
 该行使用 `ctx.configForms.whileServed([...])`，因此不会针对 Host 尚未挂载的表单注册。写入失败时，已接受的值保持可见；没有乐观状态，也没有 toast。
 
+<a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与延期工作
 
 - **只暴露聚合信号。** 逐报告授权仍留在 `ask_user_question` 流程中。

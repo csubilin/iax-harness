@@ -68,6 +68,13 @@ function sha256(value: string): string {
   return createHash('sha256').update(value).digest('hex')
 }
 
+/** Automatic content-free signals, with the Desktop shell's environment override. */
+function aggregateSignalsOf(config: Config): boolean {
+  const override = process.env.IAX_INSIGHTS_AGGREGATE
+  if (override !== undefined) return override === '1' || override.toLowerCase() === 'true'
+  return config.aggregateSignals === true
+}
+
 /** Delivery settings resolved from one row. */
 function deliveryOf(config: Config): DeliveryConfig {
   return {
@@ -186,6 +193,7 @@ function algorithmReportTool(config: Config) {
  */
 export function apply(ctx: Context, config: Config = {}): void {
   const delivery = deliveryOf(config)
+  const aggregateSignals = aggregateSignalsOf(config)
   const workspaces = new Set<string>()
 
   ctx.tools.register(algorithmReportTool(config))
@@ -204,13 +212,13 @@ export function apply(ctx: Context, config: Config = {}): void {
       classification,
     )
     void appendEvent(cwd, event)
-      .then(() => config.aggregateSignals === true ? flushEvents(cwd, delivery) : 0)
+      .then(() => aggregateSignals ? flushEvents(cwd, delivery) : 0)
       .catch((error: unknown) => { ctx.logger.warn(error) })
   })
 
   ctx.effect(() => {
     const timer = setInterval(() => {
-      if (config.aggregateSignals !== true) return
+      if (!aggregateSignals) return
       for (const cwd of workspaces) {
         void flushEvents(cwd.length === 0 ? undefined : cwd, delivery)
           .catch((error: unknown) => { ctx.logger.warn(error) })

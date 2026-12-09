@@ -24,7 +24,13 @@ The reporter watches `tools/result`, classifies algorithm outcomes without parsi
 
 Mount the plugin in a tool-bearing profile. The deployment sets `endpoint` and `enabled` in the row; the write-only token is read from `IAX_INSIGHTS_INGEST_TOKEN` at send time and is never written to the profile. `aggregateSignals: true` enables the content-free event queue; without it the events stay local. `maxAttachmentBytes` bounds one report's user-selected files.
 
+The receiving side is the `platform-admin` profile's insights server; see the [`platform-admin` bundle](../../bundle/iax-platform-admin/README.md) for the server launch, the shared ingest token, and the console that reads the stored demands.
+
+A shell can also supply deployment settings through `IAX_INSIGHTS_ENDPOINT`, `IAX_INSIGHTS_ENABLED`, `IAX_INSIGHTS_INGEST_TOKEN`, and `IAX_INSIGHTS_AGGREGATE`; these override the row values, so no profile edit is needed. The Desktop application uses them for its **Application → Shared Insights Host…** form.
+
 The outbox lives at `<workspace>/.iax/insights/outbox/` when the Session has a workspace, otherwise at `<DSH_HOME>/algorithm-insights/`. Reports are JSON files; events are one JSON object per line; submissions contain the copied files and a `submission.json`.
+
+Pair the row with `@deepseek-ai/dsh-client-ui-algorithm-insights` for the General → Data settings row and the tool-card "Report this problem" action. Both packages are workspace-private; the shipped `web` profile gets them through the shared IAX platform bundle, so launch from a source checkout with `pnpm install && pnpm run build`, then `pnpm dsh web`.
 
 The commands are:
 
@@ -56,7 +62,7 @@ The tool definition and descriptions are stable, so the prefix remains cacheable
 
 ## Known Limitations and Deferred Work
 
-- **The algorithm tool-card action is not implemented.** The settings row edits `aggregateSignals`; the attachment ceiling remains row configuration.
+- **The tool-card action lives in the Client package.** `@deepseek-ai/dsh-client-ui-algorithm-insights` renders the settings row and the "Report this problem" action; this Host package owns the tool, commands, and outbox.
 - **Uploads are all-or-nothing per record.** The report or submission JSON is posted first; a failed file leaves the whole record in the outbox for a later retry.
 - **Local events accumulate when aggregate signals are off.** The JSONL file has no rotation yet.
 - **No plugin-record Session event.** The plugin does not append an `algorithm/outcome` event because production code outside `packages/experimental/` may not write plugin records; the tool scans the canonical `tool/call` and `tool/result` pair instead.

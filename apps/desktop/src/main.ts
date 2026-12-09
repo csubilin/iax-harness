@@ -47,6 +47,8 @@ import { claimDesktopSingleInstance } from './single-instance.ts'
 import { DesktopUpdateCoordinator } from './update-coordinator.ts'
 import { prepareDesktopUpdateWindow } from './update-window.ts'
 import { DesktopCommandManager } from './command-management.ts'
+import { DesktopInsightsSettingsWindow } from './insights-settings-window.ts'
+import { insightsEnvironment, readInsightsSettingsSync } from './insights-settings.ts'
 import { serveWebDocument, forwardWebRequest, removeLegacyHostCookies } from './web-document.ts'
 import { DesktopFatalRecovery } from './fatal-recovery.ts'
 import { pruneCrashReports, RendererConsoleTail, writeCrashReport, type CrashReportSource } from './crash-report.ts'
@@ -662,6 +664,11 @@ async function main(): Promise<void> {
     messages: () => currentDesktopLocale().messages,
     show: ordinaryMessageBox,
   })
+  const insightsSettingsWindow = new DesktopInsightsSettingsWindow(
+    currentMainWindow,
+    app.getPath('userData'),
+    fileURLToPath(new URL('./preload-insights-settings.cjs', import.meta.url)),
+  )
   const appPreload = fileURLToPath(new URL('./preload-app.cjs', import.meta.url))
   const applicationUrl = `${SCHEME}://app/`
   let hostUrl: string | undefined
@@ -721,6 +728,7 @@ async function main(): Promise<void> {
       inspectPort: developmentHostInspectPort(development),
       environment: {
         ...hostEnvironment, ...nativeEditorEnvironment(), ...iaxAlgorithmsEnvironment(),
+        ...insightsEnvironment(readInsightsSettingsSync(app.getPath('userData'))),
         DSH_CLIENT_VERSION: desktopClientVersion(),
       },
       primaryRuntime,
@@ -999,8 +1007,9 @@ async function main(): Promise<void> {
     // A confirmation on a hidden window would go unseen, so it waits for the next show; the mandatory
     // flow keeps its own taskbar and Dock attention instead.
     if (!isMandatory()) await windowShown()
-    // A quit can begin while the show is awaited.
-    if (quitting) return state
+    // A quit can begin while the show is awaited; read it through the function
+    // so the earlier check does not narrow the mutable flag.
+    if (isQuitting()) return state
     return updates.install(version, revision)
   }
   const windowShown = (): Promise<void> => new Promise((resolve) => {
@@ -1475,7 +1484,10 @@ async function main(): Promise<void> {
     { type: 'separator' },
     { label: currentDesktopLocale().messages.checkUpdatesMenu, click: () => { void openUpdatePrompt(true) } },
     ...process.platform === 'darwin' || process.platform === 'win32'
-      ? [{ label: currentDesktopLocale().messages.cliCommandMenu, click: () => { void commandManager.show() } }] : [],
+      ? [
+        { label: currentDesktopLocale().messages.cliCommandMenu, click: () => { void commandManager.show() } },
+        { label: currentDesktopLocale().messages.insightsHostMenu, click: () => { insightsSettingsWindow.show() } },
+      ] : [],
     { type: 'separator' },
     ...development ? [
       { label: currentDesktopLocale().messages.reloadPageMenu, role: 'reload' as const },

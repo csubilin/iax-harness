@@ -9,17 +9,29 @@
   en: 920e17529d9ba7f9
   zh: a07fd9e49d227e17
 /deepseek-ai-iax-platform-admin-workspace/summary:
-  en: 865fb5477e9cf68b
-  zh: 0b0461d5685942d4
+  en: dd6a313d3d0c7cd6
+  zh: 9fe6ec402d8bd704
 /deepseek-ai-iax-platform-admin-workspace/table-of-contents:
   en: bb634c60bea32b51
   zh: d71f04cc5b2ecf8f
 /deepseek-ai-iax-platform-admin-workspace/use-this-package:
-  en: be6a1d37da062c7f
-  zh: a53315e9466c673f
+  en: fa386de1fbbd800e
+  zh: 4129a066727aac8d
+/deepseek-ai-iax-platform-admin-workspace/use-this-package/shared-backend-simplified:
+  en: 4ef76bcecdba158e
+  zh: d2c8e5e12ab52e37
+/deepseek-ai-iax-platform-admin-workspace/use-this-package/multi-machine-deployment:
+  en: 25eadfc8523ea923
+  zh: 1f4d72851356dbc0
+/deepseek-ai-iax-platform-admin-workspace/use-this-package/packaged-and-installed-deployments:
+  en: 2f5f16c571a3ae43
+  zh: 34dc6247e752bfac
+/deepseek-ai-iax-platform-admin-workspace/use-this-package/connect-user-reporters:
+  en: 8460eedf323fdaa9
+  zh: 2afc0d9d759766fc
 /deepseek-ai-iax-platform-admin-workspace/dev-note:
-  en: 3fba14b5ebdd8d25
-  zh: 5c23342491f0bd50
+  en: d7b700c3dab26b4d
+  zh: 1f01cc0d1d32e98b
 /deepseek-ai-iax-platform-admin-workspace/known-limitations-and-deferred-work:
-  en: 60a468e51ba502e7
-  zh: 51d88ba016186623
+  en: 5b4511669674686a
+  zh: e82cc46e00575157

@@ -6,18 +6,29 @@ export interface ProfileTemplate {
   bundles: readonly string[]
 }
 
+/** The user-facing Web composition: base, the Web shell, the shared IAX layer and the three domain bundles. */
+const WEB_BUNDLES = [
+  '@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app',
+  '@deepseek-ai/iax-views', '@deepseek-ai/iax-platform-workspace',
+  '@deepseek-ai/iam-mining-workspace', '@deepseek-ai/iac-civil-workspace',
+  '@deepseek-ai/iaa-architecture-workspace',
+] as const
+
 /** The shipped profile templates auto-initialized on first use, by name. */
 export const PROFILE_TEMPLATES: Record<string, ProfileTemplate> = {
   acp: {
     bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-acp-app'],
   },
   web: {
-    bundles: [
-      '@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app',
-      '@deepseek-ai/iax-views', '@deepseek-ai/iax-platform-workspace',
-      '@deepseek-ai/iam-mining-workspace', '@deepseek-ai/iac-civil-workspace',
-      '@deepseek-ai/iaa-architecture-workspace',
-    ],
+    bundles: WEB_BUNDLES,
+  },
+  /**
+   * One backend for a user-facing Web UI and its operator console. The
+   * insights console is visible to every user of the shared deployment;
+   * keep its admin token private, or use the split web/platform-admin pair.
+   */
+  'web-admin': {
+    bundles: [...WEB_BUNDLES, '@deepseek-ai/iax-platform-admin-workspace'],
   },
   headless: {
     bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-headless'],

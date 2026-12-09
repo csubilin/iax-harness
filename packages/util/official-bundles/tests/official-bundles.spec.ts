@@ -52,6 +52,14 @@ describe('Shipped profile templates', () => {
           '@deepseek-ai/iaa-architecture-workspace',
         ],
       },
+      'web-admin': {
+        bundles: [
+          '@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app',
+          '@deepseek-ai/iax-views', '@deepseek-ai/iax-platform-workspace',
+          '@deepseek-ai/iam-mining-workspace', '@deepseek-ai/iac-civil-workspace',
+          '@deepseek-ai/iaa-architecture-workspace', '@deepseek-ai/iax-platform-admin-workspace',
+        ],
+      },
       headless: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-headless'] },
       'platform-admin': {
         bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@deepseek-ai/iax-platform-admin-workspace'],

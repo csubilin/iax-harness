@@ -503,6 +503,10 @@ class IaxFamily extends ReleaseFamily {
     'packages/iax/iaa/*/package.json',
     'packages/bundle/iaa/package.json',
     'packages/bundle/iax/package.json',
+    'packages/bundle/iax-platform-admin/package.json',
+    'packages/insights/*/package.json',
+    'packages/client/ui-algorithm-insights/package.json',
+    'packages/client/ui-platform-insights/package.json',
   ] as const
   readonly tagPrefix = 'iax-v'
   protected override readonly includePrivate = true
