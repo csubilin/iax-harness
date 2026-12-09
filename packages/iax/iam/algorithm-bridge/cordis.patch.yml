@@ -8,14 +8,14 @@
 # sdk and acp profiles that mount no page.
 #
 # `config:` is optional for the READING tools, and empty is the normal case for
-# them. It is NOT optional if anything is to be EXECUTED: `iam_program_run`,
-# `iam_algorithm_run` and every workspace workflow go through a runner that
-# refuses until one is named, because the code they carry is not this
-# repository's. `IAM/plugin/README.md` says the same thing in prose.
+# them. It is NOT optional to run a WORKSPACE algorithm: `iam_algorithm_run`
+# sends user code through a runner that refuses until one is named, because the
+# code is not this repository's. Built-in algorithms run in-process and need no
+# runner. Generated programs and workflows are the separate
+# `iam-algorithm-runtime` row; it carries the same runner configuration.
 #
 #   config:
 #     python: /usr/bin/python3            # else $IAX_PYTHON, else python/python3
-#     timeoutSeconds: 300                 # per program run; else 300, max 3600
 #     pythonPath: [/extra/site-packages]  # prepended to PYTHONPATH
 #
 #     programRunner: [/opt/iax/bin/iam-sandbox --profile strict]
@@ -41,9 +41,9 @@
 #                                         # ship the .ex/.dll/.so they call.
 #
 #     workspace: /path/to/workspace
-#                                         # where the user's .iax/ lives: workflows are
-#                                         # read from <workspace>/.iax/workflows and a
-#                                         # program run is recorded under .iax/runs.
+#                                         # where the user's .iax/ lives: workspace
+#                                         # algorithms are read from .iax/algorithms; a
+#                                         # workspace algorithm run resolves against it.
 #                                         #
 #                                         # LAST RESORT, and usually unnecessary: the
 #                                         # tools ask the Harness's `workingDirectory`

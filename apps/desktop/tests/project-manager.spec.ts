@@ -356,7 +356,8 @@ it('adds the IAX domain bundles to a shipped mining profile before the Desktop b
   createPluginProfile(root)
   expect(readProfileManifest('test', root).dsh?.profile?.bundles).toEqual([
     '@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@deepseek-ai/iam-mining-workspace',
-    '@deepseek-ai/iax-views', '@deepseek-ai/iac-civil-workspace', '@deepseek-ai/iaa-architecture-workspace',
+    '@deepseek-ai/iax-views', '@deepseek-ai/iax-platform-workspace',
+    '@deepseek-ai/iac-civil-workspace', '@deepseek-ai/iaa-architecture-workspace',
     '@deepseek-ai/dsh-desktop-host',
   ])
 })

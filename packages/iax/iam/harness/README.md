@@ -110,7 +110,7 @@ provider's, and never a package identifier.
 - **The sidebar's brand mark** — `ui-sidebar`'s two
   `renderSlot('sidebar.brand.mark', …, { fallback })` sites draw
   `IamBrandMark` (a new file beside them, holding the same four paths as
-  `packages/iax/iam/brand`) instead of the whale `FishLogo`. Added 2026-10-07: until
+  `packages/iax/brand`) instead of the whale `FishLogo`. Added 2026-10-07: until
   then the mark was the plugin's business alone, and every profile without that
   plugin installed — which is every fresh one, and both of this machine's — drew
   the harness's fish and the words from the rebranded `brand.localBuild`. The
@@ -120,12 +120,12 @@ provider's, and never a package identifier.
   draw it, and an official build still occupies the slot with it.
 
   **The two copies of the mark have to be changed together** — this one and
-  `packages/iax/iam/brand`'s — and they render identically, so a profile with the
+  `packages/iax/brand`'s — and they render identically, so a profile with the
   plugin installed draws the occupant and one without draws the fallback with
   nothing to tell them apart. The plugin's copy is the one that will drift
   first, being the one a designer edits, while the fallback is the one nobody
   looks at. The plugin is optional now: the fallback alone is enough, and
-  `dsh plugin --profile <p> remove dsh-iam-brand` drops it.
+  `dsh plugin --profile <p> remove dsh-iax-brand` drops it.
 
 ### What it deliberately does NOT change
 
@@ -136,7 +136,7 @@ provider's, and never a package identifier.
   unmergeable.
 - **`ui-brand-official`'s artwork** — `BrandWordmark` and the `FishLogo` it
   draws. That package is what an *official* build occupies the slots with;
-  `packages/iax/iam/brand` answers the same question for every other profile, and the
+  `packages/iax/brand` answers the same question for every other profile, and the
   patch changes only a comment in it.
 - **The model provider's name.** "DeepSeek models", "DeepSeek Account" and the
   provider rows are about the service the harness talks to, not about the

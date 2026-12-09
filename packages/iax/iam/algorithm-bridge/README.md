@@ -1,20 +1,23 @@
-# AlgorithmBridge — 算法库的检索面与执行入口
+# AlgorithmBridge — 算法库的检索面与按 id 运行入口
 
-一个 host-only `tool` 插件。它把 `IAX/IAM/Algorithms` 的算法目录交给模型，并把
-「生成的 Python」跑起来。
+一个 host-only `tool` 插件。它把 `IAX/IAM/Algorithms` 的算法目录交给模型，并按 id
+运行内置或工作区算法。生成程序的执行、workflow 的 list/run/freeze 由同目录的
+[`iam-algorithm-runtime`](../algorithm-runtime/README.md) 注册；本文后半描述共享
+Python half 的执行能力，那些工具属于 runtime 包。
 
 平行轮廓建模现有原生流程入口 `geometry.surface.build_contour_model`：整理轮廓 → 普通/变分重建 → 保轮廓联合减面 → 单个 IAM 保存及全量几何回读验证。通过 search → describe → program_run 调用，默认使用版本化的 balanced 参数，也可显式调整。全矿体运行设置 `timeoutSeconds=3600`；打印简明 diagnostics，完整过程写入侧车报告。已有网格可分别调用 `geometry.surface.simplify_contour_models` 和 `geometry.surface.save_contour_model`。详细参数、输入映射和例子见[原生流程说明](../../Algorithms/docs/contour_model_native_pipeline_20261106.zh-CN.md)。
 
 | 工具 | 读什么 | 做什么 |
 |---|---|---|
 | `iam_algorithm_search` | 编译进库的算法目录 | 按 operation 族返回**短条目**，不返回散条目 |
-| `iam_algorithm_describe` | 同上 | 取选中那一条的完整契约：输入、前置条件、限制、结果 schema |
-| `iam_algorithm_run` | 工作区算法 | 按 id 在受限执行器中运行用户算法 |
+| `iam_algorithm_describe` | 同上 | 取选中那一条的完整契约：输入、前置条件、限制、结果 schema；未知 id 返回 `{ok:false, refused}` |
+| `iam_algorithm_run` | 内置或工作区算法 | 按 id 运行：内置算法在 Python 进程内直接调用，工作区算法在受限执行器中运行；缺必填输入返回 `needs_input` |
 | `iam_mine_describe` | 一个 `.iam` / `.iamh` | 列出坐标系、语义元素与名字、几何引用、面的三角形数、块段模型与它的列 |
-| `iam_workflow_list` | 仓库 + `<工作区>/.iax/workflows/` | 已固化的流程、状态、来源和输入要求 |
-| `iam_workflow_run` | 同上 | 按名字跑一个流程，返回它的报告 |
-| `iam_workflow_freeze` | 一次留痕的运行 | 把跑通过的程序 + 契约写成一个命名流程 |
-| `iam_program_run` | — | 把一段 Python 送进子进程执行，带回 stdout / stderr / 退出码；有工作区时留痕到 `.iax/runs/` |
+
+`iam_program_run`、`iam_workflow_list`、`iam_workflow_run` 与 `iam_workflow_freeze`
+在 [`iam-algorithm-runtime`](../algorithm-runtime/README.md)；不安装它，profile 就没有
+代码执行面。内置算法的输入必须是 JSON 可表达的；需要原生对象、或返回原生对象的算法，
+仍从 `iam_program_run` 里组合。
 
 检索按**词**匹配：查询按空白切分，每个词都必须出现在条目中，命中位置决定排序——id、标题、
 摘要里的命中排在仅在前置条件里被提及之前；整条 id 精确命中排第一，`geometry.boolean` 这样的
@@ -43,9 +46,10 @@
 schema，而模型是在一个看不全的清单里按名字挑。检索（search → describe）加一个执行入口，
 把 prompt 成本压成常数，同时每一条都够得着。
 
-`iam_algorithm_invoke` 曾经出现在这个包的预留说明里，**没有实现**：一个数在算法层里
-是从一段程序内部取出来的，而那段程序的入口就是 `iam_program_run`。一个「只取一个数」的
-旁路会变成第二套参数校验、第二套错误转换，去省一次进程启动。
+`iam_algorithm_invoke` 曾经是预留名，现在由 `iam_algorithm_run` 承担：内置算法按 id
+直接调用（`call_kind=direct` 走 `python_direct`，`invoke` 走 `Library.invoke`），工作区
+算法仍走受限执行器。需要在同一个进程里串联多个原生对象、或读取原生对象结果时，用
+`iam_program_run`；单独取一个 JSON 值不必再写程序。
 
 用户算法放在 `<工作区>/.iax/algorithms/<目录>/`，包含 `algorithm.py` 和 `manifest.json`。
 清单至少声明 `id`、`operation`、`title`、`inputs`、`result_schema`；程序提供

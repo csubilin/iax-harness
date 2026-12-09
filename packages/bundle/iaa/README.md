@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This bundle inserts the `iaa-architecture` tool row and the `iaa-views` domain row into a Harness profile. It depends on the shared `iax-views` host and vendors the Architecture wasm page.
+This bundle inserts the `iaa-architecture` tool row, the `iaa-algorithm-bridge` catalog row and the `iaa-views` domain row into a Harness profile. The bridge adds `iaa_algorithm_search`, `iaa_algorithm_describe` and `iaa_algorithm_run` over the Python `iaa_algorithms` catalog, joining the architecture package's fixed schemas. It depends on the shared `iax-views` host and vendors the Architecture wasm page.
 
 ## Table of Contents
 
@@ -25,7 +25,11 @@ Install the bundle into a profile, configure `IAA_PROJECT_TOOL` (or the row's `e
 <a id="model-experience"></a>
 ## Model Experience
 
-The bundle contributes the fourteen `iaa_*` tool schemas and the Architecture 3D preview domain. Tools are host-only; the preview is a view row with a browser half.
+Indirectly, through the `iaa-architecture`, `iaa-algorithm-bridge` and `iaa-views` rows, which own the model-facing behavior.
+
+#### KV Cache effect
+
+The bundle itself adds no request prefix; each inserted row's package owns any cache effect.
 
 ## Known Limitations and Deferred Work
 

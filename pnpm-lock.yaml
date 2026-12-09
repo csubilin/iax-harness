@@ -829,6 +829,9 @@ importers:
       '@deepseek-ai/iam-mining-workspace':
         specifier: workspace:*
         version: link:../../packages/bundle/iam
+      '@deepseek-ai/iax-platform-workspace':
+        specifier: workspace:*
+        version: link:../../packages/bundle/iax
       '@types/js-yaml':
         specifier: ^4.0.9
         version: 4.0.9
@@ -3196,6 +3199,9 @@ importers:
 
   packages/bundle/iaa:
     dependencies:
+      '@deepseek-ai/iaa-algorithm-bridge':
+        specifier: workspace:*
+        version: link:../../iax/iaa/algorithm-bridge
       '@deepseek-ai/iaa-architecture':
         specifier: workspace:*
         version: link:../../iax/iaa/architecture
@@ -3208,6 +3214,9 @@ importers:
 
   packages/bundle/iac:
     dependencies:
+      '@deepseek-ai/iac-algorithm-bridge':
+        specifier: workspace:*
+        version: link:../../iax/iac/algorithm-bridge
       '@deepseek-ai/iac-alignment':
         specifier: workspace:*
         version: link:../../iax/iac/alignment
@@ -3223,15 +3232,9 @@ importers:
       '@deepseek-ai/iam-algorithm-bridge':
         specifier: workspace:*
         version: link:../../iax/iam/algorithm-bridge
-      '@deepseek-ai/iam-app-publisher':
+      '@deepseek-ai/iam-algorithm-runtime':
         specifier: workspace:*
-        version: link:../../iax/iam/app-publisher
-      '@deepseek-ai/iam-brand':
-        specifier: workspace:*
-        version: link:../../iax/iam/brand
-      '@deepseek-ai/iam-capability-forge':
-        specifier: workspace:*
-        version: link:../../iax/iam/capability-forge
+        version: link:../../iax/iam/algorithm-runtime
       '@deepseek-ai/iam-import':
         specifier: workspace:*
         version: link:../../iax/iam/import
@@ -3247,6 +3250,18 @@ importers:
       '@deepseek-ai/iax-views':
         specifier: workspace:*
         version: link:../../iax/views
+
+  packages/bundle/iax:
+    dependencies:
+      '@deepseek-ai/iax-app-publisher':
+        specifier: workspace:*
+        version: link:../../iax/app-publisher
+      '@deepseek-ai/iax-brand':
+        specifier: workspace:*
+        version: link:../../iax/brand
+      '@deepseek-ai/iax-capability-forge':
+        specifier: workspace:*
+        version: link:../../iax/capability-forge
 
   packages/bundle/sdk-app:
     dependencies:
@@ -17251,6 +17266,38 @@ importers:
         specifier: ^4.0.1
         version: 4.0.1
 
+  packages/iax/algorithm-catalog:
+    dependencies:
+      '@deepseek-ai/dsh-error':
+        specifier: workspace:*
+        version: link:../../util/error
+      '@deepseek-ai/dsh-tools':
+        specifier: workspace:*
+        version: link:../../core/tools
+
+  packages/iax/app-publisher: {}
+
+  packages/iax/brand:
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+
+  packages/iax/capability-forge: {}
+
+  packages/iax/iaa/algorithm-bridge:
+    dependencies:
+      '@deepseek-ai/iaa-architecture':
+        specifier: workspace:*
+        version: link:../architecture
+      '@deepseek-ai/iax-algorithm-catalog':
+        specifier: workspace:*
+        version: link:../../algorithm-catalog
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:~
+        version: link:../../../../vendor/cordis
+
   packages/iax/iaa/architecture:
     dependencies:
       '@deepseek-ai/dsh-error':
@@ -17290,6 +17337,19 @@ importers:
       '@deepseek-ai/iax-views':
         specifier: workspace:*
         version: link:../../views
+
+  packages/iax/iac/algorithm-bridge:
+    dependencies:
+      '@deepseek-ai/iac-alignment':
+        specifier: workspace:*
+        version: link:../alignment
+      '@deepseek-ai/iax-algorithm-catalog':
+        specifier: workspace:*
+        version: link:../../algorithm-catalog
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:~
+        version: link:../../../../vendor/cordis
 
   packages/iax/iac/alignment:
     dependencies:
@@ -17333,11 +17393,11 @@ importers:
 
   packages/iax/iam/algorithm-bridge: {}
 
-  packages/iax/iam/app-publisher: {}
-
-  packages/iax/iam/brand: {}
-
-  packages/iax/iam/capability-forge: {}
+  packages/iax/iam/algorithm-runtime:
+    dependencies:
+      '@deepseek-ai/iam-algorithm-bridge':
+        specifier: workspace:*
+        version: link:../algorithm-bridge
 
   packages/iax/iam/import: {}
 
@@ -17351,7 +17411,11 @@ importers:
         specifier: workspace:*
         version: link:../../views
 
-  packages/iax/views: {}
+  packages/iax/views:
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
 
   packages/identity/anonymous-user-id:
     devDependencies:

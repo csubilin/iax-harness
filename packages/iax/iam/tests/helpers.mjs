@@ -7,17 +7,26 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
 export const pluginRoot = resolve(here, '..')
-/** The shared view framework, one package above the IAM group. */
-export const sharedRoot = resolve(pluginRoot, '..', 'views')
+/** The shared IAX packages, one level above the IAM group. */
+export const iaxRoot = resolve(pluginRoot, '..')
+/** The shared view framework. */
+export const sharedRoot = join(iaxRoot, 'views')
 export const require = createRequire(import.meta.url)
+
+/** Packages that the IAX group owns directly rather than the IAM group. */
+const SHARED_PACKAGES = new Set(['brand', 'capability-forge', 'app-publisher', 'algorithm-catalog'])
+
+/** The directory one package lives in: shared packages are beside IAM. */
+export function packageRoot(packageName) {
+  return SHARED_PACKAGES.has(packageName) ? join(iaxRoot, packageName) : join(pluginRoot, packageName)
+}
 
 /** Where a named view module lives: the shared framework or the IAM domain. */
 function moduleRoot(packageName, moduleName) {
-  const local = join(pluginRoot, packageName)
   if (packageName === 'views' && moduleName !== undefined && existsSync(join(sharedRoot, 'lib', `${moduleName}.js`))) {
     return sharedRoot
   }
-  return local
+  return packageRoot(packageName)
 }
 
 /** The packages whose host half the suite builds before running. */
@@ -31,7 +40,7 @@ export const VIEW_PACKAGES = ['views']
  * `lib/address.js`, so `loadHost` below -- which imports those four by name --
  * cannot load one.
  */
-export const TOOL_PACKAGES = ['algorithm-bridge', 'capability-forge', 'app-publisher', 'mining-repository', 'render', 'import']
+export const TOOL_PACKAGES = ['algorithm-bridge', 'algorithm-runtime', 'capability-forge', 'app-publisher', 'mining-repository', 'render', 'import']
 
 /**
  * Locate the TypeScript compiler, the same way `scripts/build.mjs` does.
@@ -118,9 +127,12 @@ export async function loadHost(packageName) {
  * is about names, schemas and execute(), not about requests.
  */
 export async function loadToolHost(packageName, modules) {
-  const root = join(pluginRoot, packageName)
-  if (!existsSync(join(root, 'lib', 'index.js'))) buildHost(packageName)
-  const loaded = { index: await import(pathToFileURL(join(root, 'lib', 'index.js')).href) }
+  const root = packageRoot(packageName)
+  const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+  const main = typeof manifest.main === 'string' ? manifest.main : 'lib/index.js'
+  const entry = join(root, main)
+  if (!existsSync(entry)) buildHost(packageName)
+  const loaded = { index: await import(pathToFileURL(existsSync(entry) ? entry : join(root, 'lib', 'index.js')).href) }
   for (const name of modules ?? []) {
     const moduleDir = moduleRoot(packageName, name)
     if (!existsSync(join(moduleDir, 'lib', `${name}.js`))) buildHostAt(moduleDir)
@@ -129,9 +141,9 @@ export async function loadToolHost(packageName, modules) {
   return loaded
 }
 
-/** Run `scripts/build.mjs host` for one package under the IAM group. */
+/** Run `scripts/build.mjs host` for one package under the IAX umbrella. */
 export function buildHost(packageName) {
-  buildHostAt(join(pluginRoot, packageName))
+  buildHostAt(packageRoot(packageName))
 }
 
 /** Run a package's `scripts/build.mjs host`. Throws on a non-zero exit. */

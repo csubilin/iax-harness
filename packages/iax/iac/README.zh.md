@@ -9,7 +9,7 @@ kind: "package-group"
 
 ## 概述
 
-可在 Harness 配置中启用土木路线和工程查询、测点验收、土方计算、出图及 IFC 导出。随产品交付的 `web` profile 通过 [`@deepseek-ai/iac-civil-workspace`](../../bundle/iac/README.zh.md) 组合包安装该工具面；机器可读的包清单见 [manifest.json](manifest.json)。
+可在 Harness 配置中启用土木路线和工程查询、测点验收、土方计算、出图及 IFC 导出。随产品交付的 `web` profile 通过 [`@deepseek-ai/iac-civil-workspace`](../../bundle/iac/README.zh.md) 组合包安装该工具面；机器可读的包清单见 [manifest.json](manifest.json)。算法桥接在相同的原生操作定义之上提供检索、描述与运行。
 
 ## 目录
 
@@ -23,6 +23,7 @@ kind: "package-group"
 | 软件包 | 用途 |
 | --- | --- |
 | [路线与工程工具](alignment/README.zh.md) | 调用原生路线和工程操作。 |
+| [算法桥接](algorithm-bridge/README.md) | 在路线包的定义之上提供 `iac_algorithm_search`、`iac_algorithm_describe` 与 `iac_algorithm_run`。 |
 | `视图` | `.iac`/`.iach` 土木三维预览；向共享的 `iax-views` 宿主注册领域。 |
 
 <a id="related-documentation"></a>

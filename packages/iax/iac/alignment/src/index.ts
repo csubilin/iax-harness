@@ -663,6 +663,44 @@ const projectTools: readonly CivilQuery[] = [
   },
 ]
 
+const alignmentQueries: readonly CivilQuery[] = [
+  {
+    name: 'iac_alignment_evaluate',
+    description: 'Evaluate a Civil horizontal alignment at distances from its start. Returns XY, heading, displayed station and optional design elevation and grade. Use metres and radians in one projected or local engineering coordinate system. The offset affects XY and the elevation stays on the centreline.',
+    parameters: evaluateParameters,
+    response: evaluateResponse,
+  },
+  {
+    name: 'iac_alignment_locate_station',
+    description: 'Find distances from the alignment start for a displayed station in metres. Station equations can produce several matches or skip a station. Read all result pages before choosing a distance. At an equation, kind identifies the back label, ahead label or both. Pass a chosen distance_m to iac_alignment_evaluate for XY and profile.',
+    parameters: locateParameters,
+    response: locateResponse,
+    operation: 'locate_station',
+  },
+  {
+    name: 'iac_alignment_project_point',
+    description: 'Find local nearest points on a Civil alignment within a horizontal radius. Returns geometric chainage, display station, signed left offset and any equally distant circular intervals. Read all pages when a route loops or has several nearby sections.',
+    parameters: projectPointParameters,
+    response: projectPointResponse,
+    operation: 'project_point',
+  },
+]
+
+/**
+ * Every fixed operation's schemas, keyed by the native `operation` name.
+ *
+ * The evaluate query omits `operation` on the adapter request, which is how the
+ * adapter selects evaluate; the compiled catalog names that operation
+ * `evaluate`, so the mapping supplies the missing name rather than changing the
+ * request.
+ */
+export function civilOperationSchemas(): ReadonlyMap<string, { arguments: JsonSchemaNode; result: JsonSchemaNode }> {
+  return new Map([...alignmentQueries, ...projectTools].map(query => [
+    query.operation ?? 'evaluate',
+    { arguments: query.parameters, result: query.response },
+  ]))
+}
+
 function civilTool(executable: string | undefined, query: CivilQuery, kind: 'alignment' | 'project' = 'alignment'): ToolDefinition {
   const isProject = kind === 'project'
   const adapter = isProject ? 'IacProjectTool' : 'IacAlignmentTool'
@@ -730,62 +768,57 @@ function civilTool(executable: string | undefined, query: CivilQuery, kind: 'ali
   }
 }
 
-/** Register alignment queries and optional Civil project tools.
- * @param ctx - Tool registry scope for this plugin.
+/**
+ * Every Civil tool the profile can register, created from the same adapter
+ * configuration. The algorithm bridge reuses these definitions as its catalog,
+ * so search, describe and run never hold a second copy of a schema.
  * @param config - Native adapter configuration supplied by the profile.
+ * @returns The alignment queries, then the project and delivery queries when
+ *   a project adapter path is configured.
  */
-export function apply(ctx: Context, config: Config): void {
+export function civilToolDefinitions(config: Config): ToolDefinition[] {
   const executable = config.executable ?? process.env.IAC_ALIGNMENT_TOOL
-  ctx.tools.register(civilTool(executable, {
-    name: 'iac_alignment_evaluate',
-    description: 'Evaluate a Civil horizontal alignment at distances from its start. Returns XY, heading, displayed station and optional design elevation and grade. Use metres and radians in one projected or local engineering coordinate system. The offset affects XY and the elevation stays on the centreline.',
-    parameters: evaluateParameters,
-    response: evaluateResponse,
-  }))
-  ctx.tools.register(civilTool(executable, {
-    name: 'iac_alignment_locate_station',
-    description: 'Find distances from the alignment start for a displayed station in metres. Station equations can produce several matches or skip a station. Read all result pages before choosing a distance. At an equation, kind identifies the back label, ahead label or both. Pass a chosen distance_m to iac_alignment_evaluate for XY and profile.',
-    parameters: locateParameters,
-    response: locateResponse,
-    operation: 'locate_station',
-  }))
-  ctx.tools.register(civilTool(executable, {
-    name: 'iac_alignment_project_point',
-    description: 'Find local nearest points on a Civil alignment within a horizontal radius. Returns geometric chainage, display station, signed left offset and any equally distant circular intervals. Read all pages when a route loops or has several nearby sections.',
-    parameters: projectPointParameters,
-    response: projectPointResponse,
-    operation: 'project_point',
-  }))
+  const definitions = alignmentQueries.map(query => civilTool(executable, query))
   const projectExecutable = config.projectExecutable ?? process.env.IAC_PROJECT_TOOL
-  if (projectExecutable) {
-    ctx.tools.register(civilTool(projectExecutable, {
+  if (!projectExecutable) return definitions
+  return [
+    ...definitions,
+    civilTool(projectExecutable, {
       name: 'iac_check_survey_point',
       description: 'Check a saved or explicit survey point against nearby routes in a Civil .iac or .iach project. Returns candidate stations and signed offsets, measured minus profile elevation, and optional measured minus design TIN elevation at the observed XY.',
       parameters: surveyParameters,
       response: surveyResponse,
       operation: 'check_survey_point',
-    }, 'project'))
-    ctx.tools.register(civilTool(projectExecutable, {
+    }, 'project'),
+    civilTool(projectExecutable, {
       name: 'iac_terrain_sample',
       description: 'Read elevation and XY grades at a project-local XY point on a Civil TIN. Returns covered=false at holes and outside the surface.',
       parameters: terrainParameters,
       response: terrainResponse,
       operation: 'terrain_sample',
-    }, 'project'))
-    ctx.tools.register(civilTool(projectExecutable, {
+    }, 'project'),
+    civilTool(projectExecutable, {
       name: 'iac_check_survey_points',
       description: 'Check a batch of measured points against one Civil project revision and application-supplied plan and elevation tolerances. Returns acceptance statuses, local candidate details, and any design TIN read counts.',
       parameters: surveyBatchParameters,
       response: surveyBatchResponse,
       operation: 'check_survey_points',
-    }, 'project'))
-    ctx.tools.register(civilTool(projectExecutable, {
+    }, 'project'),
+    civilTool(projectExecutable, {
       name: 'iac_cut_tin_section',
       description: 'Cut a Civil TIN across the normal of a route at a geometric chainage. Returns paged slope spans ordered by signed left offset. A gap between spans is an uncovered interval.',
       parameters: sectionParameters,
       response: sectionResponse,
       operation: 'cut_tin_section',
-    }, 'project'))
-    for (const query of projectTools) ctx.tools.register(civilTool(projectExecutable, query, 'project'))
-  }
+    }, 'project'),
+    ...projectTools.map(query => civilTool(projectExecutable, query, 'project')),
+  ]
+}
+
+/** Register alignment queries and optional Civil project tools.
+ * @param ctx - Tool registry scope for this plugin.
+ * @param config - Native adapter configuration supplied by the profile.
+ */
+export function apply(ctx: Context, config: Config): void {
+  for (const definition of civilToolDefinitions(config)) ctx.tools.register(definition)
 }

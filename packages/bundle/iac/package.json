@@ -11,6 +11,7 @@
   "files": ["src/index.js", "cordis.patch.yml"],
   "dependencies": {
     "@deepseek-ai/iac-alignment": "workspace:*",
+    "@deepseek-ai/iac-algorithm-bridge": "workspace:*",
     "@deepseek-ai/iax-views": "workspace:*",
     "@deepseek-ai/iac-views": "workspace:*"
   },

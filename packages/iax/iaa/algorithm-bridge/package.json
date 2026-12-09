@@ -1,0 +1,42 @@
+{
+  "name": "@deepseek-ai/iaa-algorithm-bridge",
+  "description": "Expose the Architecture native operation catalog to a Harness profile",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/types",
+    "cordis.patch.yml"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b && tsdown --config tsdown.config.ts --no-clean -d lib lib/types/index.js",
+    "prepack": "pnpm run build",
+    "test": "node --test tests/algorithm-bridge.test.mjs"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "workspace:~"
+  },
+  "dependencies": {
+    "@deepseek-ai/iaa-architecture": "workspace:*",
+    "@deepseek-ai/iax-algorithm-catalog": "workspace:*"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "workspace:~"
+  }
+}

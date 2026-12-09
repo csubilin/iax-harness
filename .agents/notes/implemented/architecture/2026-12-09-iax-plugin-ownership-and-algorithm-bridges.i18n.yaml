@@ -1,0 +1,25 @@
+# Bilingual-pair consistency record for 2026-12-09-iax-plugin-ownership-and-algorithm-bridges.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-12-09-iax-plugin-ownership-and-algorithm-bridges.md
+/agent-note-iax-plugins-are-owned-by-scope-and-iac-iaa-bridge-native-catalogs:
+  en: 7f70bc06e243a7d0
+  zh: efaa1620330a55cc
+/agent-note-iax-plugins-are-owned-by-scope-and-iac-iaa-bridge-native-catalogs/problem:
+  en: 6e275217e6c55eb9
+  zh: c1103a1d1c137f85
+/agent-note-iax-plugins-are-owned-by-scope-and-iac-iaa-bridge-native-catalogs/decision:
+  en: 47cd2d41d56ac997
+  zh: dc340911ca8d639e
+/agent-note-iax-plugins-are-owned-by-scope-and-iac-iaa-bridge-native-catalogs/alternatives-considered:
+  en: da9ea1b424712170
+  zh: ea2a15f0c26cd4ac
+/agent-note-iax-plugins-are-owned-by-scope-and-iac-iaa-bridge-native-catalogs/consequences:
+  en: 630a2bd7e8bd14a1
+  zh: 48f59abc9a87abee
+/agent-note-iax-plugins-are-owned-by-scope-and-iac-iaa-bridge-native-catalogs/testing:
+  en: f9afa2865a6acf06
+  zh: d7d500d979201327
+/agent-note-iax-plugins-are-owned-by-scope-and-iac-iaa-bridge-native-catalogs/related:
+  en: 9396eee3d43937a3
+  zh: 4a41288354dfe352

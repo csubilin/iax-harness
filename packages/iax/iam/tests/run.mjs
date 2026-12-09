@@ -4,7 +4,7 @@ import { existsSync, readdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { TOOL_PACKAGES, VIEW_PACKAGES, buildHost, pluginRoot } from './helpers.mjs'
+import { TOOL_PACKAGES, VIEW_PACKAGES, buildHost, packageRoot, pluginRoot } from './helpers.mjs'
 
 // A sibling IAX checkout supplies the native platform and Python algorithms;
 // without it the platform-dependent cases fail to import rather than skip.
@@ -14,6 +14,8 @@ if (process.env.IAX_PLATFORM_ROOT === undefined && existsSync(join(adjacentPlatf
 }
 
 for (const packageName of [...VIEW_PACKAGES, ...TOOL_PACKAGES]) {
+  // A plain-JS plugin (the algorithm runtime) has its entry in src/ and no build.
+  if (!existsSync(join(packageRoot(packageName), 'scripts', 'build.mjs'))) continue
   process.stdout.write(`building ${packageName} (host)\n`)
   buildHost(packageName)
 }

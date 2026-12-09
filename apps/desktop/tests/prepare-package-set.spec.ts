@@ -69,10 +69,14 @@ describe('desktop package-set selection', () => {
     ]), { platform: 'win32', arch: 'x64' })).toThrow(/omit @deepseek-ai\/dsh-desktop-host/u)
   })
 
-  it('roots the closure at each packed IAM, IAC and IAA platform bundle', () => {
+  it('roots the closure at each packed shared and domain platform bundle', () => {
     const available = new Map<string, PackedDesktopPackage>([
       ['@deepseek-ai/dsh', packed('@deepseek-ai/dsh')],
       ['@deepseek-ai/dsh-desktop-host', packed('@deepseek-ai/dsh-desktop-host')],
+      ['@deepseek-ai/iax-platform-workspace', packed('@deepseek-ai/iax-platform-workspace', {
+        dependencies: { '@deepseek-ai/iax-brand': '0.1.0' },
+      })],
+      ['@deepseek-ai/iax-brand', packed('@deepseek-ai/iax-brand')],
       ['@deepseek-ai/iam-mining-workspace', packed('@deepseek-ai/iam-mining-workspace', {
         dependencies: { '@deepseek-ai/iam-views': '0.1.0' },
       })],
@@ -87,9 +91,12 @@ describe('desktop package-set selection', () => {
       ['@deepseek-ai/iaa-views', packed('@deepseek-ai/iaa-views')],
     ])
     const selected = selectDesktopPackageClosure(available, { platform: 'win32', arch: 'x64' })
+    expect(selected.map(entry => entry.manifest.name)).toContain('@deepseek-ai/iax-brand')
     expect(selected.map(entry => entry.manifest.name)).toContain('@deepseek-ai/iam-views')
     expect(selected.map(entry => entry.manifest.name)).toContain('@deepseek-ai/iac-alignment')
     expect(selected.map(entry => entry.manifest.name)).toContain('@deepseek-ai/iaa-views')
+    available.delete('@deepseek-ai/iax-platform-workspace')
+    available.delete('@deepseek-ai/iax-brand')
     available.delete('@deepseek-ai/iam-mining-workspace')
     available.delete('@deepseek-ai/iam-views')
     available.delete('@deepseek-ai/iac-civil-workspace')

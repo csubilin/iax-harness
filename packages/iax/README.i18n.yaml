@@ -3,23 +3,23 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/iax/README.md
 /:
-  en: 73183c1dddf83926
-  zh: bfe1be20f96bc666
-/iax-shared-views:
-  en: 7a02972a768fa4d2
-  zh: 46728f531979779a
-/iax-shared-views/summary:
-  en: 34b326238213db87
-  zh: eae0661da3f986e0
-/iax-shared-views/table-of-contents:
+  en: 9dc476d176f1c3e8
+  zh: f70b1e0635f7873b
+/iax-shared-plugins:
+  en: 1db7a271be9e2e61
+  zh: b4f18c93c0fa2861
+/iax-shared-plugins/summary:
+  en: 8706866b347023ad
+  zh: 2738c3f538b9b529
+/iax-shared-plugins/table-of-contents:
   en: 09848f4d056e4fc1
   zh: 0006a5b98e3e4231
-/iax-shared-views/packages:
-  en: ef64b95c528f0c3e
-  zh: 2800ca55d42b3763
-/iax-shared-views/related-documentation:
-  en: 060dbfe6acd94291
-  zh: c7e0053d23c5dad3
-/iax-shared-views/dev-note:
-  en: 8e0a582270e90003
-  zh: 0d4e266f622b352a
+/iax-shared-plugins/packages:
+  en: d71c146dffe5ccfc
+  zh: ab626f7d043291bc
+/iax-shared-plugins/related-documentation:
+  en: d965e9fe42d1f18a
+  zh: 82e27f28de9eaf6e
+/iax-shared-plugins/dev-note:
+  en: d828475d4f60d2e3
+  zh: 6e507c308c0e9b3f

@@ -1,0 +1,24 @@
+# The platform-wide IAX layer: the plugins that belong to every domain rather
+# than to Mining, Civil or Architecture.
+#
+# A row names a package, not a relative file, so Node resolution finds the
+# installed copy; the entry resolves the package's `exports["."]`.
+#
+# These three rows used to travel with the Mining bundle. They do not read
+# Mining data: the brand occupies the sidebar slots, the forge generates,
+# validates and audits a capability directory, and the publisher copies a
+# selection of those directories beside a base executable. A Civil or
+# Architecture workspace composes them the same way.
+#
+# The domain bundles stay separate: @deepseek-ai/iam-mining-workspace,
+# @deepseek-ai/iac-civil-workspace and @deepseek-ai/iaa-architecture-workspace
+# install the tools and views that read their own native data.
+- insert:
+    - id: iax-brand
+      name: '@deepseek-ai/iax-brand'
+
+    - id: iax-capability-forge
+      name: '@deepseek-ai/iax-capability-forge'
+
+    - id: iax-app-publisher
+      name: '@deepseek-ai/iax-app-publisher'

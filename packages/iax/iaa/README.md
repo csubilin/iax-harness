@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-A Harness profile can enable Architecture project queries, quantity takeoff, property sets, classifications, IFC export and the `.iaa`/`.iaah` 3D preview. The machine-readable package inventory is [manifest.json](manifest.json).
+A Harness profile can enable Architecture project queries, quantity takeoff, property sets, classifications, IFC export and the `.iaa`/`.iaah` 3D preview. The machine-readable package inventory is [manifest.json](manifest.json). The algorithm bridge adds search, describe and run over the same native operation definitions.
 
 ## Table of Contents
 
@@ -23,6 +23,7 @@ A Harness profile can enable Architecture project queries, quantity takeoff, pro
 | Package | Role |
 | --- | --- |
 | [Architecture](architecture/README.md) | Native Architecture project operations through `IaaProjectTool`. |
+| [AlgorithmBridge](algorithm-bridge/README.md) | `iaa_algorithm_search`, `iaa_algorithm_describe` and `iaa_algorithm_run` over the architecture package's definitions. |
 | `Views` | The `.iaa`/`.iaah` Architecture 3D preview; registers its domain with the shared `iax-views` host. |
 
 <a id="related-documentation"></a>

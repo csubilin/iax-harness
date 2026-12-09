@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/bundle/iax/README.md
+/:
+  en: e340a3920ee77072
+  zh: 11a201b68be585eb
+/deepseek-ai-iax-platform-workspace:
+  en: 687ae6fb3edd3d4d
+  zh: 076e76397045e04e
+/deepseek-ai-iax-platform-workspace/summary:
+  en: 6064526678cc432a
+  zh: 7d077123e5a6358d
+/deepseek-ai-iax-platform-workspace/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: f9eec6518f31908c
+/deepseek-ai-iax-platform-workspace/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/deepseek-ai-iax-platform-workspace/use-this-package/install-into-a-profile:
+  en: 4f31d953762c2eda
+  zh: 67cbb510ca65e3a9
+/deepseek-ai-iax-platform-workspace/use-this-package/what-you-get:
+  en: 727dd37b95cd832b
+  zh: 278895aecd90e7cd
+/deepseek-ai-iax-platform-workspace/understand-the-implementation:
+  en: a0bc855c9565281c
+  zh: 6f7383342d87345f
+/deepseek-ai-iax-platform-workspace/further-exploration:
+  en: 9a395bbf31382802
+  zh: 9193d5c189be43d8
+/deepseek-ai-iax-platform-workspace/model-experience:
+  en: f6c4d2609b5f4bb6
+  zh: 869a9565a133fb01
+/deepseek-ai-iax-platform-workspace/model-experience/kv-cache-effect:
+  en: e6e907c99df7cd0a
+  zh: f19f2f84a5f95177
+/deepseek-ai-iax-platform-workspace/known-limitations-and-deferred-work:
+  en: dec1011a717d6a25
+  zh: 19b5c4b551dd5cf6
+/deepseek-ai-iax-platform-workspace/known-limitations-and-deferred-work/dev-note:
+  en: 43c123c69a9b2630
+  zh: ac8f97efed0565a9

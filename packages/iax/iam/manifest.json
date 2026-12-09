@@ -1,14 +1,15 @@
 {
   "manifest_version": 1,
   "comment": [
-    "What this platform contributes to a DeepSeek Harness profile, in one place",
-    "a machine can read. Three things use it: the profile bundles under",
-    "profile/ are assembled from these rows, an agent answers 'what can this",
-    "platform do' from it instead of guessing tool names, and a reader stops",
-    "having to find the four packages by reading a README table.",
+    "What the Mining and Drawing domain contributes to a DeepSeek Harness",
+    "profile, in one place a machine can read. Three things use it: the profile",
+    "bundles under profile/ are assembled from these rows, an agent answers",
+    "'what can this platform do' from it instead of guessing tool names, and a",
+    "reader stops having to find the domain packages by reading a README table.",
     "",
-    "The Mining and Drawing packages are listed here; the Civil side has its own",
-    "inventory at packages/iax/iac/manifest.json.",
+    "The platform-wide plugins are inventoried at packages/iax/manifest.json;",
+    "the Civil and Architecture sides have their own inventories at",
+    "packages/iax/iac/manifest.json and packages/iax/iaa/manifest.json.",
     "",
     "kind is the extension point a package attaches to, not the business domain",
     "it serves. provenance says who supplies it and therefore where its source",
@@ -92,18 +93,6 @@
       "note": "ONE tool, iam_render_document: the platform's own headless renderer (IamNativeHeadlessMining) as a verb. Host only and no page, so a batch that writes the figures for a report runs in headless/sdk/acp like any other tool. The renderer's optional flags are probed from --help rather than assumed, so this package works against an older build: what the build does not support is named in the result's skipped[] instead of failing the render. The PPM is converted to PNG in-process and removed; a good frame with a bad teardown exit code is still a frame, with the exit code reported beside it."
     },
     {
-      "name": "@deepseek-ai/iam-brand",
-      "directory": "brand",
-      "kind": "chrome",
-      "provenance": "builtin",
-      "status": "active",
-      "answersFor": [],
-      "profiles": [
-        "web",
-        "desktop"
-      ]
-    },
-    {
       "name": "@deepseek-ai/iam-algorithm-bridge",
       "directory": "algorithm-bridge",
       "kind": "tool",
@@ -113,11 +102,7 @@
         "iam_algorithm_search",
         "iam_algorithm_describe",
         "iam_algorithm_run",
-        "iam_mine_describe",
-        "iam_workflow_list",
-        "iam_workflow_run",
-        "iam_workflow_freeze",
-        "iam_program_run"
+        "iam_mine_describe"
       ],
       "requires": {
         "browser": false,
@@ -131,25 +116,24 @@
         "sdk",
         "acp"
       ],
-      "note": "The retrieval surface and the execution entry for the algorithm library. Retrieval is two tools rather than one per catalog entry, so the catalog -- whatever size it grows to -- costs the prompt a constant. The execution entry is a Python half the host half spawns; a generated program runs as a grandchild so that a crash costs a tool call and not the session. `iam_algorithm_invoke` was planned and is NOT here: the catalog is invoked from inside a program, which is what the program runner is for."
+      "note": "The retrieval and discovery surface for the algorithm library, plus id-based run. Search and describe are two tools rather than one per catalog entry, so the catalog -- whatever size it grows to -- costs the prompt a constant. `iam_algorithm_run` invokes a built-in algorithm directly when its inputs are JSON-representable, and a workspace algorithm through the configured program runner; entries that return native objects or need native inputs are composed from `iam_program_run`. Generated-program and workflow execution are the separate `iam-algorithm-runtime` row, so a profile can mount discovery without a code-execution surface."
     },
     {
-      "name": "@deepseek-ai/iam-capability-forge",
-      "directory": "capability-forge",
+      "name": "@deepseek-ai/iam-algorithm-runtime",
+      "directory": "algorithm-runtime",
       "kind": "tool",
       "provenance": "builtin",
       "status": "active",
       "answersFor": [
-        "capability_candidates",
-        "capability_scaffold",
-        "capability_validate",
-        "capability_freeze",
-        "capability_audit"
+        "iam_program_run",
+        "iam_workflow_list",
+        "iam_workflow_run",
+        "iam_workflow_freeze"
       ],
       "requires": {
         "browser": false,
-        "python": true,
-        "nativeBinDir": true
+        "nativeBinDir": true,
+        "python": true
       },
       "profiles": [
         "web",
@@ -158,30 +142,7 @@
         "sdk",
         "acp"
       ],
-      "note": "The workshop, not a runner: capability_candidates finds recent successful runs worth proposing for freezing, capability_scaffold generates a package from templates, capability_validate checks the contract one finding per rule, capability_freeze calls the AlgorithmBridge's own freeze and records a lock, and capability_audit compares programs, locks, artifacts and figures. Frozen capabilities carry selectable step ids: a later iam_workflow_run can pass steps/resume to run only the steps it needs, and a missing prerequisite is refused rather than silently re-run. The plugin deliberately has no way to execute a capability; execution is iam_workflow_run. A capability is a directory of data, not an npm package, so the second capability costs no install."
-    },
-    {
-      "name": "@deepseek-ai/iam-app-publisher",
-      "directory": "app-publisher",
-      "kind": "tool",
-      "provenance": "builtin",
-      "status": "active",
-      "answersFor": [
-        "iam_app_publish"
-      ],
-      "requires": {
-        "browser": false,
-        "python": true,
-        "nativeBinDir": true
-      },
-      "profiles": [
-        "web",
-        "desktop",
-        "headless",
-        "sdk",
-        "acp"
-      ],
-      "note": "The distribution door beside the forge. iam_app_publish copies one base executable (IamMining by default, IaxDrawing on request), its DLLs, the selected frozen workflows, bridge.py, the vendored bindings, a portable Python runtime and an iam-app.json ribbon descriptor into one folder: publishing is a file copy, not a build, and the second app is the same call with another selection. Only active workflows ship; a draft or a dialog the manifest cannot drive is a refusal. The published app runs its workflows through bridge.py directly, so it needs no Harness installation and no model endpoint. `functions` adds deterministic app functions (import-document, render-document) that carry the native tools they wrap and run through the same ribbon and dialog; a plugin's host code itself never ships, because the app has no Node. `out` is confined to the session workspace, and the workspace root, .git, .iax and .agents are never replaceable. Paths come from the same IAM_* environment the packaged Desktop sets, so an installed app publishes without extra configuration. The same publisher is the `dsh app publish` command, so an operator and the agent publish the same bytes. The tool requires an explicit selection (`workflows` and `functions`, [] meaning none) and answers a call that omits either with `needs_selection` and the candidates, so the agent asks the user instead of shipping a default; the command line keeps the operator defaults (all active workflows, no functions)."
+      "note": "The execution layer beside the catalog: `iam_program_run` runs generated Python in the configured runner and records it under <workspace>/.iax/runs; `iam_workflow_list/run/freeze` expose the workflow format. The Python half and launcher stay in `@deepseek-ai/iam-algorithm-bridge`; this package is the opt-in row that exposes execution, so a profile can mount discovery without it. A runner or explicit `allowUnsafeExecution` is still required at call time."
     },
     {
       "name": "@deepseek-ai/iam-mining-repository",

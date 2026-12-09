@@ -201,13 +201,14 @@ export function createElectronBuilderConfig(
       // IAX native viewers, their engine DLLs, icon resources and SHX fonts from
       // the IAX build; main.ts points the Host at them with IAM_NATIVE_DIR and
       // IAM_FONTS_DIR. The filter keeps the test programs in that directory out;
-      // the headless renderer, the three importer/query programs and the two
-      // Civil adapters are the production tools that live there too.
+      // the headless renderer, the three importer/query programs, the two Civil
+      // adapters and the Architecture viewer and project tool are the production
+      // tools that live there too.
       ...(packagesWindows ? [
         { from: iaxNative, to: 'iax-native/win-x64',
           filter: ['*.dll', 'IaxDrawing.exe', 'IamMining.exe', 'IacCivil.exe', 'IamNativeHeadlessMining.exe',
             'IamImportTool.exe', 'IaxMiningDataImportTool.exe', 'IaxDrawingImportTool.exe', 'IaxDrawingQuery.exe',
-            'IacProjectTool.exe', 'IacAlignmentTool.exe'] },
+            'IacProjectTool.exe', 'IacAlignmentTool.exe', 'IaaArchitecture.exe', 'IaaProjectTool.exe'] },
         { from: env.IAX_RESOURCE ?? join(iaxRoot, 'resource'), to: 'iax-native/win-x64/resource',
           filter: ['**/*', '!fonts', '!fonts/**'] },
         { from: env.IAX_FONTS ?? join(iaxRoot, 'Fonts'), to: 'iax-native/fonts' },
@@ -222,11 +223,14 @@ export function createElectronBuilderConfig(
           to: 'iax-algorithms/python/vendor/iam' },
         { from: join(repositoryRoot, 'packages', 'iax', 'iam', 'algorithm-bridge', 'python', 'bridge.py'),
           to: 'iax-algorithms/python/bridge.py' },
+        // The IAC/IAA catalog bridge is Python and cannot run from app.asar.
+        { from: join(repositoryRoot, 'packages', 'iax', 'algorithm-catalog', 'python', 'bridge.py'),
+          to: 'iax-algorithms/python/catalog-bridge.py' },
         { from: join(repositoryRoot, 'packages', 'iax', 'iam', 'mining-repository', 'python'),
           to: 'iax-algorithms/python', filter: ['repository.py', 'apply_edit.py'] },
         // The forge reads its schemas and templates from its package root, so
         // they travel together rather than as three loose files.
-        { from: join(repositoryRoot, 'packages', 'iax', 'iam', 'capability-forge'),
+        { from: join(repositoryRoot, 'packages', 'iax', 'capability-forge'),
           to: 'iax-algorithms/capability',
           filter: ['python/capability.py', 'templates/**', 'schemas/**'] },
         { from: join(repositoryRoot, 'packages', 'iax', 'iam', 'algorithm-bridge', 'workflows'),

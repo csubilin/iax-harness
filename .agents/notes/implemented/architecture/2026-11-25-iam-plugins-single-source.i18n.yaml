@@ -6,11 +6,14 @@
   en: 72f38c5f18695f0e
   zh: 19802aa9de347a8a
 /agent-note-iam-mining-plugins-live-in-one-repository/problem:
-  en: 54361feb564159d8
-  zh: 9d9282a2541ede50
+  en: ac3092c431c641e1
+  zh: 016eae3df0be4b9d
 /agent-note-iam-mining-plugins-live-in-one-repository/decision:
-  en: becb76228a6a2b68
-  zh: f42016ebbdaf2364
+  en: 13f360531a7e125b
+  zh: d2b01f43408c4b97
+/agent-note-iam-mining-plugins-live-in-one-repository/alternatives-considered:
+  en: 07eab6d1a21ffeb3
+  zh: 66888a9e9d374dc7
 /agent-note-iam-mining-plugins-live-in-one-repository/consequences:
-  en: d5c46e59ba0e77bb
-  zh: 140c9f36a7acaeb7
+  en: 1a515ca5f608af7d
+  zh: 9667fc4b9dbca4d2

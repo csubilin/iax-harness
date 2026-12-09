@@ -25,6 +25,7 @@ import contextlib
 import ctypes
 import difflib
 import hashlib
+import importlib
 import json
 import math
 import os
@@ -266,6 +267,16 @@ def library():
     return iam_algorithms.Library()
 
 
+def catalog_index(library_):
+    """The built-in catalog keyed by id, built from the public `algorithms` list.
+
+    The binding's `_by_id` is private; reading it here made this bridge depend on
+    an implementation detail that a packaging or naming change could remove.
+    """
+    return {entry["id"]: entry for entry in library_.algorithms
+            if isinstance(entry, dict) and isinstance(entry.get("id"), str)}
+
+
 LOCK_TIMEOUT_SECONDS = 60.0
 LOCK_STALE_SECONDS = 3600.0
 
@@ -455,7 +466,7 @@ def _remove_builtin_collisions(native, entries, errors):
     collision is reported beside the remaining workspace algorithms instead of
     failing the whole search, describe or run.
     """
-    collisions = native._by_id.keys() & {entry["id"] for entry in entries}
+    collisions = {entry["id"] for entry in native.algorithms} & {entry["id"] for entry in entries}
     if not collisions:
         return entries
     kept = []
@@ -623,8 +634,11 @@ def verb_search(options):
             # here gives generated callers two conflicting entry points.
             "python_direct": (entry.get("python_direct")
                               if entry.get("call_kind") == "direct" else None),
-            "execution": ("iam_algorithm_run" if entry.get("provenance") == "workspace"
-                          else None),
+            # One harness tool runs both kinds: a built-in in-process, a
+            # workspace algorithm in the configured runner.  A built-in that
+            # cannot take or return JSON is composed in iam_program_run; a
+            # native return already refuses with that tool named.
+            "execution": "iam_algorithm_run",
             "provenance": entry.get("provenance", "builtin"),
         })
     # A QUERY'S ORDER IS ITS ANSWER.  `discover` ranks entries by where the
@@ -650,7 +664,7 @@ def verb_describe(options):
     catalog = library()
     users, user_errors = workspace_algorithms(options.workspace)
     users = _remove_builtin_collisions(catalog, users, user_errors)
-    entry = catalog._by_id.get(options.id)
+    entry = catalog_index(catalog).get(options.id)
     if entry is None:
         matches = [candidate for candidate in users if candidate["id"] == options.id]
         if matches:
@@ -660,13 +674,15 @@ def verb_describe(options):
                 result["workspace_errors"] = user_errors
             return result
         close = [candidate["id"] for candidate in catalog.discover(options.id)][:8]
-        raise RuntimeError("no algorithm with id %r; the catalog has %d entries%s"
+        return {"ok": False, "algorithm": options.id,
+                "refused": "no algorithm with id %r; the catalog has %d entries%s"
                            % (options.id, catalog.algorithm_count,
-                              ("; nearest: " + ", ".join(close)) if close else ""))
+                              ("; nearest: " + ", ".join(close)) if close else "")}
     # The result schema travels with the entry and is what a caller has to
     # program against, so it is returned inline rather than named: a name would
     # be a second lookup for something already in hand.
     result = {"entry": entry, "result_schema": catalog.result_schema(options.id),
+              "execution": "iam_algorithm_run",
               "catalog_version": catalog.catalog_version,
               "algorithm_version": catalog.algorithm_version,
               "abi_version": catalog.abi_version}
@@ -737,34 +753,69 @@ def input_questions(declarations, missing):
     return questions
 
 
+def _invoke_builtin(library_, entry, supplied):
+    """Invoke one built-in entry directly.
+
+    Built-ins are trusted platform code, so this does not need the program
+    sandbox used for user algorithms. Direct entries name their Python function;
+    invoke entries go through the library's provider-aware `invoke`.
+    """
+    algorithm = entry["id"]
+    if entry.get("call_kind") == "direct":
+        target = entry.get("python_direct")
+        if not isinstance(target, str) or "." not in target:
+            raise RuntimeError("direct algorithm %s has no python_direct entry" % algorithm)
+        module_name, attribute = target.rsplit(".", 1)
+        function = getattr(importlib.import_module(module_name), attribute, None)
+        if function is None:
+            raise RuntimeError("direct algorithm %s names a missing function %s" % (algorithm, target))
+        return function(**supplied)
+    return library_.invoke(algorithm, **supplied)
+
+
 def verb_algorithm_run(options):
+    native = library()
     found, user_errors = workspace_algorithms(options.workspace)
-    found = _remove_builtin_collisions(library(), found, user_errors)
+    found = _remove_builtin_collisions(native, found, user_errors)
     entries = {entry["id"]: entry for entry in found}
     entry = entries.get(options.id)
-    if entry is None:
+    builtin = None if entry is not None else catalog_index(native).get(options.id)
+    if entry is None and builtin is None:
         result = {"ok": False, "algorithm": options.id,
-                  "refused": "no workspace algorithm with this id; available: %s"
-                             % (", ".join(sorted(entries)) or "none")}
+                  "refused": "no algorithm with this id; call iam_algorithm_search to list ids"}
         if user_errors:
             result["workspace_errors"] = user_errors
         return result
     supplied = json.loads(options.arguments) if options.arguments else {}
     if not isinstance(supplied, dict):
         raise RuntimeError("algorithm arguments must be a JSON object")
-    missing = [item["name"] for item in entry["inputs"]
+    declaration = entry if entry is not None else builtin
+    missing = [item["name"] for item in declaration.get("inputs", [])
                if item.get("required", True) and item["name"] not in supplied]
     if missing:
         return {"ok": False, "algorithm": options.id, "needs_input": True,
-                "questions": input_questions(entry["inputs"], missing),
+                "questions": input_questions(declaration.get("inputs", []), missing),
                 "refused": "missing required inputs: %s" % ", ".join(missing)}
-    result = run_isolated({"name": options.id, **entry}, supplied, options.timeout_seconds, options.workspace)
-    if result.get("ok"):
-        check_result_schema(entry["result_schema"], result.get("report"), options.id)
-    result["algorithm"] = options.id
-    result["source_sha256"] = entry["source_sha256"]
-    result.pop("workflow", None)
-    return result
+    if entry is not None:
+        result = run_isolated({"name": options.id, **entry}, supplied, options.timeout_seconds, options.workspace)
+        if result.get("ok"):
+            check_result_schema(entry["result_schema"], result.get("report"), options.id)
+        result["algorithm"] = options.id
+        result["source_sha256"] = entry["source_sha256"]
+        result.pop("workflow", None)
+        return result
+    if not builtin.get("invoke_enabled", True):
+        return {"ok": False, "algorithm": options.id,
+                "refused": "this algorithm is not invokable in the installed build"}
+    value = _invoke_builtin(native, builtin, supplied)
+    try:
+        json.dumps(value)
+    except (TypeError, ValueError):
+        return {"ok": False, "algorithm": options.id,
+                "refused": "the algorithm returned a native object; invoke it from "
+                           "iam_program_run and return a JSON value"}
+    check_result_schema(native.result_schema(options.id), value, options.id)
+    return {"ok": True, "algorithm": options.id, "provenance": "builtin", "result": value}
 
 
 # The `type` names JSON Schema shares with Python, and the Python classes that
@@ -1379,7 +1430,7 @@ def algorithm_questions(algorithm, missing):
     first declaration wins, and order is the catalog's.
     """
     try:
-        entry = library()._by_id.get(algorithm)
+        entry = catalog_index(library()).get(algorithm)
     except Exception:                     # noqa: BLE001 - a record is not worth failing a run
         return []
     if not isinstance(entry, dict):

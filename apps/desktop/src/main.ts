@@ -310,6 +310,10 @@ function nativeEditorEnvironment(): NodeJS.ProcessEnv {
       ? { IAC_ALIGNMENT_TOOL: join(bin, 'IacAlignmentTool.exe') } : {}),
     ...(process.env.IAC_PROJECT_TOOL === undefined
       ? { IAC_PROJECT_TOOL: join(bin, 'IacProjectTool.exe') } : {}),
+    // The Architecture project adapter serves the iaa_* tools; the viewer
+    // beside it is found through IAM_NATIVE_DIR like the other views.
+    ...(process.env.IAA_PROJECT_TOOL === undefined
+      ? { IAA_PROJECT_TOOL: join(bin, 'IaaProjectTool.exe') } : {}),
   }
 }
 
@@ -354,6 +358,10 @@ function iaxAlgorithmsEnvironment(): NodeJS.ProcessEnv {
     // a checkout that an installed application does not have.
     ...(existsSync(capability) && process.env.IAM_CAPABILITY_BRIDGE === undefined
       ? { IAM_CAPABILITY_BRIDGE: join(root, 'python', 'bridge.py') } : {}),
+    // The IAC/IAA catalog bridge is outside app.asar for the same reason.
+    ...(existsSync(join(root, 'python', 'catalog-bridge.py'))
+      && process.env.IAX_ALGORITHM_CATALOG_SCRIPT === undefined
+      ? { IAX_ALGORITHM_CATALOG_SCRIPT: join(root, 'python', 'catalog-bridge.py') } : {}),
     ...(existsSync(join(vendor, 'iam_algorithms')) && process.env.IAM_PYTHON_PACKAGE_DIR === undefined
       ? { IAM_PYTHON_PACKAGE_DIR: vendor } : {}),
     // The ACL runner is the default programRunner: session code may write only

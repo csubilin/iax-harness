@@ -382,10 +382,15 @@ function generatedHostSources(root: string, packages: readonly WorkspacePackageM
  * package-asset subpaths publish no Host code.
  */
 function hostSourceEntries(root: string, pkg: WorkspacePackageManifest): string[] {
-  const entry = resolveLocal(resolve(root, pkg.manifestPath), './src/index.js')
+  const anchor = resolve(root, pkg.manifestPath)
+  const sourceEntry = resolveLocal(anchor, './src/index.js')
+  const hostEntry = sourceEntry === undefined ? resolveLocal(anchor, './host/index.js') : undefined
+  const entry = sourceEntry ?? hostEntry
   if (entry === undefined) {
-    throw new Error(`${pkg.manifestPath}: Host runtime entry ./src/index.js has no source module`)
+    throw new Error(`${pkg.manifestPath}: Host runtime entry has no source module at ./src/index or ./host/index`)
   }
+  // The IAX umbrella's shared plugins build lib/ from host/ instead of src/.
+  const sourceRoot = sourceEntry === undefined ? './host/' : './src/'
   const entries = new Set([entry])
   const exports = pkg.manifest.exports
   if (exports === null || typeof exports !== 'object') return [...entries]
@@ -404,7 +409,7 @@ function hostSourceEntries(root: string, pkg: WorkspacePackageManifest): string[
       if (!target.startsWith('./lib/')) {
         throw new Error(`${pkg.manifestPath}: Host export ${subpath} cannot map ${target} to a source entry`)
       }
-      const source = target.replace(/^\.\/lib\/(?:types\/)?/, './src/').replace(/\.d\.([cm]?)ts$/, '.$1js')
+      const source = target.replace(/^\.\/lib\/(?:types\/)?/, sourceRoot).replace(/\.d\.([cm]?)ts$/, '.$1js')
       const matched = source.includes('*')
         ? globSync(source.replace(/\.[cm]?js$/, '.{ts,tsx,mts,cts}'), { cwd: resolve(root, pkg.dir) })
           .map(path => resolve(root, pkg.dir, path))

@@ -488,7 +488,10 @@ class VendorFamily extends ReleaseFamily {
   readonly installedEntry = undefined
 }
 
-/** IAX platform plugins (IAM mining, IAC civil and IAA architecture): private packages packed into the Desktop install, never published. */
+/**
+ * IAX platform plugins (shared, IAM mining, IAC civil and IAA architecture):
+ * private packages packed into the Desktop install, never published.
+ */
 class IaxFamily extends ReleaseFamily {
   readonly id = 'iax'
   readonly patterns = [
@@ -499,6 +502,7 @@ class IaxFamily extends ReleaseFamily {
     'packages/bundle/iac/package.json',
     'packages/iax/iaa/*/package.json',
     'packages/bundle/iaa/package.json',
+    'packages/bundle/iax/package.json',
   ] as const
   readonly tagPrefix = 'iax-v'
   protected override readonly includePrivate = true

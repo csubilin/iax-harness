@@ -9,8 +9,8 @@
   en: 28f1dbfb2d482d87
   zh: 4e3cfc8b03d071eb
 /iaa-architecture-workspace/summary:
-  en: 89139b30057b7374
-  zh: 0d4766d0945c7f3f
+  en: 5de65a3b0cb0711c
+  zh: 3fb111582d5b1a57
 /iaa-architecture-workspace/table-of-contents:
   en: af856ba79fe31b8e
   zh: 15b7d1a5d1856de2
@@ -18,8 +18,11 @@
   en: e19af7dc21d897b9
   zh: f697243f50b6b8aa
 /iaa-architecture-workspace/model-experience:
-  en: 39243ccfd46d0b97
-  zh: af60eb531bb97b70
+  en: e4ed12e4b8e22f8a
+  zh: efb94f4897e77ba0
+/iaa-architecture-workspace/model-experience/kv-cache-effect:
+  en: e6e907c99df7cd0a
+  zh: f19f2f84a5f95177
 /iaa-architecture-workspace/known-limitations-and-deferred-work:
   en: f85c0eafff26e0b3
   zh: baa881f1f589c3b3

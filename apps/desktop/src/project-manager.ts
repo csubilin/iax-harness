@@ -36,6 +36,8 @@ const CIVIL_BUNDLE = '@deepseek-ai/iac-civil-workspace'
 const IAA_BUNDLE = '@deepseek-ai/iaa-architecture-workspace'
 /** The shared view host and 2D page; separate so both domain bundles install it once. */
 const VIEWS_BUNDLE = '@deepseek-ai/iax-views'
+/** The platform-wide brand, forge and publisher; shared by every IAX domain profile. */
+const PLATFORM_BUNDLE = '@deepseek-ai/iax-platform-workspace'
 /** The mining composition that identifies a profile as a shipped IAX composition. */
 const MINING_BUNDLE = '@deepseek-ai/iam-mining-workspace'
 const WORKSPACE_SETTINGS = 'nodeLinker: hoisted\nautoInstallPeers: false\n'
@@ -188,6 +190,12 @@ export function createPluginProfile(projectDir: string): void {
     // bundles but not the host they register into.
     ...(bundles.includes(MINING_BUNDLE) || bundles.includes(CIVIL_BUNDLE)) && !bundles.includes(VIEWS_BUNDLE)
       ? [VIEWS_BUNDLE]
+      : [],
+    // A profile written before the shared platform bundle existed carried the
+    // brand, forge and publisher rows in the Mining bundle; they moved out.
+    ...(bundles.includes(MINING_BUNDLE) || bundles.includes(CIVIL_BUNDLE) || bundles.includes(IAA_BUNDLE))
+      && !bundles.includes(PLATFORM_BUNDLE)
+      ? [PLATFORM_BUNDLE]
       : [],
     // A profile written before the Civil bundle existed is a shipped mining
     // composition: add the Civil tools beside it rather than requiring a reset.

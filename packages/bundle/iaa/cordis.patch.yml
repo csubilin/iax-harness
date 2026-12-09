@@ -7,6 +7,12 @@
     - id: iaa-architecture
       name: '@deepseek-ai/iaa-architecture'
 
+    # Search, describe and run over the Architecture algorithm catalog. The
+    # catalog comes from the Python `iaa_algorithms` package; the architecture
+    # package's fixed schemas are joined for describe and pre-run validation.
+    - id: iaa-algorithm-bridge
+      name: '@deepseek-ai/iaa-algorithm-bridge'
+
     # The Architecture domain descriptor. The shared view host and the 2D page
     # are their own bundle (@deepseek-ai/iax-views), installed by the shipped
     # profile; inserting it here too would duplicate the row.

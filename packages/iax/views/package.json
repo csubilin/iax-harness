@@ -22,6 +22,12 @@
       "platform": "web"
     }
   },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "workspace:~"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "workspace:~"
+  },
   "scripts": {
     "vendor": "node scripts/vendor-view.mjs",
     "build:host": "node scripts/build.mjs host",

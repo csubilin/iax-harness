@@ -243,7 +243,8 @@
     "sync:iax-views": "tsx scripts/sync-iax-views.ts",
     "check:iax-views": "tsx scripts/sync-iax-views.ts --check",
     "stage:iam-python": "tsx scripts/stage-iam-python.ts",
-    "package:iax": "tsx scripts/package-iax.ts"
+    "package:iax": "tsx scripts/package-iax.ts",
+    "test:iax": "pnpm --filter @deepseek-ai/iax-algorithm-catalog --filter @deepseek-ai/iac-algorithm-bridge --filter @deepseek-ai/iaa-algorithm-bridge run build && node packages/iax/iam/tests/run.mjs && node --test packages/iax/algorithm-catalog/tests/algorithm-catalog.test.mjs packages/iax/iac/algorithm-bridge/tests/algorithm-bridge.test.mjs packages/iax/iaa/algorithm-bridge/tests/algorithm-bridge.test.mjs"
   },
   "devDependencies": {
     "@deepseek-ai/dsh-hooks-claude-code": "workspace:*",

@@ -7,6 +7,12 @@
     - id: iac-alignment
       name: '@deepseek-ai/iac-alignment'
 
+    # Search, describe and run over the Civil algorithm catalog. The catalog
+    # comes from the Python `iac_algorithms` package; the alignment package's
+    # fixed schemas are joined for describe and pre-run validation.
+    - id: iac-algorithm-bridge
+      name: '@deepseek-ai/iac-algorithm-bridge'
+
     # The Civil domain descriptor. The shared view host and the 2D page are
     # their own bundle (@deepseek-ai/iax-views), installed by the shipped
     # profile; inserting it here too would duplicate the row when the Mining

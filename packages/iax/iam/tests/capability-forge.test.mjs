@@ -6,16 +6,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, describe, test } from 'node:test'
 
-import { cleanup, fakeTools, loadToolHost, mkdtemp, pluginRoot } from './helpers.mjs'
+import { cleanup, fakeTools, loadToolHost, mkdtemp, packageRoot } from './helpers.mjs'
 
 after(cleanup)
 
 const forge = await loadToolHost('capability-forge')
 const pythonHalf = await loadToolHost('capability-forge', ['python'])
 const { name, inject, apply } = forge.index
-// The one execution entry, used by the draft-lifecycle test: the forge never
-// runs a capability, so the "before/after freeze" proof has to call the bridge.
-const bridgeHost = await loadToolHost('algorithm-bridge')
+// The execution entry, used by the draft-lifecycle test: the forge never runs a
+// capability, so the "before/after freeze" proof has to call the runtime.
+const runtimeHost = await loadToolHost('algorithm-runtime')
 
 /** Mount the plugin the way a profile does, with an optional session seam. */
 function mount(config = {}, workingDirectory) {
@@ -32,7 +32,7 @@ function mount(config = {}, workingDirectory) {
 function mountBridge(workspace) {
   const tools = fakeTools()
   const ctx = { tools, effect: (fn) => fn(), inject: (_deps, fn) => fn({}) }
-  bridgeHost.index.apply(ctx, { allowUnsafeExecution: true, workspace })
+  runtimeHost.index.apply(ctx, { allowUnsafeExecution: true, workspace })
   return tools
 }
 
@@ -141,7 +141,7 @@ function fillManifest(path, options = {}) {
 
 describe('the plugin as a bundle', () => {
   test('exports the three things a bundle module must', () => {
-    assert.equal(name, 'iam-capability-forge')
+    assert.equal(name, 'iax-capability-forge')
     assert.deepEqual(inject, ['tools'])
     assert.equal(typeof apply, 'function')
   })
@@ -415,7 +415,7 @@ describe('scaffold', () => {
     // must be "not yet". A template that validated clean would freeze
     // "not known yet" into a contract.
     const validated = await call(mount(), 'capability_validate', {
-      path: join(pluginRoot, 'capability-forge', 'templates'),
+      path: join(packageRoot('capability-forge'), 'templates'),
     })
     assert.equal(validated.value.ok, false)
     assert.ok(validated.value.findings.some((finding) => finding.id === 'manifest.placeholder'))
@@ -431,9 +431,9 @@ describe('scaffold', () => {
       ['figure-spec.default.json', 'figure.schema.json'],
     ]) {
       const template = JSON.parse(readFileSync(join(
-        pluginRoot, 'capability-forge', 'templates', templateName), 'utf8'))
+        packageRoot('capability-forge'), 'templates', templateName), 'utf8'))
       const schema = JSON.parse(readFileSync(join(
-        pluginRoot, 'capability-forge', 'schemas', schemaName), 'utf8'))
+        packageRoot('capability-forge'), 'schemas', schemaName), 'utf8'))
       for (const field of schema.required) {
         assert.ok(field in template, `${templateName} is missing required field ${field}`)
       }
@@ -446,7 +446,7 @@ describe('scaffold', () => {
     // say so in run.steps, refuse a missing prerequisite, and accept a resume
     // result as the stand-in for the skipped steps.
     const workspace = mkdtemp('forge-template-')
-    const workflow = join(pluginRoot, 'capability-forge', 'templates', 'workflow.py')
+    const workflow = join(packageRoot('capability-forge'), 'templates', 'workflow.py')
     const input = join(workspace, 'input.txt')
     writeFileSync(input, 'sample input\n')
     const python = process.env.IAX_PYTHON || (process.platform === 'win32' ? 'python' : 'python3')
@@ -489,7 +489,7 @@ describe('scaffold', () => {
     // The template's own result must carry every field its schema requires; a
     // skeleton that cannot produce a valid result is not a starting point.
     const resultSchema = JSON.parse(readFileSync(join(
-      pluginRoot, 'capability-forge', 'schemas', 'result.schema.json'), 'utf8'))
+      packageRoot('capability-forge'), 'schemas', 'result.schema.json'), 'utf8'))
     for (const field of resultSchema.required) {
       assert.ok(field in fullResult, `the template result is missing ${field}`)
     }
@@ -1303,7 +1303,7 @@ describe('audit', () => {
     const emptyPackage = mkdtemp('forge-empty-package-')
     const python = process.env.IAX_PYTHON || (process.platform === 'win32' ? 'python' : 'python3')
     const outcome = spawnSync(python, [
-      '-X', 'utf8', join(pluginRoot, 'capability-forge', 'python', 'capability.py'),
+      '-X', 'utf8', join(packageRoot('capability-forge'), 'python', 'capability.py'),
       'audit', '--workspace', workspace,
     ], {
       encoding: 'utf8',

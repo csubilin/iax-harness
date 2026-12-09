@@ -11,6 +11,7 @@
   "files": ["src/index.js", "cordis.patch.yml"],
   "dependencies": {
     "@deepseek-ai/iaa-architecture": "workspace:*",
+    "@deepseek-ai/iaa-algorithm-bridge": "workspace:*",
     "@deepseek-ai/iax-views": "workspace:*",
     "@deepseek-ai/iaa-views": "workspace:*"
   },

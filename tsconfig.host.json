@@ -305,11 +305,11 @@
     "apps/desktop-host/tests/**/*.ts",
     "benchmarks/**/*.ts",
     "packages/*/*/tests/**/*.ts",
-    // The publisher ships through packages/iax/iam's own transpile and no
-    // repo-wide program imports it; these two are checked here because
+    // The publisher ships through the shared IAX package's own transpile and
+    // no repo-wide program imports it; these two are checked here because
     // `dsh app publish` also ships them, and nothing else would typecheck them.
-    "packages/iax/iam/app-publisher/host/publish.ts",
-    "packages/iax/iam/app-publisher/host/cli.ts",
+    "packages/iax/app-publisher/host/publish.ts",
+    "packages/iax/app-publisher/host/cli.ts",
     // Vendor suites run under vitest, which never type-checks: these type tests
     // (`@ts-expect-error` on wrong element attributes, capability keys, …) only
     // mean something inside a compiler program, so the Host aggregate holds them.
@@ -580,6 +580,7 @@
     { "path": "./packages/experimental/claude-code-mods" },
     { "path": "./packages/core/tools" },
     { "path": "./packages/iax/iac/alignment" },
+    { "path": "./packages/iax/algorithm-catalog" },
     { "path": "./packages/core/tool-registry-native" },
     { "path": "./packages/core/tool-registry-ptc" },
     { "path": "./packages/core/agent-tool-presentation" },

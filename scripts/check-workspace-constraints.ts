@@ -504,7 +504,7 @@ function isReleaseMemberDirectory(dir: string): boolean {
   // The SSH carrier is distributed as executable archives, never as an npm application.
   if (dir === 'packages/ssh/ssh-helper-runtime') return false
   // The IAX platform packages are packed privately into the Desktop install and never published.
-  if (/^packages\/(?:iax|iam|iac)\//u.test(dir) || /^packages\/bundle\/(?:iam|iac|iaa)$/u.test(dir)) return false
+  if (/^packages\/(?:iax|iam|iac)\//u.test(dir) || /^packages\/bundle\/(?:iam|iac|iaa|iax)$/u.test(dir)) return false
   return standardReleaseMemberDirectory.test(dir) || isPublicExperimentalPackageDirectory(dir)
 }
 

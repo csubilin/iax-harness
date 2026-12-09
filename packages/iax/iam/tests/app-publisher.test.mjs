@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { dirname, join, relative } from 'node:path'
 import { after, test } from 'node:test'
 
-import { cleanup, fakeTools, loadToolHost, mkdtemp, pluginRoot } from './helpers.mjs'
+import { cleanup, fakeTools, loadToolHost, mkdtemp, packageRoot } from './helpers.mjs'
 
 after(cleanup)
 
@@ -117,7 +117,7 @@ function fixture() {
 }
 
 test('registers the one publish tool behind the tools registry', () => {
-  assert.equal(name, 'iam-app-publisher')
+  assert.equal(name, 'iax-app-publisher')
   assert.deepEqual(inject, ['tools'])
   const tools = mount()
   assert.deepEqual([...tools.registered.keys()], [APP_PUBLISH])
@@ -615,8 +615,8 @@ test('the shipped function programs name products and encode PPM frames', () => 
     'print("ok")',
   ].join('\n')
   const outcome = spawnSync(python, ['-X', 'utf8', '-c', script,
-    join(pluginRoot, 'app-publisher', 'functions', 'render-document', 'workflow.py'),
-    join(pluginRoot, 'app-publisher', 'functions', 'import-document', 'workflow.py'),
+    join(packageRoot('app-publisher'), 'functions', 'render-document', 'workflow.py'),
+    join(packageRoot('app-publisher'), 'functions', 'import-document', 'workflow.py'),
   ], {
     encoding: 'utf8',
     // Importing the shipped programs must not litter the package with

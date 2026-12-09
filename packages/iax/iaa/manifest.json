@@ -55,6 +55,31 @@
       "note": "The single Architecture tool surface. The native JSON adapter is IaaProjectTool, found through IAA_PROJECT_TOOL or the row's executable field. The tools are host-only; the read-only Architecture 3D preview is @deepseek-ai/iaa-views, which registers with the shared @deepseek-ai/iax-views host."
     },
     {
+      "name": "@deepseek-ai/iaa-algorithm-bridge",
+      "directory": "algorithm-bridge",
+      "kind": "tool",
+      "provenance": "builtin",
+      "status": "active",
+      "answersFor": [
+        "iaa_algorithm_search",
+        "iaa_algorithm_describe",
+        "iaa_algorithm_run"
+      ],
+      "requires": {
+        "browser": false,
+        "nativeBinDir": true,
+        "python": true
+      },
+      "profiles": [
+        "web",
+        "desktop",
+        "headless",
+        "sdk",
+        "acp"
+      ],
+      "note": "Search, describe and run over the Architecture algorithm catalog through a Python child importing the `iaa_algorithms` nanobind package. The package owns discovery and invocation and provider selection/fallback; the bridge joins each entry to the fixed operation's argument and result schemas for describe and pre-run validation. Computation stays in C/C++. Unlike iam-algorithm-bridge it does not execute generated programs or .iax workflows: Architecture has no workflow runtime."
+    },
+    {
       "name": "@deepseek-ai/iaa-views",
       "directory": "views",
       "kind": "view",

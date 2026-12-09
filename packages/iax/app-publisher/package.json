@@ -1,0 +1,32 @@
+{
+  "name": "@deepseek-ai/iax-app-publisher",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./cli": "./lib/cli.js",
+    "./publish": "./lib/publish.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/tools.js",
+    "lib/publish.js",
+    "lib/cli.js",
+    "functions/**/*.py",
+    "functions/**/manifest.json",
+    "cordis.patch.yml"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs host",
+    "prepack": "node scripts/build.mjs host",
+    "postpack": "node scripts/build.mjs clean"
+  }
+}

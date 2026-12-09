@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-A Harness profile can enable Civil alignment and project queries, survey checks, earthwork calculations, drawings and IFC export. The shipped `web` profile installs the tool surface through the [`@deepseek-ai/iac-civil-workspace`](../../bundle/iac/README.md) bundle; the machine-readable package inventory is [manifest.json](manifest.json).
+A Harness profile can enable Civil alignment and project queries, survey checks, earthwork calculations, drawings and IFC export. The shipped `web` profile installs the tool surface through the [`@deepseek-ai/iac-civil-workspace`](../../bundle/iac/README.md) bundle; the machine-readable package inventory is [manifest.json](manifest.json). The algorithm bridge adds search, describe and run over the same native operation definitions.
 
 ## Table of Contents
 
@@ -23,6 +23,7 @@ A Harness profile can enable Civil alignment and project queries, survey checks,
 | Package | Role |
 | --- | --- |
 | [Alignment](alignment/README.md) | Native alignment and project operations. |
+| [AlgorithmBridge](algorithm-bridge/README.md) | `iac_algorithm_search`, `iac_algorithm_describe` and `iac_algorithm_run` over the alignment package's definitions. |
 | `Views` | The `.iac`/`.iach` Civil 3D preview; registers its domain with the shared `iax-views` host. |
 
 <a id="related-documentation"></a>

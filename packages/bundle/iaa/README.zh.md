@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 概述
 
-该组合包把 `iaa-architecture` 工具行和 `iaa-views` 领域行插入 Harness profile。它依赖共享的 `iax-views` 宿主，并随包携带建筑 wasm 页面。
+该组合包把 `iaa-architecture` 工具行、`iaa-algorithm-bridge` 目录行和 `iaa-views` 领域行插入 Harness profile。桥接在 Python `iaa_algorithms` 目录之上提供 `iaa_algorithm_search`、`iaa_algorithm_describe` 与 `iaa_algorithm_run`，并关联建筑包的固定 schema。它依赖共享的 `iax-views` 宿主，并随包携带建筑 wasm 页面。
 
 ## 目录
 
@@ -25,7 +25,11 @@ kind: "package-bundle"
 <a id="model-experience"></a>
 ## 模型体验
 
-组合包提供十四个 `iaa_*` 工具 schema 和建筑三维预览领域。工具仅在宿主侧运行；预览是带浏览器半边的视图行。
+通过 `iaa-architecture`、`iaa-algorithm-bridge` 与 `iaa-views` 三行间接产生影响，由各包负责其模型可见行为。
+
+#### KV Cache 影响
+
+组合包本身不添加任何请求前缀；每条插入行所属的包负责各自的缓存影响。
 
 ## 已知限制与后续工作
 

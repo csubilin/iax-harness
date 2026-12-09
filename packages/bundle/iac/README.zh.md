@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 概述
 
-安装本组合包等于装齐土木工作空间的工具面：路线、工程检查与编辑、测点验收、地形、土方、出图与 IFC 导出，均以 `iac_*` 工具提供，外加 `.iac`/`.iach` 三维预览。本包自身不含代码；`cordis.patch.yml` 插入 `iac-alignment` 与 `iac-views` 两行，由这些插件包拥有工具与视图。共享视图宿主与二维页面是独立组合包 `@deepseek-ai/iax-views`，随产品交付的 profile 与本组合包并列安装。`file:` 依赖只适合本地源码安装；发布到制品库时需要改为版本依赖。
+安装本组合包等于装齐土木工作空间的工具面：路线、工程检查与编辑、测点验收、地形、土方、出图与 IFC 导出，均以 `iac_*` 工具提供，外加 `.iac`/`.iach` 三维预览。本包自身不含代码；`cordis.patch.yml` 插入 `iac-alignment`、`iac-algorithm-bridge` 与 `iac-views` 三行，由这些插件包拥有工具与视图。桥接在合并后的 Python `iac_algorithms` 目录之上提供 `iac_algorithm_search`、`iac_algorithm_describe` 与 `iac_algorithm_run`，并关联路线包的固定 schema。共享视图宿主与二维页面是独立组合包 `@deepseek-ai/iax-views`，随产品交付的 profile 与本组合包并列安装。`file:` 依赖只适合本地源码安装；发布到制品库时需要改为版本依赖。
 
 ## 目录
 
@@ -37,14 +37,14 @@ pnpm dsh plugin --profile web add link:<harness>/packages/bundle/iac
 
 ### 得到什么
 
-插入两行：来自 `@deepseek-ai/iac-alignment` 的 `iac-alignment`，以及土木预览 `iac-views`。共享视图宿主 `iax-views` 是独立组合包，由随产品交付的 profile 与本组合包并列安装。operation 清单与参数结构由路线包自己的 README 负责。
+插入三行：来自 `@deepseek-ai/iac-alignment` 的 `iac-alignment`、负责检索、描述与运行的 `iac-algorithm-bridge`，以及土木预览 `iac-views`。共享视图宿主 `iax-views` 是独立组合包，由随产品交付的 profile 与本组合包并列安装。固定操作的参数与结果结构由路线包自己的 README 负责，桥接把它们关联到 Python 目录。
 
 -----
 
 <a id="understand-the-implementation"></a>
 ## 了解实现
 
-`src/index.js` 只有一句 `export {}`；`dsh.bundle.patch` 指向的 `cordis.patch.yml` 就是本包的全部实质。补丁只插入两行。各插件包带有内容相同的补丁，因此也可直接安装；profile 只列本组合包或这些插件包，不要同时列出。
+`src/index.js` 只有一句 `export {}`；`dsh.bundle.patch` 指向的 `cordis.patch.yml` 就是本包的全部实质。补丁只插入三行。各插件包带有内容相同的补丁，因此也可直接安装；profile 只列本组合包或这些插件包，不要同时列出。
 
 -----
 
@@ -52,7 +52,8 @@ pnpm dsh plugin --profile web add link:<harness>/packages/bundle/iac
 ## 进一步探索
 
 - [土木插件](../../iax/iac/README.zh.md)——本层安装的工具面。
-- [作为 IAX 插件的平台](../../iax/iam/README.md)——矿山与图件一侧，包括共享视图包。
+- [共享 IAX 插件](../../iax/README.zh.md)——各领域共用的视图宿主、品牌、工坊与发布器。
+- [矿山与图件插件](../../iax/iam/README.md)——同级领域组。
 - [组合包索引](../README.zh.md)——其他组合包及各自组合的内容。
 
 -----
@@ -60,13 +61,15 @@ pnpm dsh plugin --profile web add link:<harness>/packages/bundle/iac
 <a id="model-experience"></a>
 ## 模型体验
 
-通过 `iac-alignment` 行间接产生影响，由该插件包负责其模型可见行为。
+通过 `iac-alignment` 与 `iac-algorithm-bridge` 行间接产生影响，由这些插件包负责其模型可见行为。
 
 #### KV Cache 影响
 
 组合包本身不添加任何请求前缀；插入的插件包负责各自的缓存影响。
 
 ## 已知限制与延期工作
+
+<a id="known-limitations-and-deferred-work"></a>
 
 - **组合包只适合检出内安装**——`file:` 依赖只能从本地源码检出安装；发布到制品库时须改为版本依赖。
 - **必须先构建平台**——缺少 `IacAlignmentTool`、`IacProjectTool` 及插件构建产物时，工具无法作答。

@@ -744,6 +744,9 @@ export function collectConfigCatalog(scanRoot: string = root): CatalogEntry[] {
   const pkgExportsByName = new Map<string, unknown>()
   const manifests: { dir: string; pkg: string }[] = []
   for (const manifestRel of globSync('packages/*/*/package.json', { cwd: scanRoot }).map(path => path.split(sep).join('/')).sort()) {
+    // The IAX umbrella's shared plugins build lib/ from host/ and own no
+    // generated harness catalog entry; their config is documented in their README.
+    if (/^packages\/iax\/[^/]+\/package\.json$/u.test(manifestRel)) continue
     const dir = manifestRel.slice(0, -'/package.json'.length)
     const manifest = JSON.parse(readFileSync(resolve(scanRoot, manifestRel), 'utf8')) as { name?: string; os?: string[]; cpu?: string[]; exports?: unknown }
     const pkg = manifest.name

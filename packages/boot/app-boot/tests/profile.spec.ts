@@ -402,14 +402,18 @@ describe('loadProfile', () => {
       '@deepseek-ai/dsh-base': { patch: '[]\n' },
       '@deepseek-ai/dsh-web-app': { patch: '[]\n' },
       '@deepseek-ai/iax-views': { patch: '[]\n' },
+      '@deepseek-ai/iax-platform-workspace': { patch: '[]\n' },
       '@deepseek-ai/iam-mining-workspace': { patch: '[]\n' },
       '@deepseek-ai/iac-civil-workspace': { patch: '[]\n' },
+      '@deepseek-ai/iaa-architecture-workspace': { patch: '[]\n' },
     })
     for (const retired of [
       ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'],
       ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@deepseek-ai/iam-mining-workspace'],
       ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app',
         '@deepseek-ai/iam-mining-workspace', '@deepseek-ai/iac-civil-workspace'],
+      ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@deepseek-ai/iax-views',
+        '@deepseek-ai/iam-mining-workspace', '@deepseek-ai/iac-civil-workspace', '@deepseek-ai/iaa-architecture-workspace'],
     ]) {
       const home = tmp()
       const profile = resolveProfileDir('web', home)

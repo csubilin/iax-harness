@@ -18,7 +18,9 @@ const GENERATED_PYTHON_PACKAGE = process.env.IAM_PYTHON_PACKAGE_DIR
 const HAS_GENERATED_PYTHON_PACKAGE = existsSync(join(GENERATED_PYTHON_PACKAGE, 'iam_algorithms', '__init__.py'))
 
 const bridge = await loadToolHost('algorithm-bridge')
+const runtime = await loadToolHost('algorithm-runtime')
 const { name, inject, apply } = bridge.index
+const runtimeApply = runtime.index.apply
 
 /**
  * Mount the plugin the way a profile does and hand back its tool table.
@@ -36,6 +38,15 @@ function mount(config = {}, workingDirectory) {
       fn(workingDirectory === undefined ? {} : { workingDirectory }),
   }
   apply(ctx, { allowUnsafeExecution: true, ...config })
+  runtimeApply(ctx, { allowUnsafeExecution: true, ...config })
+  return tools
+}
+
+/** Mount only the discovery plugin, or only the runtime plugin. */
+function mountOnly(pluginApply, config = {}) {
+  const tools = fakeTools()
+  const ctx = { tools, effect: (fn) => fn(), inject: (_deps, fn) => fn({}) }
+  pluginApply(ctx, { allowUnsafeExecution: true, ...config })
   return tools
 }
 
@@ -108,7 +119,27 @@ describe('the plugin as a bundle', () => {
     assert.equal(typeof apply, 'function')
   })
 
-  test('registers eight tools, and every name is distinct', () => {
+  test('the discovery plugin alone registers only its four tools', () => {
+    const tools = mountOnly(apply)
+    assert.deepEqual([...tools.registered.keys()].sort(), [
+      'iam_algorithm_describe',
+      'iam_algorithm_run',
+      'iam_algorithm_search',
+      'iam_mine_describe',
+    ])
+  })
+
+  test('the runtime plugin alone registers the four execution tools', () => {
+    const tools = mountOnly(runtimeApply)
+    assert.deepEqual([...tools.registered.keys()].sort(), [
+      'iam_program_run',
+      'iam_workflow_freeze',
+      'iam_workflow_list',
+      'iam_workflow_run',
+    ])
+  })
+
+  test('the bridge and runtime together register eight tools, and every name is distinct', () => {
     const tools = mount()
     assert.deepEqual([...tools.registered.keys()].sort(), [
       'iam_algorithm_describe',
@@ -315,20 +346,16 @@ describe('the tools that only read the catalog', () => {
     assert.ok(json.result_schema, 'the result schema travels with the entry')
   })
 
-  test('an unknown id is a thrown error whose message names what exists', { skip: PLATFORM ? false : SKIP }, async () => {
+  test('an unknown id is a refusal value that names what exists', { skip: PLATFORM ? false : SKIP }, async () => {
     const tools = mount()
-    // A wrong id means the bridge could not answer at all, which is the half of
-    // the contract that throws -- the harness shows the message as a tool error,
-    // and it has to be one the model can correct itself from. "not found" alone
-    // leaves it nothing to work with, so the count is asserted too.
-    await assert.rejects(
-      () => call(tools, 'iam_algorithm_describe', { id: 'no.such.algorithm' }),
-      (error) => {
-        assert.match(error.message, /no algorithm with id/)
-        assert.match(error.message, /[1-9]\d* entries/)
-        return true
-      },
-    )
+    // A wrong id is the catalog answering that it has nothing under that id,
+    // not a failed call: the value carries the refusal and the nearest ids, so
+    // the model can correct itself. "not found" alone would leave it nothing to
+    // work with, so the count is asserted too.
+    const { json } = await call(tools, 'iam_algorithm_describe', { id: 'no.such.algorithm' })
+    assert.equal(json.ok, false)
+    assert.match(json.refused, /no algorithm with id/)
+    assert.match(json.refused, /[1-9]\d* entries/)
   })
 
   test('a missing required argument is refused before the bridge is spawned', async () => {
@@ -1180,7 +1207,7 @@ describe('a missing required input is a question, not a failure', () => {
       { id: 'user.absent', workspace })
     assert.equal(unknown.json.needs_input, undefined)
     assert.equal(unknown.json.questions, undefined)
-    assert.match(unknown.json.refused, /no workspace algorithm with this id/)
+    assert.match(unknown.json.refused, /no algorithm with this id/)
   })
 
   test('a workflow input declared non-inferable is asked for before the run', async () => {

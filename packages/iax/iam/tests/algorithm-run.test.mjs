@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { test } from 'node:test'
+
+import { mkdtemp, pluginRoot } from './helpers.mjs'
+
+const python = process.env.IAX_PYTHON ?? process.env.PYTHON
+  ?? (process.platform === 'win32' ? 'python' : 'python3')
+const available = spawnSync(python, ['-V'], { encoding: 'utf8' }).status === 0
+const skip = !available && `no Python interpreter (${python})`
+const bridge = join(pluginRoot, 'algorithm-bridge', 'python', 'bridge.py')
+
+/**
+ * A fake `iam_algorithms` package.
+ *
+ * It exposes only the public surface the bridge is allowed to use: `algorithms`
+ * and `result_schema`. There is deliberately no `_by_id`, so a private lookup
+ * fails this test instead of passing until the next binding change.
+ */
+function fakePackage() {
+  const root = mkdtemp('iam-fake-')
+  const packageDir = join(root, 'iam_algorithms')
+  mkdirSync(packageDir, { recursive: true })
+  writeFileSync(join(packageDir, '__init__.py'), [
+    'class Library:',
+    '    catalog_version = 1',
+    '    algorithm_version = 1',
+    '    abi_version = 1',
+    '    algorithm_count = 2',
+    '    algorithms = [',
+    "        {'id': 'test.echo', 'operation': 'test', 'backend': 'iam', 'call_kind': 'invoke',",
+    "         'inputs': [{'name': 'value', 'type': 'string', 'required': True}],",
+    "         'result_schema': 'test.echo.v1', 'invoke_enabled': True},",
+    "        {'id': 'test.direct', 'operation': 'test', 'backend': 'iam', 'call_kind': 'direct',",
+    "         'python_direct': 'iam_algorithms.fake.double',",
+    "         'inputs': [{'name': 'n', 'type': 'number', 'required': True}],",
+    "         'result_schema': 'test.direct.v1', 'invoke_enabled': True},",
+    '    ]',
+    '    def invoke(self, id, **arguments):',
+    "        return {'representation': 'test', 'id': id, 'value': arguments}",
+    '    def result_schema(self, id):',
+    "        return {'type': 'object'}",
+    '    def discover(self, query=None, backend=None):',
+    '        return self.algorithms',
+    '',
+  ].join('\n'))
+  writeFileSync(join(packageDir, 'fake.py'), [
+    'def double(n):',
+    "    return {'representation': 'test', 'value': n * 2}",
+    '',
+  ].join('\n'))
+  return root
+}
+
+function run(verb, args = []) {
+  const result = spawnSync(python, ['-X', 'utf8', bridge, verb, ...args], {
+    encoding: 'utf8',
+    env: { ...process.env, IAM_PYTHON_PACKAGE_DIR: fakePackage(), PYTHONIOENCODING: 'utf-8' },
+  })
+  assert.equal(result.status, 0, result.stderr)
+  return JSON.parse(result.stdout)
+}
+
+test('a built-in invoke entry runs directly by id', { skip }, () => {
+  const value = run('algorithm-run', ['--id', 'test.echo', '--arguments', '{"value":"x"}'])
+  assert.equal(value.ok, true)
+  assert.equal(value.algorithm, 'test.echo')
+  assert.equal(value.provenance, 'builtin')
+  assert.deepEqual(value.result.value, { value: 'x' })
+})
+
+test('a built-in direct entry imports python_direct and runs', { skip }, () => {
+  const value = run('algorithm-run', ['--id', 'test.direct', '--arguments', '{"n":2}'])
+  assert.equal(value.ok, true)
+  assert.equal(value.result.value, 4)
+})
+
+test('a missing required input answers needs_input instead of failing', { skip }, () => {
+  const value = run('algorithm-run', ['--id', 'test.echo'])
+  assert.equal(value.ok, false)
+  assert.equal(value.needs_input, true)
+  assert.deepEqual(value.questions.map(question => question.parameter), ['value'])
+  assert.equal(value.questions[0].kind, 'string')
+})
+
+test('an unknown run and describe id are refusals, not process errors', { skip }, () => {
+  const ran = run('algorithm-run', ['--id', 'nope'])
+  assert.equal(ran.ok, false)
+  assert.match(ran.refused, /no algorithm with this id/u)
+  const described = run('describe', ['--id', 'nope'])
+  assert.equal(described.ok, false)
+  assert.match(described.refused, /no algorithm with id/u)
+})
+
+test('describe uses the public catalog surface and reports versions', { skip }, () => {
+  const value = run('describe', ['--id', 'test.echo'])
+  assert.equal(value.entry.id, 'test.echo')
+  assert.equal(value.execution, 'iam_algorithm_run')
+  assert.equal(value.catalog_version, 1)
+  assert.equal(value.algorithm_version, 1)
+  assert.equal(value.abi_version, 1)
+})
+
+test('search routes built-in entries to iam_algorithm_run', { skip }, () => {
+  const value = run('search', ['--query', 'test'])
+  assert.deepEqual(value.families.map(family => family.operation), ['test'])
+  assert.deepEqual(value.families[0].entries.map(entry => entry.execution),
+    ['iam_algorithm_run', 'iam_algorithm_run'])
+})

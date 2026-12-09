@@ -30,6 +30,8 @@ interface SentenceContract {
  * so an absent section cannot be mistaken for forgotten documentation.
  */
 const NO_MODEL_EXPERIENCE_SECTION: Readonly<Record<string, string>> = {
+  'packages/iax/algorithm-catalog': 'The package only builds tool definitions from caller-supplied catalogs; the domain bridges own every model-facing schema and description.',
+  'packages/iax/brand': 'The package only occupies the sidebar brand slots; it registers no tool, prompt section, or model input.',
   'packages/fs/fs-patch': 'The pure library only parses caller-supplied patch text and applies hunks to text; consumers own tools, execution, capture, and model output.',
   'packages/util/file-drag': 'The package resolves export names and declares native file operations; it does not construct model input.',
   'packages/core/scope': 'The package is a model-agnostic registration and lifecycle primitive; model-facing consumers own any context selection.',
@@ -244,6 +246,8 @@ const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
   'packages/bundle/base': { kind: 'indirect', reason: 'The bundle is a patch-list carrier; each inserted row\'s package owns its model-facing behavior.' },
   'packages/bundle/iam': { kind: 'indirect', reason: 'The bundle is a patch-list carrier; each inserted row\'s package owns its model-facing behavior.' },
   'packages/bundle/iac': { kind: 'indirect', reason: 'The bundle is a patch-list carrier; the inserted package owns its model-facing behavior.' },
+  'packages/bundle/iaa': { kind: 'indirect', reason: 'The bundle is a patch-list carrier; the inserted packages own their model-facing behavior.' },
+  'packages/bundle/iax': { kind: 'indirect', reason: 'The bundle is a patch-list carrier; the inserted packages own their model-facing behavior.' },
   'packages/bundle/headless': { kind: 'none', reason: 'The one-shot runner submits the task as an ordinary user message; prompts and tools belong to the composed base and headless bundles.' },
   'packages/llm/llm': { kind: 'none', reason: 'The adapter registry forwards already-assembled requests unchanged.' },
   'packages/llm/token-meter': { kind: 'indirect', reason: 'The measurement service leaves model-visible changes to its consumers.' },

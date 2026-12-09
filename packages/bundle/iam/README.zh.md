@@ -1,5 +1,5 @@
 ---
-description: "mining-workspace 组装组合包：一次 profile 安装就把矿山工作空间的八个 IAM 矿山插件带入 dsh --profile 表层。"
+description: "mining-workspace 组装组合包：一次 profile 安装就把矿山工作空间的六个 IAM 矿山插件带入 dsh --profile 表层。"
 kind: "package-bundle"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 概述
 
-安装本组合包等于装齐整套矿山工作空间：导入、渲染、矿山视图、品牌、算法桥接、能力锻造、应用发布与矿山仓库。本包自身不含代码；`cordis.patch.yml` 插入这八行，每行所属的包负责该插件。共享视图宿主与二维页面是独立组合包 `@deepseek-ai/iax-views`，随产品交付的模板会把它与本组合包并列列出。`file:` 依赖只适合本地源码安装；发布到制品库时需要改为版本依赖。
+安装本组合包等于装齐矿山工作空间的矿山与图件一侧：导入、渲染、矿山视图、算法桥接及其执行运行时、矿山仓库。本包自身不含代码；`cordis.patch.yml` 插入这六行，每行所属的包负责该插件。共享视图宿主与二维页面是独立组合包 `@deepseek-ai/iax-views`；品牌、能力锻造与应用发布是独立的 `@deepseek-ai/iax-platform-workspace`。随产品交付的模板会把这两个组合包与本组合包并列列出。`file:` 依赖只适合本地源码安装；发布到制品库时需要改为版本依赖。
 
 ## 目录
 
@@ -31,11 +31,11 @@ kind: "package-bundle"
 pnpm dsh plugin --profile web add <harness>/packages/bundle/iam
 ```
 
-装一个包等于装齐整套。`file:` 依赖随安装进入 profile，补丁再插入对应八行。安装前先构建八个插件包及 C++ 原生库；桥接包会携带匹配的 Python 绑定与内置工作流。运行时通过 `IAX_PLATFORM_ROOT` 或桥接插件的 `platformRoot` 指向含原生库构建产物的 IAX 根目录。
+装一个包等于装齐整套。`file:` 依赖随安装进入 profile，补丁再插入对应六行。安装前先构建六个插件包及 C++ 原生库；桥接包会携带匹配的 Python 绑定与内置工作流。共享视图宿主与平台级插件由 `@deepseek-ai/iax-views`、`@deepseek-ai/iax-platform-workspace` 一并安装。运行时通过 `IAX_PLATFORM_ROOT` 或桥接插件的 `platformRoot` 指向含原生库构建产物的 IAX 根目录。
 
 ### 得到什么
 
-八个插入行：`iam-import`、`iam-render`、`iam-views`、`iam-brand`、`iam-algorithm-bridge`、`iam-capability-forge`、`iam-app-publisher` 与 `iam-mining-repository`。补丁还会把预览面板的整文件上限提到 schema 允许的最大值，让真实的 `.iamh` 矿山能够打开。
+六个插入行：`iam-import`、`iam-render`、`iam-views`、`iam-algorithm-bridge`、`iam-algorithm-runtime` 与 `iam-mining-repository`。`iam-views` 贡献矿山领域；共享 `iax-views` 组合包负责路由表与二维页面。品牌、工坊与发布器三行在 `@deepseek-ai/iax-platform-workspace` 中。补丁还会把预览面板的整文件上限提到 schema 允许的最大值，让真实的 `.iamh` 矿山能够打开。
 
 -----
 
@@ -49,7 +49,8 @@ pnpm dsh plugin --profile web add <harness>/packages/bundle/iam
 <a id="further-exploration"></a>
 ## 进一步探索
 
-- [作为 IAX 插件的平台](../../iax/iam/README.md)——本层安装的八个包。
+- [矿山插件](../../iax/iam/README.md)——本层安装的六个包。
+- [共享平台组合包](../iax/README.zh.md)——本层预期并列安装的品牌、工坊与发布器。
 - [组合包索引](../README.zh.md)——其他组合包及各自组合的内容。
 
 -----
@@ -65,8 +66,10 @@ pnpm dsh plugin --profile web add <harness>/packages/bundle/iam
 
 ## 已知限制与延期工作
 
-- **组合包只适合检出内安装**——`file:` 依赖只能从本地源码检出安装；发布到制品库时须改为八个已发布包的版本依赖。
-- **必须先构建平台**——缺少八个插件包的构建产物和 C++ 原生库时，视图与桥接无法使用。
+<a id="known-limitations-and-deferred-work"></a>
+
+- **组合包只适合检出内安装**——`file:` 依赖只能从本地源码检出安装；发布到制品库时须改为六个已发布包的版本依赖。
+- **必须先构建平台**——缺少六个插件包的构建产物和 C++ 原生库时，视图与桥接无法使用。
 - **清单记录意图，不执行安装**——`packages/iax/iam/manifest.json` 记录每个包的类别、来源与状态；在那里登记一个包并不会把它加入本组合包。
 
 <a id="dev-note"></a>

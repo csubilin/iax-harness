@@ -57,7 +57,7 @@ function loadTypeScript() {
  * not written to lib/, and the import of it fails at load -- visibly, as "failed
  * to import" for the whole plugin.
  */
-const HOST_MODULES = ['host/index.ts', 'host/tools.ts', 'host/python.ts']
+const HOST_MODULES = ['host/index.ts', 'host/tools.ts', 'host/python.ts', 'host/workspace.ts', 'host/runtime.ts']
 
 function buildHost() {
   const ts = loadTypeScript()

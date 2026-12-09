@@ -94,6 +94,31 @@
       "note": "The single Civil tool surface. Two native JSON adapters sit behind it: IacAlignmentTool answers route queries without a project, and IacProjectTool answers project operations when IAC_PROJECT_TOOL or the row's projectExecutable names it. The tools are host-only; the read-only Civil 3D preview is @deepseek-ai/iac-views, which registers with the shared @deepseek-ai/iax-views host. The install bundle is @deepseek-ai/iac-civil-workspace."
     },
     {
+      "name": "@deepseek-ai/iac-algorithm-bridge",
+      "directory": "algorithm-bridge",
+      "kind": "tool",
+      "provenance": "builtin",
+      "status": "active",
+      "answersFor": [
+        "iac_algorithm_search",
+        "iac_algorithm_describe",
+        "iac_algorithm_run"
+      ],
+      "requires": {
+        "browser": false,
+        "nativeBinDir": true,
+        "python": true
+      },
+      "profiles": [
+        "web",
+        "desktop",
+        "headless",
+        "sdk",
+        "acp"
+      ],
+      "note": "Search, describe and run over the Civil algorithm catalog through a Python child importing the merged `iac_algorithms` nanobind package. The package owns discovery and invocation (44 entries with Drawing, 38 without the plot/IFC entries) and provider selection/fallback; the bridge joins each entry to the fixed operation's argument and result schemas for describe and pre-run validation. Computation stays in C/C++. Unlike iam-algorithm-bridge it does not execute generated programs or .iax workflows: Civil has no workflow runtime."
+    },
+    {
       "name": "@deepseek-ai/iac-views",
       "directory": "views",
       "kind": "view",

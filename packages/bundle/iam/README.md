@@ -1,5 +1,5 @@
 ---
-description: "The mining-workspace assembly bundle: one profile install brings the eight IAM mining plugins of a mining workspace into a dsh --profile surface."
+description: "The mining-workspace assembly bundle: one profile install brings the six IAM mining plugins of a mining workspace into a dsh --profile surface."
 kind: "package-bundle"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Installing this bundle installs the whole mining workspace: import, render, the Mining view, brand, algorithm bridge, capability forge, app publisher and repository. The package carries no code of its own; its `cordis.patch.yml` inserts the eight rows, and each row's package owns that plugin. The shared view host and the 2D page are a separate bundle, `@deepseek-ai/iax-views`, which the shipped profile lists beside this one. A profile that has drawings and mines to work with installs it once instead of naming each row; the shipped template lists the shared `@deepseek-ai/iax-views` bundle beside it. The `file:` dependencies suit a local source install; a published bundle needs versioned dependencies instead.
+Installing this bundle installs the Mining and Drawing side of a mining workspace: import, render, the Mining view, the algorithm bridge and its execution runtime, and the Mining repository. The package carries no code; its `cordis.patch.yml` inserts the six rows, and each row's package owns that plugin. The shared view host and 2D page are the separate `@deepseek-ai/iax-views` bundle; the brand, forge and publisher are `@deepseek-ai/iax-platform-workspace`. The shipped profile lists both beside this one. The `file:` dependencies suit a local source install.
 
 ## Table of Contents
 
@@ -31,11 +31,11 @@ Installing this bundle installs the whole mining workspace: import, render, the 
 pnpm dsh plugin --profile web add <harness>/packages/bundle/iam
 ```
 
-Installing one package installs the whole set. The `file:` dependencies enter the profile with the install, and the patch inserts the matching eight rows. Build the eight plugin packages and their C++ native libraries before installing; the bridge package carries the matching Python bindings and built-in workflows. At runtime, `IAX_PLATFORM_ROOT` or the bridge plugin's `platformRoot` points at an IAX root whose build output holds the native libraries.
+Installing one package installs the whole set. The `file:` dependencies enter the profile with the install, and the patch inserts the matching six rows. Build the six plugin packages and their C++ native libraries before installing; the bridge package carries the matching Python bindings and built-in workflows. Install `@deepseek-ai/iax-views` and `@deepseek-ai/iax-platform-workspace` beside this bundle for the shared view host and the platform-wide plugins. At runtime, `IAX_PLATFORM_ROOT` or the bridge plugin's `platformRoot` points at an IAX root whose build output holds the native libraries.
 
 ### What you get
 
-The eight inserted rows: `iam-import`, `iam-render`, `iam-views`, `iam-brand`, `iam-algorithm-bridge`, `iam-capability-forge`, `iam-app-publisher` and `iam-mining-repository`. `iam-views` contributes the Mining domain; the shared `iax-views` bundle, listed beside this one, owns the route table and the 2D page. The patch also raises the preview pane's complete-file cap to the schema maximum so a real `.iamh` mine opens.
+The six inserted rows: `iam-import`, `iam-render`, `iam-views`, `iam-algorithm-bridge`, `iam-algorithm-runtime` and `iam-mining-repository`. `iam-views` contributes the Mining domain; the shared `iax-views` bundle owns the route table and the 2D page. The brand, forge and publisher rows are in `@deepseek-ai/iax-platform-workspace`. The patch also raises the preview pane's complete-file cap to the schema maximum so a real `.iamh` mine opens.
 
 -----
 
@@ -49,7 +49,8 @@ The eight inserted rows: `iam-import`, `iam-render`, `iam-views`, `iam-brand`, `
 <a id="further-exploration"></a>
 ## Further Exploration
 
-- [The platform as IAX plugins](../../iax/iam/README.md) — the eight packages this layer installs.
+- [The Mining plugins](../../iax/iam/README.md) — the six packages this layer installs.
+- [The shared platform bundle](../iax/README.md) — the brand, forge and publisher this layer expects beside it.
 - [Bundle package map](../README.md) — the other bundles and what each one composes.
 
 -----
@@ -65,8 +66,8 @@ The bundle itself adds no request prefix; each inserted row's package owns any c
 
 ## Known Limitations and Deferred Work
 
-- **The bundle is checkout-local** — its `file:` dependencies install only from a local source checkout; publishing to an artifact repository requires versioned dependencies on the eight published packages.
-- **The platform must be built first** — installing without the eight plugin builds and the C++ native libraries leaves the views and bridge unusable.
+- **The bundle is checkout-local** — its `file:` dependencies install only from a local source checkout; publishing to an artifact repository requires versioned dependencies on the six published packages.
+- **The platform must be built first** — installing without the six plugin builds and the C++ native libraries leaves the views and bridge unusable.
 - **The manifest records intent, not the install** — `packages/iax/iam/manifest.json` lists each package's kind, origin and status; adding a package there does not add it to this bundle.
 
 <a id="dev-note"></a>

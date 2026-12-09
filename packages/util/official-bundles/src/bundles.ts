@@ -14,7 +14,7 @@ export const PROFILE_TEMPLATES: Record<string, ProfileTemplate> = {
   web: {
     bundles: [
       '@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app',
-      '@deepseek-ai/iax-views',
+      '@deepseek-ai/iax-views', '@deepseek-ai/iax-platform-workspace',
       '@deepseek-ai/iam-mining-workspace', '@deepseek-ai/iac-civil-workspace',
       '@deepseek-ai/iaa-architecture-workspace',
     ],
@@ -48,6 +48,10 @@ export const INSTALLATION_OWNED_PROFILE_TUPLES: Readonly<Record<string, readonly
     // Before the IAA architecture bundle was built in, a web profile carried the shared views and the two domains.
     ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@deepseek-ai/iax-views',
       '@deepseek-ai/iam-mining-workspace', '@deepseek-ai/iac-civil-workspace'],
+    // Before the shared platform bundle was split from the Mining bundle, the
+    // three domains carried the brand, forge and publisher rows themselves.
+    ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@deepseek-ai/iax-views',
+      '@deepseek-ai/iam-mining-workspace', '@deepseek-ai/iac-civil-workspace', '@deepseek-ai/iaa-architecture-workspace'],
   ],
 }
 

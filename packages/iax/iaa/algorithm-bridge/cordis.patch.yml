@@ -1,0 +1,25 @@
+# The bundle layer this package contributes to a profile.
+#
+# A row names the package (not a relative file) so that Node resolution finds
+# the installed copy; the entry resolves the package's `exports["."]`.
+#
+# The three tools read the catalog and invoke ids through a Python child that
+# imports `iaa_algorithms`; computation stays in the C/C++ libraries. The
+# package path and interpreter can be set per row or in the environment:
+#
+#   config:
+#     python: /path/to/python          # else $IAX_PYTHON, else python/python3
+#     packageDir: /path/to/IAX/IAA/Host/Python  # else $IAA_PYTHON_PACKAGE_DIR
+#     pythonPath: [/extra/site-packages]        # extra PYTHONPATH directories
+#     providers: [/path/to/provider.dll]        # else $IAA_ALGORITHM_PROVIDERS
+#     userImplementations: { "iaa.takeoff": "provider/impl" }
+#                                               # else $IAA_ALGORITHM_USER_IMPLEMENTATIONS
+#     timeoutMs: 60000                          # per call; default 60000
+#
+# Without a configured packageDir the bridge looks for
+# <IAX_PLATFORM_ROOT>/build/CMakePlatforms/<platform>/IAX/IAA/Host/Python.
+# Provider selection stays in the package; the row fields set the same
+# environment variables the package reads.
+- insert:
+    - id: iaa-algorithm-bridge
+      name: '@deepseek-ai/iaa-algorithm-bridge'

@@ -47,7 +47,7 @@ describe('Shipped profile templates', () => {
       web: {
         bundles: [
           '@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app',
-          '@deepseek-ai/iax-views',
+          '@deepseek-ai/iax-views', '@deepseek-ai/iax-platform-workspace',
           '@deepseek-ai/iam-mining-workspace', '@deepseek-ai/iac-civil-workspace',
           '@deepseek-ai/iaa-architecture-workspace',
         ],

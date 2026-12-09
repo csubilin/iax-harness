@@ -1,0 +1,25 @@
+{
+  "name": "@deepseek-ai/iax-platform-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src/index.js",
+    "cordis.patch.yml"
+  ],
+  "dependencies": {
+    "@deepseek-ai/iax-brand": "workspace:*",
+    "@deepseek-ai/iax-capability-forge": "workspace:*",
+    "@deepseek-ai/iax-app-publisher": "workspace:*"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

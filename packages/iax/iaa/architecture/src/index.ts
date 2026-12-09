@@ -224,6 +224,20 @@ const architectureTools: readonly ArchitectureQuery[] = [
   },
 ]
 
+/** The fixed operation's argument and result schemas, for the algorithm bridge. */
+export interface ArchitectureOperationSchema {
+  arguments: JsonSchemaNode
+  result: JsonSchemaNode
+}
+
+/** Every fixed operation's schemas, keyed by the native `operation` name. */
+export function architectureOperationSchemas(): ReadonlyMap<string, ArchitectureOperationSchema> {
+  return new Map(architectureTools.map(query => [
+    query.operation,
+    { arguments: query.parameters, result: query.response },
+  ]))
+}
+
 function architectureTool(executable: string | undefined, query: ArchitectureQuery): ToolDefinition {
   const configuration = 'executable or IAA_PROJECT_TOOL'
   const inputLimit = 1024 * 1024
@@ -288,11 +302,22 @@ function architectureTool(executable: string | undefined, query: ArchitectureQue
   }
 }
 
+/**
+ * Every Architecture tool the profile can register. The algorithm bridge
+ * reuses these definitions as its catalog, so search, describe and run never
+ * hold a second copy of a schema.
+ * @param config - Native adapter configuration supplied by the profile.
+ * @returns One definition per Architecture operation.
+ */
+export function architectureToolDefinitions(config: Config): ToolDefinition[] {
+  const executable = config.executable ?? process.env.IAA_PROJECT_TOOL
+  return architectureTools.map(query => architectureTool(executable, query))
+}
+
 /** Register the Architecture tool surface.
  * @param ctx - Tool registry scope for this plugin.
  * @param config - Native adapter configuration supplied by the profile.
  */
 export function apply(ctx: Context, config: Config): void {
-  const executable = config.executable ?? process.env.IAA_PROJECT_TOOL
-  for (const query of architectureTools) ctx.tools.register(architectureTool(executable, query))
+  for (const definition of architectureToolDefinitions(config)) ctx.tools.register(definition)
 }

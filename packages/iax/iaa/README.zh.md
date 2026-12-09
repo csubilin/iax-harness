@@ -9,7 +9,7 @@ kind: "package-group"
 
 ## 概述
 
-可在 Harness 配置中启用建筑模型查询、算量、属性集、分类、IFC 导出及 `.iaa`/`.iaah` 三维预览。机器可读的包清单见 [manifest.json](manifest.json)。
+可在 Harness 配置中启用建筑模型查询、算量、属性集、分类、IFC 导出及 `.iaa`/`.iaah` 三维预览。机器可读的包清单见 [manifest.json](manifest.json)。算法桥接在相同的原生操作定义之上提供检索、描述与运行。
 
 ## 目录
 
@@ -23,6 +23,7 @@ kind: "package-group"
 | 软件包 | 用途 |
 | --- | --- |
 | [建筑工具](architecture/README.zh.md) | 通过 `IaaProjectTool` 调用原生建筑模型操作。 |
+| [算法桥接](algorithm-bridge/README.md) | 在建筑包的定义之上提供 `iaa_algorithm_search`、`iaa_algorithm_describe` 与 `iaa_algorithm_run`。 |
 | `视图` | `.iaa`/`.iaah` 建筑三维预览；向共享的 `iax-views` 宿主注册领域。 |
 
 <a id="related-documentation"></a>

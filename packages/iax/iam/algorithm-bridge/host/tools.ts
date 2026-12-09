@@ -259,8 +259,10 @@ export function algorithmSearchTool(config: BridgePluginConfig, probe?: Workspac
       'Each built-in entry has one Python route: call_kind=invoke uses Library.invoke(id, ...); ' +
       'call_kind=direct imports and calls the function named by python_direct. ' +
       'Planar coordinate-ring booleans use geometry.polygon.boolean; geometry.boolean.* takes 3D solid handles. ' +
-      'Workspace entries use iam_algorithm_run, which answers a missing required input with ' +
-      '`needs_input` and one question per missing name instead of failing the call. ' +
+      'Every catalogued entry runs through iam_algorithm_run: a built-in in-process, a workspace ' +
+      'algorithm in the configured sandbox, and a built-in that needs native objects must be ' +
+      'composed from iam_program_run. A missing required input answers with `needs_input` and one ' +
+      'question per missing name instead of failing the call. ' +
       'A search with no brief ' +
       'for what you want is the catalog answering that it has nothing, and that is an answer. ' +
       'A query is WORDS, not a phrase: every whitespace-separated word must appear somewhere in ' +
@@ -324,11 +326,13 @@ export function algorithmDescribeTool(config: BridgePluginConfig, probe?: Worksp
       'output-object access, re-entry units, supported keywords and refusal handling. ' +
       'Do not infer a callable from python_name/c_symbol, or parameters from a similar algorithm. ' +
       'If an invoke entry retains a python_direct compatibility alias, call_kind still selects invoke. ' +
-      'Workspace entries use iam_algorithm_run. ' +
+      'Every catalogued entry also runs as a value through iam_algorithm_run; a built-in that ' +
+      'needs native objects must be composed from iam_program_run. ' +
       'Inputs carry the wording a question needs: `required`, plus `kind`/`means` on a workspace ' +
       'entry and `type`/`unit`/`description` on a built-in one. Leaving a required input out is not ' +
       'a dead end -- iam_algorithm_run and iam_program_run answer with `needs_input` and one ' +
-      'question per missing name, built from these fields. ' +
+      'question per missing name, built from these fields. An unknown id answers ' +
+      '`{ok: false, refused}` with the nearest ids; that is the catalog answering, not a failed call. ' +
       'This is the whole of it: ' + WHERE_ALGORITHMS_LIVE,
     parameters: {
       type: 'object',
@@ -356,16 +360,20 @@ export function algorithmRunTool(config: BridgePluginConfig, probe?: WorkspacePr
   return {
     name: ALGORITHM_RUN,
     description:
-      'Run a user supplied algorithm from <workspace>/.iax/algorithms by catalog id in the configured ' +
-      'sandbox. A missing required argument is not a failed run: the result comes back with ' +
-      '`needs_input: true` and `questions[]`, one per missing input, holding the parameter name and ' +
-      'whatever the manifest says about it (`kind`, `means`, `reason`, `examples`, `choices`). Put ' +
-      'those questions to the user with ask_user_question and call again with the answers: one ' +
-      'item per question, `id` = `parameter`, `question` = `means` (fold `reason` and `examples` ' +
-      'into it when they help), `header` = `kind`, and `options` from `choices` -- put `suggested` ' +
-      'first and append "(Recommended)" to that label. `suggested` is the only value the platform ' +
-      'recommends; do not substitute one of your own. Built-in algorithms invoked from a ' +
-      'generated program answer the same way when their declared required inputs are missing.',
+      'Run a catalogued algorithm by id. A built-in algorithm runs directly in the Python process ' +
+      'when its inputs are JSON-representable; the result is `{ok: true, provenance: "builtin", ' +
+      'result}`. A built-in that needs native arguments must be composed from iam_program_run; one ' +
+      'that returns a native object answers `{ok: false, refused}` saying the same. ' +
+      'A workspace algorithm from <workspace>/.iax/algorithms ' +
+      'runs in the configured sandbox. An unknown id answers `{ok: false, refused}` with a pointer ' +
+      'to iam_algorithm_search; it is not a failed call. A missing required argument is not a ' +
+      'failed run either: the result comes back with `needs_input: true` and `questions[]`, one per ' +
+      'missing input, holding the parameter name and whatever the declaration says about it ' +
+      '(`kind`, `means`, `reason`, `examples`, `choices`). Put those questions to the user with ' +
+      'ask_user_question and call again with the answers: one item per question, `id` = `parameter`, ' +
+      '`question` = `means` (fold `reason` and `examples` into it when they help), `header` = `kind`, ' +
+      'and `options` from `choices` -- put `suggested` first and append "(Recommended)" to that ' +
+      'label. `suggested` is the only value the platform recommends; do not substitute one of your own.',
     parameters: {
       type: 'object',
       properties: {

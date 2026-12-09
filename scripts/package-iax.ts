@@ -61,6 +61,9 @@ function requireNativeViewers(): void {
     join(native, 'IacAlignmentTool.exe'),
     // The Civil viewer the iac-views domain launches for native browse.
     join(native, 'IacCivil.exe'),
+    // The Architecture project tool and the viewer iaa-views launches.
+    join(native, 'IaaProjectTool.exe'),
+    join(native, 'IaaArchitecture.exe'),
     process.env.IAX_FONTS ?? join(iax, 'Fonts'),
     process.env.IAX_RESOURCE ?? join(iax, 'resource'),
   ]
@@ -123,7 +126,7 @@ function requireIaxAlgorithms(environment: NodeJS.ProcessEnv): void {
  * package root, so the three travel together outside `app.asar`.
  */
 function requireCapabilityForge(): void {
-  const forge = join(ROOT, 'packages', 'iax', 'iam', 'capability-forge')
+  const forge = join(ROOT, 'packages', 'iax', 'capability-forge')
   const required = [
     join(forge, 'python', 'capability.py'),
     join(forge, 'templates'),

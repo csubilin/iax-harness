@@ -6,12 +6,15 @@
   "main": "lib/index.js",
   "exports": {
     ".": "./lib/index.js",
+    "./runtime": "./lib/runtime.js",
     "./package.json": "./package.json"
   },
   "files": [
     "lib/index.js",
     "lib/tools.js",
     "lib/python.js",
+    "lib/workspace.js",
+    "lib/runtime.js",
     "python/bridge.py",
     "python/vendor",
     "workflows",

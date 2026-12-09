@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Installing this bundle installs the Civil workspace tool surface: alignment, project inspection and editing, survey acceptance, terrain, earthwork, drawings and IFC export as `iac_*` tools, plus the `.iac`/`.iach` 3D preview. The package carries no code of its own; its `cordis.patch.yml` inserts the `iac-alignment`, `iax-views` and `iac-views` rows, and those packages own the tools and the view. The `file:` dependencies suit a local source install; a published bundle needs versioned dependencies instead.
+Installing this bundle installs the Civil workspace tool surface: alignment, project inspection and editing, survey acceptance, terrain, earthwork, drawings and IFC export as `iac_*` tools, plus the `.iac`/`.iach` 3D preview. The package carries no code of its own; its `cordis.patch.yml` inserts the `iac-alignment`, `iac-algorithm-bridge` and `iac-views` rows, and those packages own the tools and the view. The bridge adds `iac_algorithm_search`, `iac_algorithm_describe` and `iac_algorithm_run` over the merged Python `iac_algorithms` catalog, joining the alignment package's fixed schemas. The `file:` dependencies suit a local source install; a published bundle needs versioned dependencies instead.
 
 ## Table of Contents
 
@@ -37,14 +37,14 @@ The shipped `web` profile template includes this bundle and the shared `@deepsee
 
 ### What you get
 
-Two inserted rows: `iac-alignment` from `@deepseek-ai/iac-alignment` and `iac-views` for the Civil preview. The shared view host (`iax-views`) is its own bundle, listed beside this one by the shipped profile. The alignment package's README owns the operation catalogue and its schemas.
+Three inserted rows: `iac-alignment` from `@deepseek-ai/iac-alignment`, `iac-algorithm-bridge` for search, describe and run, and `iac-views` for the Civil preview. The shared view host (`iax-views`) is its own bundle, listed beside this one by the shipped profile. The alignment package's README owns the fixed operation schemas; the bridge joins them to the Python catalog.
 
 -----
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
-`src/index.js` is a single `export {}`; `cordis.patch.yml`, named by `dsh.bundle.patch`, is the whole of the package's substance. The patch inserts the two rows and nothing else. Each plugin package carries its own identical patch so it can also be installed directly; a profile lists either this bundle or those packages, never both.
+`src/index.js` is a single `export {}`; `cordis.patch.yml`, named by `dsh.bundle.patch`, is the whole of the package's substance. The patch inserts the three rows and nothing else. Each plugin package carries its own identical patch so it can also be installed directly; a profile lists either this bundle or those packages, never both.
 
 -----
 
@@ -52,7 +52,8 @@ Two inserted rows: `iac-alignment` from `@deepseek-ai/iac-alignment` and `iac-vi
 ## Further Exploration
 
 - [The Civil plugins](../../iax/iac/README.md) — the tool surface this layer installs.
-- [The platform as IAX plugins](../../iax/iam/README.md) — the Mining and Drawing side, including the shared views package.
+- [The shared IAX plugins](../../iax/README.md) — the view host, brand, forge and publisher every domain composes.
+- [The Mining and Drawing plugins](../../iax/iam/README.md) — the sibling domain group.
 - [Bundle package map](../README.md) — the other bundles and what each one composes.
 
 -----
@@ -60,7 +61,7 @@ Two inserted rows: `iac-alignment` from `@deepseek-ai/iac-alignment` and `iac-vi
 <a id="model-experience"></a>
 ## Model Experience
 
-Indirectly, through the `iac-alignment` row, which owns the model-facing behavior.
+Indirectly, through the `iac-alignment` and `iac-algorithm-bridge` rows, which own the model-facing behavior.
 
 #### KV Cache effect
 
