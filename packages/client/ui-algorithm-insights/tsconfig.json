@@ -7,11 +7,17 @@
   "include": ["src"],
   "references": [
     { "path": "../../../vendor/cordis" },
+    { "path": "../../core/session" },
+    { "path": "../../insights/protocol" },
+    { "path": "../../interaction/user-questions" },
     { "path": "../locale/tsconfig.client.json" },
     { "path": "../ui-layout" },
     { "path": "../ui-primitives" },
     { "path": "../ui-renderer" },
+    { "path": "../ui-session" },
     { "path": "../ui-settings/tsconfig.client.json" },
-    { "path": "../ui-slots" }
+    { "path": "../ui-slots" },
+    { "path": "../ui-tool/tsconfig.client.json" },
+    { "path": "../ui-user-questions/tsconfig.client.json" }
   ]
 }

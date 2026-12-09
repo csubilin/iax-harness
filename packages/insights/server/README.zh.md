@@ -39,18 +39,18 @@ kind: "package-reference"
 | 路由 | 效果 |
 |---|---|
 | `GET /insights/v1/admin/overview` | 各表计数 |
-| `GET /insights/v1/admin/reports` | 最近 200 份报告及载荷 |
-| `GET /insights/v1/admin/errors` | 最近 200 个错误簇 |
-| `GET /insights/v1/admin/demands` | 按不同用户排序的最近 200 个需求 |
-| `GET /insights/v1/admin/submissions` | 最近 200 个提交 |
-| `GET /insights/v1/admin/audit` | 最近 200 条管理动作 |
+| `GET /insights/v1/admin/reports?limit=&offset=` | 一页报告及载荷 |
+| `GET /insights/v1/admin/errors?limit=&offset=` | 一页错误簇 |
+| `GET /insights/v1/admin/demands?limit=&offset=` | 按不同用户排序的一页需求 |
+| `GET /insights/v1/admin/submissions?limit=&offset=` | 一页提交 |
+| `GET /insights/v1/admin/audit?limit=&offset=` | 一页管理动作 |
 | `GET /insights/v1/admin/settings` | 生效的阈值、限制与通知开关 |
 | `GET /insights/v1/admin/files?kind=&id=&sha256=&path=` | 已存储的报告附件或提交文件 |
 | `POST /insights/v1/admin/demand-update?id=` | 把 `{status}` 设为 `open`、`planned`、`done` 或 `wontfix` |
 | `POST /insights/v1/admin/submission-review?id=` | 把 `{status}` 设为 `accepted`、`rejected` 或 `needs-review` |
 | `POST /insights/v1/admin/delete` | 删除一个 `{anonymous_id}` |
 
-需求在窗口内不同匿名用户数达到 `demandDistinctUsers` 时转为 open；每个新 open 需求与每个新错误簇各尝试一次 webhook 通知，并在配置后尝试创建一个 GitHub issue。报告与提交载荷在存储前做结构校验：必填字段、安全的相对文件路径、SHA-256、字节数与总大小。用户代码永不执行。`delete` 删除该身份的行与文件目录，并重算两个不同用户计数。
+五个列表路由接受 `limit`（默认 50，最大 200）与 `offset`，返回 `{ total, <列表> }`；非法窗口返回 `400`。需求在窗口内不同匿名用户数达到 `demandDistinctUsers` 时转为 open；每个新 open 需求与每个新错误簇各尝试一次 webhook 通知，并在配置后尝试创建一个 GitHub issue。报告与提交载荷在存储前做结构校验：必填字段、安全的相对文件路径、SHA-256、字节数与总大小。用户代码永不执行。`delete` 删除该身份的行与文件目录，并重算两个不同用户计数。
 
 每个接收与管理请求都计入按共享 token 键控的进程内一分钟窗口；超过配置上限的请求返回 `429`。
 

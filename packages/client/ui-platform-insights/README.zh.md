@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-管理台是贡献到 harness 壳层的 Client 插件。它注册一个 `main` 面板与一个 `sidebar.panellist` 条目。页面要求输入部署的管理 token，然后读取 `/insights/v1/admin/overview`、`/reports`、`/errors`、`/demands` 与 `/submissions`；需求状态、提交评审与文件下载使用同一个 API。它不持有 Host 服务，也从不渲染原始几何内容。
+管理台是贡献到 harness 壳层的 Client 插件。它注册一个 `main` 面板与一个 `sidebar.panellist` 条目。页面要求输入部署的管理 token，并在七个视图之间路由，只读取当前视图的管理路由；列表视图每页 50 行，报告详情在抽屉中打开，需求状态、提交评审与文件下载使用同一个 API。它不持有 Host 服务，也从不渲染原始几何内容。
 
 ## 目录
 
@@ -22,7 +22,7 @@ kind: "package-reference"
 
 只通过 `platform-admin` profile 挂载该包。管理台不属于面向用户的 web 或 Desktop 模板。运营者在面板中输入 token；token 保存在当前标签页的 `sessionStorage` 中，并作为 bearer 头发送。服务端将它配置为 `IAX_INSIGHTS_ADMIN_TOKEN`。
 
-页面显示：
+页面在这些视图之间路由：
 
 | 区域 | 内容 |
 |---|---|
@@ -44,7 +44,7 @@ kind: "package-reference"
 
 - **一次只下载一个文件。** 报告附件或提交文件通过管理路由下载；没有预览或批量归档。
 - **只有两种语言有翻译。** 英文与中文文案是真实的；其余随产品交付的语言回退到英文。
-- **一个页面、七个区域。** 还没有按视图拆分路由、搜索、分页或错误簇详情抽屉。
+- **没有搜索，也没有错误簇详情抽屉。** 列表视图支持分页，报告详情在抽屉中打开；还没有文本搜索、筛选或错误簇详情视图。
 - **token 保存在 `sessionStorage`。** 无存储的隐私窗口在本页会话中仍可用，但不会记住 token。
 - **页面假定 harness 源就是 API 源。** 带路径前缀的反向代理部署需要可配置的 base URL。
-- **没有乐观更新。** 每次操作都会重新读取五份数据。
+- **没有乐观更新。** 每次操作都会重新加载当前视图的当前页。

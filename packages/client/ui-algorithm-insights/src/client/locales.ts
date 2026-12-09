@@ -3,6 +3,7 @@
 export const en = {
   title: 'Algorithm improvement data',
   description: 'Send anonymous algorithm gap and failure counts. No prompts, results, or files are included.',
+  reportAction: 'Report this problem',
 } as const
 
 /** Translation key set shared by every locale. */
@@ -12,6 +13,7 @@ export type AlgorithmInsightsKey = keyof typeof en
 export const zh: Record<AlgorithmInsightsKey, string> = {
   title: '算法改进数据',
   description: '发送匿名的算法缺口与失败计数。不包含提示词、结果或文件。',
+  reportAction: '报告此问题',
 }
 
 /** English fallback for Japanese. */

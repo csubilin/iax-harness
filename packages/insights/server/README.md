@@ -40,18 +40,18 @@ Admin routes, all bearing the admin token:
 | Route | Effect |
 |---|---|
 | `GET /insights/v1/admin/overview` | Table counts |
-| `GET /insights/v1/admin/reports` | Latest 200 reports with payloads |
-| `GET /insights/v1/admin/errors` | Latest 200 error clusters |
-| `GET /insights/v1/admin/demands` | Latest 200 demands by distinct users |
-| `GET /insights/v1/admin/submissions` | Latest 200 submissions |
-| `GET /insights/v1/admin/audit` | Latest 200 admin actions |
+| `GET /insights/v1/admin/reports?limit=&offset=` | One page of reports with payloads |
+| `GET /insights/v1/admin/errors?limit=&offset=` | One page of error clusters |
+| `GET /insights/v1/admin/demands?limit=&offset=` | One page of demands by distinct users |
+| `GET /insights/v1/admin/submissions?limit=&offset=` | One page of submissions |
+| `GET /insights/v1/admin/audit?limit=&offset=` | One page of admin actions |
 | `GET /insights/v1/admin/settings` | Effective thresholds, limits, and notification switches |
 | `GET /insights/v1/admin/files?kind=&id=&sha256=&path=` | Stored report attachment or submission file |
 | `POST /insights/v1/admin/demand-update?id=` | Set `{status}` to `open`, `planned`, `done`, or `wontfix` |
 | `POST /insights/v1/admin/submission-review?id=` | Set `{status}` to `accepted`, `rejected`, or `needs-review` |
 | `POST /insights/v1/admin/delete` | Erase one `{anonymous_id}` |
 
-A demand opens when its distinct anonymous users inside the window reach `demandDistinctUsers`; one webhook notification and, when configured, one GitHub issue are attempted for each new open demand and each new error cluster. Report and submission payloads are structurally validated before storage: required fields, safe relative file paths, SHA-256 digests, byte counts, and total size. User code is never executed. `delete` removes the identity's rows and file directories and recomputes both distinct-user counters.
+The five list routes accept `limit` (default 50, maximum 200) and `offset` and answer `{ total, <list> }`; an invalid window answers `400`. A demand opens when its distinct anonymous users inside the window reach `demandDistinctUsers`; one webhook notification and, when configured, one GitHub issue are attempted for each new open demand and each new error cluster. Report and submission payloads are structurally validated before storage: required fields, safe relative file paths, SHA-256 digests, byte counts, and total size. User code is never executed. `delete` removes the identity's rows and file directories and recomputes both distinct-user counters.
 
 Every ingest and admin request is counted in a per-process fixed one-minute window keyed by the shared token; a request over the configured ceiling answers `429`.
 

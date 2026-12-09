@@ -10,7 +10,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The console is a Client plugin contributed to the harness shell. It registers one `main` panel and one `sidebar.panellist` entry. The page asks for the deployment's admin token, then reads `/insights/v1/admin/overview`, `/reports`, `/errors`, `/demands`, and `/submissions`; demand status, submission review, and file downloads use the same API. It never holds a Host service and never renders raw geometry content.
+The console is a Client plugin contributed to the harness shell. It registers one `main` panel and one `sidebar.panellist` entry. The page asks for the deployment's admin token and routes between seven views, reading only the active view's admin route; list views page 50 rows at a time, a report's details open in a drawer, and demand status, submission review, and file downloads use the same API. It never holds a Host service and never renders raw geometry content.
 
 ## Table of Contents
 
@@ -23,7 +23,7 @@ The console is a Client plugin contributed to the harness shell. It registers on
 
 Mount the package only through the `platform-admin` profile. The console is not part of the user-facing web or Desktop templates. The operator enters the token in the panel; it is kept in `sessionStorage` for the tab and sent as a bearer header on each request. The token is configured on the server as `IAX_INSIGHTS_ADMIN_TOKEN`.
 
-The page shows:
+The page routes between these views:
 
 | Section | Content |
 |---|---|
@@ -43,7 +43,7 @@ The panel follows the plugin manager's `main` keyed-slot and `sidebar.panellist`
 
 - **Downloads are one file at a time.** A report attachment or submission file downloads through the admin route; there is no preview or bulk archive.
 - **Two locales are translated.** English and Chinese copy are real; the other shipped locales fall back to English.
-- **One page, seven sections.** There is no separate route per view, search, pagination, or cluster detail drawer yet.
+- **No search and no cluster detail drawer.** List views page and report details open in a drawer; there is no text search, filter, or error-cluster detail view yet.
 - **The token is held in `sessionStorage`.** A private window without storage still works for the current page session, but the token is not remembered.
 - **The page assumes the harness origin is the API origin.** A reverse-proxied deployment with a path prefix needs a configurable base URL.
-- **No optimistic UI.** Each action reloads all five reads.
+- **No optimistic UI.** Each action reloads the active view's current page.

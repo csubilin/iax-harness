@@ -121,7 +121,7 @@ Client 半边：
 `@deepseek-ai/iax-platform-insights-console` 是 Client 插件，只由 `platform-admin` bundle 挂载：
 
 - 按插件管理页模式，在 `main` keyed slot 注册 `platform-insights` 面板，并注册一个 `sidebar.panellist` 条目。未挂载该 bundle 的 profile 都没有它。
-- 渲染六个视图：概览、错误、需求、提交、设置、审计。
+- 在七个视图之间路由：概览、报告、错误、需求、提交、设置、审计。列表视图每次读取一页 `limit`/`offset`，报告载荷在抽屉中打开。
 - 通过 `ctx.remoteAccess.whenAccess` 注入 `remote.platformInsights`；服务端行缺失或当前 Peer 无权限时，面板显示明确的不可用状态，而不是空数据。
 - 复用现有客户端 primitives、本地化字典与主题；没有第二套 SPA 或构建系统。
 - 列表绝不渲染原始几何内容。附件与提交文件需要显式下载操作，并写入审计。
@@ -195,13 +195,13 @@ packages/bundle/iax-platform-admin/   @deepseek-ai/iax-platform-admin-workspace 
 
 ### Testing
 
-单元测试覆盖分类、脱敏、密钥扫描、授权校验、报告与提交包构建、投递重试、SQLite schema 与聚合、需求阈值与按天去重、接收认证与限制、提交校验与隔离、删除与审计写入。客户端测试覆盖报告器的设置行与工具卡片操作，以及管理台六个视图的空、加载、不可用与错误状态、评审动作与本地化文案。端到端测试通过随产品交付的 Web 组合驱动 `/algorithm-report`，并针对临时数据库启动 `platform-admin` profile。快照测试在同一次变更中更新模型可见的工具描述、新的 `algorithm_report` schema 以及 TypeScript/Python SDK 的预期输出。
+单元测试覆盖分类、脱敏、密钥扫描、授权校验、报告与提交包构建、投递重试、SQLite schema 与聚合、需求阈值与按天去重、接收认证与限制、提交校验与隔离、删除与审计写入。客户端测试覆盖报告器的设置行与工具卡片操作的报告问题选择，以及管理台的路由、分页、报告抽屉与未授权状态。端到端测试通过随产品交付的 Web 组合驱动 `/algorithm-report`，并针对临时数据库启动 `platform-admin` profile。快照测试在同一次变更中更新模型可见的工具描述、新的 `algorithm_report` schema 以及 TypeScript/Python SDK 的预期输出。
 
 ### 落地状态
 
 第一版实现交付 `packages/insights/protocol`、`packages/insights/reporter`、`packages/insights/server`、`packages/client/ui-platform-insights` 与 `packages/bundle/iax-platform-admin`。共享平台 bundle 挂载报告器；`platform-admin` profile 挂载服务端与管理台。
 
-报告器写入本地 JSONL outbox，并从规范的 `tool/call`/`tool/result` 对解析失败与授权，而不是追加插件记录会话事件；`packages/experimental/` 之外的生产代码不得写插件记录。管理台读取受 token 保护的 HTTP 管理 API，而不是 Typert Remote，因此服务端包不携带生成的 Remote 产物。报告器的设置行编辑 `aggregateSignals`；报告附件与提交文件通过接收路由传输，并通过管理路由下载。限速、可选的 GitHub issue 创建、提交结构校验、随身份删除文件以及管理台的设置/审计视图已实现。工具卡片报告按钮、按视图拆分路由与分页、报告详情抽屉仍未实现。
+报告器写入本地 JSONL outbox，并从规范的 `tool/call`/`tool/result` 对解析失败与授权，而不是追加插件记录会话事件；`packages/experimental/` 之外的生产代码不得写插件记录。管理台读取受 token 保护的 HTTP 管理 API，而不是 Typert Remote，因此服务端包不携带生成的 Remote 产物。报告器的设置行编辑 `aggregateSignals`；报告附件与提交文件通过接收路由传输，并通过管理路由下载。限速、可选的 GitHub issue 创建、提交结构校验、随身份删除文件以及管理台的设置/审计视图已实现。报告器的 Client 面注册了工具卡片报告操作：它重新打开仍可回答的报告问题，自身从不上传；管理台在七个视图之间路由，每个列表通过 `limit`/`offset` 分页，并在抽屉中打开报告载荷。
 
 ## Alternatives considered
 
@@ -229,7 +229,7 @@ packages/bundle/iax-platform-admin/   @deepseek-ai/iax-platform-admin-workspace 
 - `algorithm_report` 把脱敏报告写入 `.iax/insights/outbox/reports/`；配置了端点且范围为上传时到达服务端，重复 `report_id` 只接受一次。
 - 零结果检索与未知 id 各产生一个缺口信号。开启聚合信号后，三十天内三个不同匿名用户创建一个 open 需求并发送一次通知；两个用户不创建。
 - `/algorithm-submit` 预览确切文件，并拒绝逃逸路径、缺失许可声明或密钥发现；服务端存储提交包，在服务端进程之外校验，管理台可以评审。
-- `platform-admin` profile 显示概览、错误、需求、提交、设置与审计；web 与 Desktop profile 都不显示。删除匿名 id 会移除其行与文件，并保持聚合计数正确。
+- `platform-admin` profile 显示概览、报告、错误、需求、提交、设置与审计；web 与 Desktop profile 都不显示。删除匿名 id 会移除其行与文件，并保持聚合计数正确。
 - 协议、报告器、服务端、管理台、bundle 与 profile 包都能构建、类型检查、lint，并通过单元、客户端与端到端测试；工具描述快照与 SDK 预期输出同步更新。
 - 完整能力通过 `dsh --profile platform-admin` 启动，且不存在新的 `apps/` 入口或独立服务端可执行文件。
 

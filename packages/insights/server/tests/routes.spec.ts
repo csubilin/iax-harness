@@ -146,6 +146,51 @@ describe('platform insights routes', () => {
     expect(unauthorized.status).toBe(401)
   })
 
+  it('pages the admin lists and rejects an invalid window', async () => {
+    const seed = async (id: string, query: string): Promise<void> => {
+      const result = await call('/insights/v1/events', request('POST', '/insights/v1/events', {
+        events: [{
+          schema_version: 1,
+          event_id: id,
+          occurred_at: Date.now(),
+          anonymous_id: id,
+          session_id: 'session',
+          domain: 'iam',
+          tool: 'iam_algorithm_search',
+          outcome: 'gap',
+          reason: 'search-zero',
+          query_sha256: query,
+        }],
+      }, 'ingest-secret'))
+      expect(result.status).toBe(202)
+    }
+    await seed('user-a', 'key-a')
+    await seed('user-b', 'key-b')
+
+    const first = await call('/insights/v1/admin/demands',
+      request('GET', '/insights/v1/admin/demands?limit=1&offset=0', undefined, 'admin-secret'))
+    const firstBody = json(first.body)
+    expect(firstBody['total']).toBe(2)
+    const firstRows = firstBody['demands'] as { demand_id: string }[]
+    expect(firstRows).toHaveLength(1)
+
+    const second = await call('/insights/v1/admin/demands',
+      request('GET', '/insights/v1/admin/demands?limit=1&offset=1', undefined, 'admin-secret'))
+    const secondBody = json(second.body)
+    expect(secondBody['total']).toBe(2)
+    expect((secondBody['demands'] as { demand_id: string }[])[0]?.demand_id).not.toBe(firstRows[0]?.demand_id)
+
+    for (const path of ['reports', 'errors', 'demands', 'submissions', 'audit']) {
+      const list = await call(`/insights/v1/admin/${path}`, request('GET', `/insights/v1/admin/${path}`, undefined, 'admin-secret'))
+      expect(list.status).toBe(200)
+      expect(typeof json(list.body)['total']).toBe('number')
+    }
+
+    const invalid = await call('/insights/v1/admin/demands',
+      request('GET', '/insights/v1/admin/demands?limit=0', undefined, 'admin-secret'))
+    expect(invalid.status).toBe(400)
+  })
+
   it('accepts a report and lists its cluster', async () => {
     const result = await call('/insights/v1/reports', request('POST', '/insights/v1/reports', {
       report: {

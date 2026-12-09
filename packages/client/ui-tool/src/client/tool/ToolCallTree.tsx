@@ -44,12 +44,18 @@ const ToolCall = memo(function ToolCall({
     () => call.phase === 'result' && toolRowModel(toolName, call.block).autoReviewDenial !== null,
     [toolName, call],
   )
-  return autoReviewDenied
+  const view = autoReviewDenied
     ? renderFallback(owner)
     : renderSlot('tool.call.toolview', owner, {
       entryKey: toolName,
       fallback: renderFallback(owner),
     })
+  return (
+    <>
+      {view}
+      {call.phase === 'result' ? renderSlot('tool.call.actions', owner) : null}
+    </>
+  )
 })
 
 /** Sub-call count above which a call lists only its first sub-calls, followed by an omission row. */

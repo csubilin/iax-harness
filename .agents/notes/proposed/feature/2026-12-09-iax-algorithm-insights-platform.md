@@ -121,7 +121,7 @@ The plugin can be mounted without the console for ingest-only deployments. It re
 `@deepseek-ai/iax-platform-insights-console` is a Client plugin, mounted only by the `platform-admin` bundle:
 
 - Registers the `platform-insights` panel in the `main` keyed slot and one `sidebar.panellist` entry, following the plugin manager page pattern. It is absent from every profile that does not mount the bundle.
-- Renders six views: Overview, Errors, Demands, Submissions, Settings, Audit.
+- Routes between seven views: Overview, Reports, Errors, Demands, Submissions, Settings, Audit. List views fetch one `limit`/`offset` page at a time and report payloads open in a drawer.
 - Injects `remote.platformInsights` through `ctx.remoteAccess.whenAccess`; when the server row is absent or the current Peer lacks access, the panel renders an explicit unavailable state instead of empty data.
 - Uses the existing client primitives, locale dictionaries, and theme; there is no second SPA or build system.
 - Never renders raw geometry content in a list. Attachments and submission files require an explicit download action, which is audited.
@@ -195,13 +195,13 @@ The reporter row is added to `packages/bundle/iax/cordis.patch.yml`. The admin b
 
 ### Testing
 
-Unit tests cover classification, redaction, secret scanning, consent verification, report and bundle building, delivery retry, SQLite schema and aggregation, demand thresholds and per-day dedupe, ingest authentication and limits, submission validation and quarantine, deletion, and audit writes. Client tests cover the reporter's settings row and tool-card action, the console's six views in empty/loading/unavailable/error states, review actions, and localized copy. End-to-end tests drive `/algorithm-report` through the shipped Web composition and boot the `platform-admin` profile against an ephemeral database. Snapshot tests update the model-visible tool descriptions, the new `algorithm_report` schema, and the TypeScript/Python SDK expected outputs in the same change.
+Unit tests cover classification, redaction, secret scanning, consent verification, report and bundle building, delivery retry, SQLite schema and aggregation, demand thresholds and per-day dedupe, ingest authentication and limits, submission validation and quarantine, deletion, and audit writes. Client tests cover the reporter's settings row and the tool-card action's report-question selection, plus the console's routing, paging, report drawer, and unauthorized state. End-to-end tests drive `/algorithm-report` through the shipped Web composition and boot the `platform-admin` profile against an ephemeral database. Snapshot tests update the model-visible tool descriptions, the new `algorithm_report` schema, and the TypeScript/Python SDK expected outputs in the same change.
 
 ### Implementation status
 
 The first implementation ships `packages/insights/protocol`, `packages/insights/reporter`, `packages/insights/server`, `packages/client/ui-platform-insights`, and `packages/bundle/iax-platform-admin`. The shared platform bundle mounts the reporter; the `platform-admin` profile mounts the server and console.
 
-The shipped reporter writes a local JSONL outbox and resolves failures and consent from the canonical `tool/call`/`tool/result` pair instead of appending a plugin-record Session event; production code outside `packages/experimental/` may not write plugin records. The console reads a token-protected HTTP admin API rather than a Typert Remote, so the server package carries no generated Remote artifacts. The reporter's settings row edits `aggregateSignals`; report attachments and submission files transfer through the ingest routes and download through the admin route. Rate limiting, optional GitHub issue creation, submission structural validation, file deletion with the identity, and Settings/Audit console views are implemented. The tool-card report action, per-view routing and pagination, and a report detail drawer remain deferred.
+The shipped reporter writes a local JSONL outbox and resolves failures and consent from the canonical `tool/call`/`tool/result` pair instead of appending a plugin-record Session event; production code outside `packages/experimental/` may not write plugin records. The console reads a token-protected HTTP admin API rather than a Typert Remote, so the server package carries no generated Remote artifacts. The reporter's settings row edits `aggregateSignals`; report attachments and submission files transfer through the ingest routes and download through the admin route. Rate limiting, optional GitHub issue creation, submission structural validation, file deletion with the identity, and Settings/Audit console views are implemented. The reporter's client face registers the tool-card report action, which reopens the still-answerable report question and never uploads; the console routes between seven views, pages each list through `limit`/`offset`, and opens report payloads in a drawer.
 
 ## Alternatives considered
 
@@ -229,7 +229,7 @@ The shipped reporter writes a local JSONL outbox and resolves failures and conse
 - `algorithm_report` writes a redacted report to `.iax/insights/outbox/reports/`; with a configured endpoint and upload scope it reaches the server, and a duplicate `report_id` is accepted once.
 - A zero-result search and an unknown id each produce a gap signal. With aggregate signals enabled, three distinct anonymous users in thirty days create one open demand and one notification; two users do not.
 - `/algorithm-submit` previews the exact files and refuses an escaping path, a missing license statement, or a secret finding; the server stores the bundle, validates it without executing it in the server process, and the console can review it.
-- The `platform-admin` profile shows Overview, Errors, Demands, Submissions, Settings, and Audit; the web and Desktop profiles show none of them. Deleting an anonymous id removes its rows and files and leaves the aggregate counts correct.
+- The `platform-admin` profile shows Overview, Reports, Errors, Demands, Submissions, Settings, and Audit; the web and Desktop profiles show none of them. Deleting an anonymous id removes its rows and files and leaves the aggregate counts correct.
 - The protocol, reporter, server, console, bundle, and profile packages build, typecheck, lint, and pass their unit, client, and end-to-end tests; the tool-description snapshots and SDK expected outputs are updated.
 - The complete capability launches through `dsh --profile platform-admin` and no new `apps/` entry or standalone server executable exists.
 

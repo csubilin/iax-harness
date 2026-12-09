@@ -24,6 +24,16 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
       owner: ToolCallOwnerProps
     }
     /**
+     * Optional actions under one settled Tool call. A list entry reads the
+     * owner (`toolName`, phase, result block) and renders nothing when the call
+     * is not its concern; the Tool layer never uploads or acts by itself.
+     */
+    'tool.call.actions': {
+      kind: 'list'
+      scope: 'session'
+      owner: ToolCallOwnerProps
+    }
+    /**
      * Durable images of a settled image-bearing Tool call, rendered through
      * the attachment presentation plugin. The Tool layer never imports an
      * attachment implementation: a toolview declares this slot as a child and
@@ -147,6 +157,6 @@ export type ToolHostInfoInjected = {
 
 /** Full props of the Tool call-tree renderer registered as a tool-call Chat Node. */
 export type ToolTreeProps = PropsRuntime<'conversation.chat.node', 'tool-call'>
-  & PropsRenderSlots<'tool.call.toolview'>
+  & PropsRenderSlots<'tool.call.toolview' | 'tool.call.actions'>
   & PropsLocale<'conversation'>
   & InjectFace<ToolHostInfoInjected & ToolFileInjected>

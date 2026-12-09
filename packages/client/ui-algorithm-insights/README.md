@@ -1,5 +1,5 @@
 ---
-description: "General settings row for the algorithm insights reporter: one switch for anonymous aggregate signals."
+description: "General settings row and tool-card report action for the algorithm insights reporter."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,9 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The package contributes one **Settings → General → Data** row. The switch edits the reporter's `aggregateSignals` Host configuration field through `configForms`; turning it on lets the reporter upload content-free gap and failure counts. Endpoint, token, and attachment limit remain deployment configuration.
+The package contributes one **Settings → General → Data** row and one tool-card action. The switch edits the reporter's `aggregateSignals` Host configuration field through `configForms`; turning it on lets the reporter upload content-free gap and failure counts. Endpoint, token, and attachment limit remain deployment configuration.
+
+The action, "Report this problem", sits under a failed `iaa_algorithm_run`, `iac_algorithm_run`, or `iam_algorithm_run` result while the reporter's question is still answerable. It reopens that `ask_user_question` panel through `userQuestionPanels`; it never uploads by itself. The question is the consent record, so the action adds a way back to it, not a second upload path.
 
 ## Table of Contents
 
@@ -31,3 +33,4 @@ The row uses `ctx.configForms.whileServed([...])` so it never registers against 
 - **Only aggregate signals are exposed.** Per-report consent stays in the `ask_user_question` flow.
 - **No saved/failed notice.** A rejected write only leaves the previous switch value.
 - **No settings for endpoint or token.** Those are deployment configuration, not user preferences.
+- **The action depends on a pending question being visible.** It reads the `userQuestions` projection and the Session's highest-precedence pending interaction; a blocking question whose panel was already hidden is only reachable from its own tool row.

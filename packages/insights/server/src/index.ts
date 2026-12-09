@@ -228,6 +228,17 @@ function safeFileName(value: unknown, field: string): string {
   return name
 }
 
+/** The admin list window; `limit` defaults to 50 and is capped at 200. */
+function pageOf(url: URL): { limit: number; offset: number } {
+  const limit = Number(url.searchParams.get('limit') ?? 50)
+  const offset = Number(url.searchParams.get('offset') ?? 0)
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) {
+    throw new HttpError(400, 'limit must be an integer between 1 and 200')
+  }
+  if (!Number.isSafeInteger(offset) || offset < 0) throw new HttpError(400, 'offset must be a non-negative integer')
+  return { limit, offset }
+}
+
 /** Project one string column out of database rows. */
 function columnStrings(rows: readonly unknown[], key: string): string[] {
   return rows.flatMap((row) => {
@@ -805,17 +816,23 @@ export function apply(ctx: Context, config: Config = {}): void {
     sendJson(res, 201, { ok: true })
   })
 
-  route('GET', '/insights/v1/admin/reports', 'admin', (_req, res) => {
+  route('GET', '/insights/v1/admin/reports', 'admin', (_req, res, url) => {
+    const { limit, offset } = pageOf(url)
     sendJson(res, 200, {
+      total: numberColumn(db.prepare('SELECT COUNT(*) AS n FROM reports').get(), 'n'),
       reports: db.prepare(`
         SELECT report_id, received_at, anonymous_id, consent_scope, domain, algorithm, error_name, error_code, payload_json
-        FROM reports ORDER BY received_at DESC LIMIT 200
-      `).all(),
+        FROM reports ORDER BY received_at DESC LIMIT ? OFFSET ?
+      `).all(limit, offset),
     })
   })
 
-  route('GET', '/insights/v1/admin/audit', 'admin', (_req, res) => {
-    sendJson(res, 200, { audit: db.prepare('SELECT * FROM audit_log ORDER BY id DESC LIMIT 200').all() })
+  route('GET', '/insights/v1/admin/audit', 'admin', (_req, res, url) => {
+    const { limit, offset } = pageOf(url)
+    sendJson(res, 200, {
+      total: numberColumn(db.prepare('SELECT COUNT(*) AS n FROM audit_log').get(), 'n'),
+      audit: db.prepare('SELECT * FROM audit_log ORDER BY id DESC LIMIT ? OFFSET ?').all(limit, offset),
+    })
   })
 
   route('GET', '/insights/v1/admin/settings', 'admin', (_req, res) => {
@@ -890,16 +907,29 @@ export function apply(ctx: Context, config: Config = {}): void {
     })
   })
 
-  route('GET', '/insights/v1/admin/errors', 'admin', (_req, res) => {
-    sendJson(res, 200, { errors: db.prepare('SELECT * FROM error_clusters ORDER BY last_seen DESC LIMIT 200').all() })
+  route('GET', '/insights/v1/admin/errors', 'admin', (_req, res, url) => {
+    const { limit, offset } = pageOf(url)
+    sendJson(res, 200, {
+      total: numberColumn(db.prepare('SELECT COUNT(*) AS n FROM error_clusters').get(), 'n'),
+      errors: db.prepare('SELECT * FROM error_clusters ORDER BY last_seen DESC LIMIT ? OFFSET ?').all(limit, offset),
+    })
   })
 
-  route('GET', '/insights/v1/admin/demands', 'admin', (_req, res) => {
-    sendJson(res, 200, { demands: db.prepare('SELECT * FROM demands ORDER BY distinct_users DESC, last_seen DESC LIMIT 200').all() })
+  route('GET', '/insights/v1/admin/demands', 'admin', (_req, res, url) => {
+    const { limit, offset } = pageOf(url)
+    sendJson(res, 200, {
+      total: numberColumn(db.prepare('SELECT COUNT(*) AS n FROM demands').get(), 'n'),
+      demands: db.prepare('SELECT * FROM demands ORDER BY distinct_users DESC, last_seen DESC LIMIT ? OFFSET ?')
+        .all(limit, offset),
+    })
   })
 
-  route('GET', '/insights/v1/admin/submissions', 'admin', (_req, res) => {
-    sendJson(res, 200, { submissions: db.prepare('SELECT * FROM submissions ORDER BY received_at DESC LIMIT 200').all() })
+  route('GET', '/insights/v1/admin/submissions', 'admin', (_req, res, url) => {
+    const { limit, offset } = pageOf(url)
+    sendJson(res, 200, {
+      total: numberColumn(db.prepare('SELECT COUNT(*) AS n FROM submissions').get(), 'n'),
+      submissions: db.prepare('SELECT * FROM submissions ORDER BY received_at DESC LIMIT ? OFFSET ?').all(limit, offset),
+    })
   })
 
   route('POST', '/insights/v1/admin/demand-update', 'admin', async (req, res, url) => {
