@@ -23,7 +23,7 @@ kind: "package-group"
 | 软件包 | 用途 |
 | --- | --- |
 | [路线与工程工具](alignment/README.zh.md) | 调用原生路线和工程操作。 |
-| [算法桥接](algorithm-bridge/README.md) | 在路线包的定义之上提供 `iac_algorithm_search`、`iac_algorithm_describe` 与 `iac_algorithm_run`。 |
+| [算法桥接](algorithm-bridge/README.md) | 在路线包的定义之上提供 `iac_algorithm_search`、`iac_algorithm_describe`、`iac_algorithm_run` 与 `iac_algorithm_handle`。 |
 | `视图` | `.iac`/`.iach` 土木三维预览；向共享的 `iax-views` 宿主注册领域。 |
 
 <a id="related-documentation"></a>

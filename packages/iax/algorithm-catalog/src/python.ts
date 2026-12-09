@@ -5,7 +5,7 @@
  * @module
  */
 
-import { spawn } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -58,6 +58,10 @@ export interface CatalogEntry {
   title?: string
   summary?: string
   route?: string
+  /** The declared route: `direct` (the default) or `invoke`. */
+  call_kind?: string
+  /** The generated direct function's module path when call_kind is direct. */
+  python_direct?: string
   /** Every other package field is preserved in the describe result. */
   [key: string]: unknown
 }
@@ -111,38 +115,36 @@ function bridgeScript(): string {
   return script
 }
 
-/** Payload one invoke sends on stdin. */
-interface InvokePayload {
-  id: string
-  arguments: Record<string, unknown>
+/** One request the serve process answers. */
+type BridgeRequest =
+  | { method: 'catalog' }
+  | { method: 'invoke'; id: string; arguments: Record<string, unknown> }
+  | { method: 'handle'; action: 'open' | 'close' | 'document'; path?: string; document?: unknown; handle?: string }
+
+/** A live Python process that keeps project handles between calls. */
+export interface AlgorithmSession {
+  /** Read the package catalog through the live process. */
+  catalog(signal: AbortSignal): Promise<unknown>
+  /** Invoke one id; a `$handle` key names an open project handle. */
+  invoke(id: string, args: Record<string, unknown>, signal: AbortSignal): Promise<unknown>
+  /** Open, close or read a project handle. */
+  handle(action: 'open' | 'close' | 'document', payload: Record<string, unknown>, signal: AbortSignal): Promise<unknown>
+  /** Stop the child and reject anything in flight. */
+  dispose(): void
 }
 
-/**
- * Run one bridge verb and return its parsed JSON.
- *
- * Exit 2 and 3 are the package rejecting the request or refusing the data; an
- * invoke turns them into ToolArgsError so the model can read the reason. A
- * catalog request has no model arguments, so its failure is always a
- * HarnessError.
- */
-function callBridge(
-  bridge: PythonBridgeConfig,
-  verb: 'catalog' | 'invoke',
-  payload: InvokePayload | undefined,
-  signal: AbortSignal,
-  argumentErrors: boolean,
-): Promise<unknown> {
-  const executable = pythonExecutable(bridge)
-  const script = bridgeScript()
-  const args = ['-X', 'utf8', script, verb, '--domain', bridge.domain]
-  let stdin = ''
-  if (payload !== undefined) {
-    args.push('--id', payload.id)
-    stdin = JSON.stringify({ arguments: payload.arguments })
-    if (Buffer.byteLength(stdin) > MAX_INPUT_BYTES) {
-      return Promise.reject(new ToolArgsError([`Request exceeds ${MAX_INPUT_BYTES} bytes.`]))
-    }
-  }
+/** One request waiting for the serve process. */
+interface Pending {
+  readonly line: string
+  readonly signal: AbortSignal
+  readonly resolve: (value: unknown) => void
+  readonly reject: (error: Error) => void
+  onAbort: () => void
+  timer: ReturnType<typeof setTimeout> | undefined
+}
+
+/** The environment the serve process starts with. */
+function bridgeEnvironment(bridge: PythonBridgeConfig, executable: string): NodeJS.ProcessEnv {
   const environment: NodeJS.ProcessEnv = { ...process.env, PYTHONIOENCODING: 'utf-8' }
   if (bridge.packageDir !== undefined) environment[PACKAGE_DIR_ENV[bridge.domain]] = bridge.packageDir
   if (bridge.providers !== undefined && bridge.providers.length > 0) {
@@ -167,116 +169,236 @@ function callBridge(
   if (prepend.length > 0) {
     environment[pathKey] = [...prepend, environment[pathKey]].filter(Boolean).join(delimiter)
   }
-  const timeout = bridge.timeoutMs ?? DEFAULT_TIMEOUT_MS
-  const reviver = bridge.reviveRevision === true
-    ? (key: string, value: unknown, context?: { source: string }) => (
-      key === 'revision' && typeof value === 'number' ? context?.source : value
-    )
-    : undefined
+  return environment
+}
 
-  return new Promise((resolveCall, reject) => {
-    let settled = false
-    let timedOut = false
-    let aborted = false
-    let oversized = false
-    const child = spawn(executable, args, { env: environment, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
-    // The child can fail before it reads the request; an unhandled EPIPE on
-    // stdin would otherwise become a process-level error.
-    child.stdin.on('error', () => {})
-    const out: Buffer[] = []
-    const err: Buffer[] = []
-    let received = 0
-    const stop = () => {
-      if (settled) return
+/**
+ * One serve process, one request at a time.
+ *
+ * The process is started lazily and stays alive because a native project
+ * handle is only meaningful in the process that opened it. Requests queue;
+ * a timeout or abort kills the process (the native call may be stuck), drops
+ * the open handles and starts a fresh process for the next request.
+ */
+class ProcessSession implements AlgorithmSession {
+  private readonly bridge: PythonBridgeConfig
+  private child: ChildProcess | undefined
+  private buffer = ''
+  private stderr = ''
+  private current: Pending | undefined
+  private readonly queue: Pending[] = []
+  private disposed = false
+
+  constructor(bridge: PythonBridgeConfig) {
+    this.bridge = bridge
+  }
+
+  catalog(signal: AbortSignal): Promise<unknown> {
+    return this.request({ method: 'catalog' }, signal)
+  }
+
+  invoke(id: string, args: Record<string, unknown>, signal: AbortSignal): Promise<unknown> {
+    return this.request({ method: 'invoke', id, arguments: args }, signal)
+  }
+
+  handle(action: 'open' | 'close' | 'document', payload: Record<string, unknown>, signal: AbortSignal): Promise<unknown> {
+    return this.request({ method: 'handle', action, ...payload }, signal)
+  }
+
+  dispose(): void {
+    if (this.disposed) return
+    this.disposed = true
+    this.failCurrent(new HarnessError('The algorithm bridge was closed.', 'ALGORITHM_BRIDGE_CANCELLED'))
+    for (const pending of this.queue.splice(0)) {
+      pending.reject(new HarnessError('The algorithm bridge was closed.', 'ALGORITHM_BRIDGE_CANCELLED'))
+    }
+  }
+
+  private request(request: BridgeRequest, signal: AbortSignal): Promise<unknown> {
+    if (this.disposed) {
+      return Promise.reject(new HarnessError('The algorithm bridge is closed.', 'ALGORITHM_BRIDGE_CANCELLED'))
+    }
+    if (signal.aborted) {
+      return Promise.reject(new HarnessError('The algorithm bridge call was cancelled.', 'ALGORITHM_BRIDGE_CANCELLED'))
+    }
+    const line = JSON.stringify(request)
+    if (Buffer.byteLength(line) > MAX_INPUT_BYTES) {
+      return Promise.reject(new ToolArgsError([`Request exceeds ${MAX_INPUT_BYTES} bytes.`]))
+    }
+    return new Promise((resolve, reject) => {
+      this.queue.push({ line, signal, resolve, reject, onAbort: () => {}, timer: undefined })
+      this.pump()
+    })
+  }
+
+  private pump(): void {
+    if (this.current !== undefined || this.disposed || this.queue.length === 0) return
+    const pending = this.queue.shift()
+    if (pending === undefined) return
+    if (pending.signal.aborted) {
+      pending.reject(new HarnessError('The algorithm bridge call was cancelled.', 'ALGORITHM_BRIDGE_CANCELLED'))
+      this.pump()
+      return
+    }
+    let child: ChildProcess
+    try {
+      child = this.ensureChild()
+    } catch (error) {
+      pending.reject(error as Error)
+      this.pump()
+      return
+    }
+    this.current = pending
+    pending.onAbort = () => {
+      this.failCurrent(new HarnessError('The algorithm bridge call was cancelled.', 'ALGORITHM_BRIDGE_CANCELLED'))
+    }
+    pending.signal.addEventListener('abort', pending.onAbort, { once: true })
+    pending.timer = setTimeout(() => {
+      const seconds = (this.bridge.timeoutMs ?? DEFAULT_TIMEOUT_MS) / 1000
+      this.failCurrent(new HarnessError(`The algorithm bridge did not finish in ${seconds} seconds.`, 'ALGORITHM_BRIDGE_TIMEOUT'))
+    }, this.bridge.timeoutMs ?? DEFAULT_TIMEOUT_MS)
+    child.stdin?.write(pending.line + '\n')
+  }
+
+  /** Reject the in-flight request and stop the process, then drain the queue. */
+  private failCurrent(error: Error): void {
+    const pending = this.current
+    this.current = undefined
+    if (pending !== undefined) {
+      if (pending.timer !== undefined) clearTimeout(pending.timer)
+      pending.signal.removeEventListener('abort', pending.onAbort)
+      pending.reject(error)
+    }
+    this.stopChild()
+    this.pump()
+  }
+
+  private stopChild(): void {
+    const child = this.child
+    this.child = undefined
+    this.buffer = ''
+    if (child !== undefined) {
       try { child.kill() } catch { /* Already gone. */ }
     }
-    const onAbort = () => {
-      aborted = true
-      stop()
-    }
-    signal.addEventListener('abort', onAbort, { once: true })
-    if (signal.aborted) onAbort()
-    const timer = setTimeout(() => {
-      timedOut = true
-      stop()
-    }, timeout)
-    const collect = (target: Buffer[], chunk: Buffer) => {
-      received += chunk.length
-      if (received > MAX_OUTPUT_BYTES) {
-        oversized = true
-        stop()
-        return
-      }
-      target.push(chunk)
-    }
-    child.stdout.on('data', (chunk: Buffer) => collect(out, chunk))
-    child.stderr.on('data', (chunk: Buffer) => collect(err, chunk))
-    child.on('error', (error: Error) => {
-      if (settled) return
-      settled = true
-      clearTimeout(timer)
-      signal.removeEventListener('abort', onAbort)
-      reject(new HarnessError(
-        `${executable} could not start the algorithm bridge: ${(error as NodeJS.ErrnoException).code ?? ''} ${error.message}`.trim(),
+  }
+
+  private ensureChild(): ChildProcess {
+    if (this.child !== undefined) return this.child
+    const executable = pythonExecutable(this.bridge)
+    const script = bridgeScript()
+    const child = spawn(
+      executable,
+      ['-X', 'utf8', script, 'serve', '--domain', this.bridge.domain],
+      { env: bridgeEnvironment(this.bridge, executable), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true },
+    )
+    this.child = child
+    this.buffer = ''
+    this.stderr = ''
+    // The child can fail before it reads a request; an unhandled EPIPE on
+    // stdin would otherwise become a process-level error.
+    child.stdin?.on('error', () => {})
+    child.stdout?.setEncoding('utf8')
+    child.stdout?.on('data', (chunk: string) => { this.onData(chunk) })
+    child.stderr?.on('data', (chunk: Buffer | string) => {
+      this.stderr = (this.stderr + chunk.toString()).slice(-DIAGNOSTIC_LIMIT_BYTES)
+    })
+    child.on('error', (error: NodeJS.ErrnoException) => {
+      if (this.child !== child) return
+      this.child = undefined
+      this.buffer = ''
+      this.failCurrent(new HarnessError(
+        `${executable} could not start the algorithm bridge: ${error.code ?? ''} ${error.message}`.trim(),
         'ALGORITHM_BRIDGE_FAILED',
         { cause: error },
       ))
     })
-    child.on('close', (code: number | null) => {
-      if (settled) return
-      settled = true
-      clearTimeout(timer)
-      signal.removeEventListener('abort', onAbort)
-      const stderr = Buffer.concat(err).toString('utf8').slice(0, DIAGNOSTIC_LIMIT_BYTES)
-      if (aborted) {
-        reject(new HarnessError('The algorithm bridge call was cancelled.', 'ALGORITHM_BRIDGE_CANCELLED'))
-        return
-      }
-      if (timedOut) {
-        reject(new HarnessError(`The algorithm bridge did not finish in ${timeout / 1000} seconds.`, 'ALGORITHM_BRIDGE_TIMEOUT'))
-        return
-      }
-      if (oversized) {
-        reject(new HarnessError(`The algorithm bridge answered with more than ${MAX_OUTPUT_BYTES} bytes.`, 'ALGORITHM_BRIDGE_TOO_LARGE'))
-        return
-      }
-      if ((code === 2 || code === 3) && argumentErrors) {
-        reject(new ToolArgsError([stderr.trim() || 'The algorithm request was invalid.']))
-        return
-      }
-      if (code !== 0) {
-        reject(new HarnessError(
-          `The algorithm bridge failed (exit ${String(code)}): ${stderr.trim() || 'no diagnostic'}`,
-          'ALGORITHM_BRIDGE_FAILED',
-        ))
-        return
-      }
-      const stdout = Buffer.concat(out).toString('utf8')
-      if (stdout.trim() === '') {
-        reject(new HarnessError('The algorithm bridge returned no JSON response.', 'ALGORITHM_BRIDGE_INVALID_RESPONSE'))
-        return
-      }
-      try {
-        resolveCall(JSON.parse(stdout, reviver))
-      } catch (cause) {
-        reject(new HarnessError('The algorithm bridge returned invalid JSON.', 'ALGORITHM_BRIDGE_INVALID_RESPONSE', { cause }))
-      }
+    child.on('close', () => {
+      if (this.child !== child) return
+      this.child = undefined
+      const diagnostic = this.stderr.trim() || 'no diagnostic'
+      this.failCurrent(new HarnessError(
+        `The algorithm bridge stopped unexpectedly: ${diagnostic}`,
+        'ALGORITHM_BRIDGE_FAILED',
+      ))
     })
-    child.stdin.end(stdin)
-  })
+    return child
+  }
+
+  private onData(chunk: string): void {
+    this.buffer += chunk
+    if (this.buffer.length > MAX_OUTPUT_BYTES) {
+      this.failCurrent(new HarnessError(
+        `The algorithm bridge answered with more than ${MAX_OUTPUT_BYTES} bytes.`,
+        'ALGORITHM_BRIDGE_TOO_LARGE',
+      ))
+      return
+    }
+    let newline = this.buffer.indexOf('\n')
+    while (newline >= 0) {
+      const line = this.buffer.slice(0, newline).trim()
+      this.buffer = this.buffer.slice(newline + 1)
+      newline = this.buffer.indexOf('\n')
+      if (line !== '') this.onResponse(line)
+    }
+  }
+
+  private onResponse(line: string): void {
+    const pending = this.current
+    if (pending === undefined) return
+    this.current = undefined
+    if (pending.timer !== undefined) clearTimeout(pending.timer)
+    pending.signal.removeEventListener('abort', pending.onAbort)
+    let response: { ok?: unknown; value?: unknown; status?: unknown; error?: unknown }
+    const reviver = this.bridge.reviveRevision === true
+      ? (key: string, value: unknown, context?: { source: string }) => (
+        key === 'revision' && typeof value === 'number' ? context?.source : value
+      )
+      : undefined
+    try {
+      response = JSON.parse(line, reviver) as typeof response
+    } catch (cause) {
+      pending.reject(new HarnessError('The algorithm bridge returned invalid JSON.', 'ALGORITHM_BRIDGE_INVALID_RESPONSE', { cause }))
+      this.pump()
+      return
+    }
+    if (response.ok === true) {
+      pending.resolve(response.value)
+    } else if (response.status === 2) {
+      pending.reject(new ToolArgsError([typeof response.error === 'string' ? response.error : 'The algorithm request was invalid.']))
+    } else {
+      pending.reject(new HarnessError(
+        `The algorithm bridge failed: ${typeof response.error === 'string' ? response.error : 'no diagnostic'}`,
+        'ALGORITHM_BRIDGE_FAILED',
+      ))
+    }
+    this.pump()
+  }
+}
+
+/**
+ * Start (lazily) one serve process for a domain bridge.
+ * @param bridge - the domain package and interpreter.
+ * @returns the session the catalog tools use.
+ */
+export function createAlgorithmSession(bridge: PythonBridgeConfig): AlgorithmSession {
+  return new ProcessSession(bridge)
 }
 
 /**
  * Read one domain package's compiled catalog.
- * @param bridge - the domain package and interpreter.
- * @param signal - caller cancellation, forwarded to the child process.
+ * @param session - the live domain process.
+ * @param signal - caller cancellation.
  * @returns the package's catalog entries and build versions.
  */
 export async function readPythonCatalog(
-  bridge: PythonBridgeConfig,
+  session: AlgorithmSession,
   signal: AbortSignal,
 ): Promise<PythonCatalog> {
-  const value = await callBridge(bridge, 'catalog', undefined, signal, false)
+  return parseCatalog(await session.catalog(signal))
+}
+
+/** Validate one catalog document and name its build versions. */
+function parseCatalog(value: unknown): PythonCatalog {
   const document = (value !== null && typeof value === 'object' ? value : {}) as {
     algorithms?: unknown
     catalog_version?: unknown
@@ -303,25 +425,30 @@ export async function readPythonCatalog(
 
 /**
  * Invoke one algorithm id in the domain package.
- * @param bridge - the domain package and interpreter.
+ * @param session - the live domain process.
  * @param id - the stable catalog id.
  * @param args - the operation argument object.
- * @param signal - caller cancellation, forwarded to the child process.
+ * @param signal - caller cancellation.
  * @param resultSchema - the fixed operation's result schema, when known.
  * @returns the package's result object.
  */
 export async function runPythonAlgorithm(
-  bridge: PythonBridgeConfig,
+  session: AlgorithmSession,
   id: string,
   args: Record<string, unknown>,
   signal: AbortSignal,
   resultSchema?: JsonSchemaNode,
 ): Promise<unknown> {
-  const value = await callBridge(bridge, 'invoke', { id, arguments: args }, signal, true)
-  // A status-3 refusal is a fact about the data, not a failed call; the bridge
-  // emits it as a value so the model can read it and adjust.
-  if (value !== null && typeof value === 'object' && (value as { status?: unknown }).status === 3) {
-    return value
+  const value = await session.invoke(id, args, signal)
+  // A refusal is a fact about the call, not a result: a status-3 package
+  // refusal, or a handle that is closed or does not support the operation.
+  // The bridge emits it as a value so the model can read it and adjust.
+  if (value !== null && typeof value === 'object') {
+    const answer = value as Record<string, unknown>
+    if (answer.ok === false
+        && (answer.status === 3 || Object.hasOwn(answer, 'refused') || Object.hasOwn(answer, 'needs_input'))) {
+      return value
+    }
   }
   if (resultSchema !== undefined) {
     const violations = validateJsonSchemaValue(resultSchema, value, 'result')
@@ -335,7 +462,11 @@ export async function runPythonAlgorithm(
 /**
  * Find one id in the catalog, validate its arguments, invoke it, and validate
  * the result. The bridge packages call this from their `run` tool.
- * @param bridge - the domain package and interpreter.
+ *
+ * A top-level `$handle` names an open project handle: the snapshot supplies the
+ * operation's project input, so the missing-input and fixed-schema checks do
+ * not apply — the native handle method validates the remaining arguments.
+ * @param session - the live domain process.
  * @param id - the stable catalog id.
  * @param args - the operation argument object.
  * @param signal - caller cancellation.
@@ -344,14 +475,14 @@ export async function runPythonAlgorithm(
  * @returns the package's result object.
  */
 export async function runCatalogAlgorithm(
-  bridge: PythonBridgeConfig,
+  session: AlgorithmSession,
   id: string,
   args: Record<string, unknown>,
   signal: AbortSignal,
   schemasOf: (entry: CatalogEntry) => CatalogSchemas | undefined,
   searchTool: string,
 ): Promise<unknown> {
-  const catalog = await readPythonCatalog(bridge, signal)
+  const catalog = await readPythonCatalog(session, signal)
   const entry = catalog.entries.find(candidate => candidate.id === id)
   if (entry === undefined) {
     return {
@@ -360,22 +491,28 @@ export async function runCatalogAlgorithm(
       refused: `Unknown algorithm id ${JSON.stringify(id)}. Call ${searchTool} to list ids.`,
     }
   }
-  const missing = missingInputs(entry, args)
-  if (missing.length > 0) {
-    return {
-      ok: false,
-      algorithm: id,
-      needs_input: true,
-      questions: inputQuestions(entry, missing),
-      refused: `missing required inputs: ${missing.join(', ')}`,
+  const schemas = schemasOf(entry)
+  if (Object.hasOwn(args, '$handle')) {
+    if (typeof args.$handle !== 'string' || args.$handle.length === 0) {
+      throw new ToolArgsError(['$handle must be a handle id returned by the handle tool.'])
+    }
+  } else {
+    const missing = missingInputs(entry, args)
+    if (missing.length > 0) {
+      return {
+        ok: false,
+        algorithm: id,
+        needs_input: true,
+        questions: inputQuestions(entry, missing),
+        refused: `missing required inputs: ${missing.join(', ')}`,
+      }
+    }
+    if (schemas?.arguments !== undefined) {
+      const violations = validateJsonSchemaValue(schemas.arguments, args, 'arguments')
+      if (violations.length > 0) throw new ToolArgsError(violations.slice(0, 8))
     }
   }
-  const schemas = schemasOf(entry)
-  if (schemas?.arguments !== undefined) {
-    const violations = validateJsonSchemaValue(schemas.arguments, args, 'arguments')
-    if (violations.length > 0) throw new ToolArgsError(violations.slice(0, 8))
-  }
-  return runPythonAlgorithm(bridge, id, args, signal, schemas?.result)
+  return runPythonAlgorithm(session, id, args, signal, schemas?.result)
 }
 
 /** Required catalog inputs absent from the supplied argument object. */

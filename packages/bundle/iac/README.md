@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Installing this bundle installs the Civil workspace tool surface: alignment, project inspection and editing, survey acceptance, terrain, earthwork, drawings and IFC export as `iac_*` tools, plus the `.iac`/`.iach` 3D preview. The package carries no code of its own; its `cordis.patch.yml` inserts the `iac-alignment`, `iac-algorithm-bridge` and `iac-views` rows, and those packages own the tools and the view. The bridge adds `iac_algorithm_search`, `iac_algorithm_describe` and `iac_algorithm_run` over the merged Python `iac_algorithms` catalog, joining the alignment package's fixed schemas. The `file:` dependencies suit a local source install; a published bundle needs versioned dependencies instead.
+Installing this bundle installs the Civil workspace tool surface: alignment, project inspection and editing, survey acceptance, terrain, earthwork, drawings and IFC export as `iac_*` tools, plus the `.iac`/`.iach` 3D preview. The package carries no code of its own; its `cordis.patch.yml` inserts the `iac-alignment`, `iac-algorithm-bridge` and `iac-views` rows, and those packages own the tools and the view. The bridge adds `iac_algorithm_search`, `iac_algorithm_describe`, `iac_algorithm_run` and `iac_algorithm_handle` over the merged Python `iac_algorithms` catalog, joining the alignment package's fixed schemas; its handle tool reuses one native `CivilProject` snapshot. The `file:` dependencies suit a local source install; a published bundle needs versioned dependencies instead.
 
 ## Table of Contents
 

@@ -7,14 +7,17 @@
 | `iaa_algorithm_search` | the Python package catalog | returns short entries (`id`, `operation`, `brief`, `route`) whose id, operation, title, summary or route contains every query word; `operation` restricts the list |
 | `iaa_algorithm_describe` | the catalog entry | returns the catalog contract (inputs, limits, preconditions, route, result schema id) and the fixed operation's argument/result JSON Schemas |
 | `iaa_algorithm_run` | the Python package | invokes the id with its arguments, so provider selection and fallback stay in the package |
+| `iaa_algorithm_handle` | an Architecture project file or document | opens, closes or reads a native `ArchitectureProject` handle; a `$handle` key in a run's arguments runs a project operation on that snapshot instead of `project_path` |
 
 ## The Python child
 
-The host spawns one Python child per call. It imports `iaa_algorithms`, reads `Library().catalog`, and invokes `Library().invoke(id, arguments)`. The C/C++ libraries own computation; the Python package owns discovery and invocation.
+The host keeps one Python child per plugin instance. It imports `iaa_algorithms`, reads `Library().catalog`, and runs the route the entry declares: `call_kind: direct` (the default) calls the generated `python_direct` function with the operation inputs as native keyword arguments, while `call_kind: invoke` calls `Library().invoke(id, arguments)`. The C/C++ libraries own computation; the Python package owns discovery, the generated direct API, the native project handles and invocation.
+
+An `ArchitectureProject` handle owns one validated snapshot, so the source file may be removed after opening. Open it from a file or a project document with `iaa_algorithm_handle`, put its id in a run's top-level `arguments.$handle`, and close it when done; `document` returns the snapshot as a project document. A timeout, abort or crash restarts the process and invalidates its handles.
 
 Catalog entries do not carry JSON Schema. The bridge joins `entry.operation` to the fixed tool definitions owned by `@deepseek-ai/iaa-architecture`; the joined `arguments` schema validates a run before the child starts, and `result` validates the response. Describe also returns the package's `catalog_version`, `algorithm_version` and `abi_version`.
 
-A run follows the IAM answer shapes: a missing required input returns `{ok: false, needs_input: true, questions: [...]}` instead of failing; an unknown id returns `{ok: false, refused: "..."}`; a status-3 refusal from the package is returned as `{ok: false, status: 3, refused: "..."}`. Invalid types and execution failures are still errors.
+The tools follow the IAM answer shapes: an unknown describe or run id returns `{ok: false, refused: "..."}` (describe adds the nearest ids); a run's missing required input returns `{ok: false, needs_input: true, questions: [...]}` instead of failing; a status-3 refusal from the package is returned as `{ok: false, status: 3, refused: "..."}`. Invalid types and execution failures are still errors.
 
 Configuration:
 

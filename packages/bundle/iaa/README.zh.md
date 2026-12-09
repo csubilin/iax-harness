@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 概述
 
-该组合包把 `iaa-architecture` 工具行、`iaa-algorithm-bridge` 目录行和 `iaa-views` 领域行插入 Harness profile。桥接在 Python `iaa_algorithms` 目录之上提供 `iaa_algorithm_search`、`iaa_algorithm_describe` 与 `iaa_algorithm_run`，并关联建筑包的固定 schema。它依赖共享的 `iax-views` 宿主，并随包携带建筑 wasm 页面。
+该组合包把 `iaa-architecture` 工具行、`iaa-algorithm-bridge` 目录行和 `iaa-views` 领域行插入 Harness profile。桥接在 Python `iaa_algorithms` 目录之上提供 `iaa_algorithm_search`、`iaa_algorithm_describe`、`iaa_algorithm_run` 与 `iaa_algorithm_handle`，并关联建筑包的固定 schema；handle 工具打开一份原生 `ArchitectureProject` 快照，后续运行复用它。它依赖共享的 `iax-views` 宿主，并随包携带建筑 wasm 页面。
 
 ## 目录
 

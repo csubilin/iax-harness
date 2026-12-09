@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 概述
 
-安装本组合包等于装齐土木工作空间的工具面：路线、工程检查与编辑、测点验收、地形、土方、出图与 IFC 导出，均以 `iac_*` 工具提供，外加 `.iac`/`.iach` 三维预览。本包自身不含代码；`cordis.patch.yml` 插入 `iac-alignment`、`iac-algorithm-bridge` 与 `iac-views` 三行，由这些插件包拥有工具与视图。桥接在合并后的 Python `iac_algorithms` 目录之上提供 `iac_algorithm_search`、`iac_algorithm_describe` 与 `iac_algorithm_run`，并关联路线包的固定 schema。共享视图宿主与二维页面是独立组合包 `@deepseek-ai/iax-views`，随产品交付的 profile 与本组合包并列安装。`file:` 依赖只适合本地源码安装；发布到制品库时需要改为版本依赖。
+安装本组合包等于装齐土木工作空间的工具面：路线、工程检查与编辑、测点验收、地形、土方、出图与 IFC 导出，均以 `iac_*` 工具提供，外加 `.iac`/`.iach` 三维预览。本包自身不含代码；`cordis.patch.yml` 插入 `iac-alignment`、`iac-algorithm-bridge` 与 `iac-views` 三行，由这些插件包拥有工具与视图。桥接在合并后的 Python `iac_algorithms` 目录之上提供 `iac_algorithm_search`、`iac_algorithm_describe`、`iac_algorithm_run` 与 `iac_algorithm_handle`，并关联路线包的固定 schema；handle 工具打开一份原生 `CivilProject` 快照，后续运行复用它。共享视图宿主与二维页面是独立组合包 `@deepseek-ai/iax-views`，随产品交付的 profile 与本组合包并列安装。`file:` 依赖只适合本地源码安装；发布到制品库时需要改为版本依赖。
 
 ## 目录
 

@@ -23,7 +23,7 @@ kind: "package-group"
 | 软件包 | 用途 |
 | --- | --- |
 | [建筑工具](architecture/README.zh.md) | 通过 `IaaProjectTool` 调用原生建筑模型操作。 |
-| [算法桥接](algorithm-bridge/README.md) | 在建筑包的定义之上提供 `iaa_algorithm_search`、`iaa_algorithm_describe` 与 `iaa_algorithm_run`。 |
+| [算法桥接](algorithm-bridge/README.md) | 在建筑包的定义之上提供 `iaa_algorithm_search`、`iaa_algorithm_describe`、`iaa_algorithm_run` 与 `iaa_algorithm_handle`。 |
 | `视图` | `.iaa`/`.iaah` 建筑三维预览；向共享的 `iax-views` 宿主注册领域。 |
 
 <a id="related-documentation"></a>

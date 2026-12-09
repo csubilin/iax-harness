@@ -7,14 +7,17 @@
 | `iac_algorithm_search` | the Python package catalog | returns short entries (`id`, `operation`, `brief`, `route`) whose id, operation, title, summary or route contains every query word; `operation` restricts the list |
 | `iac_algorithm_describe` | the catalog entry | returns the catalog contract (inputs, limits, preconditions, route, result schema id) and the fixed operation's argument/result JSON Schemas |
 | `iac_algorithm_run` | the Python package | invokes the id with its arguments, so provider selection and fallback stay in the package |
+| `iac_algorithm_handle` | a Civil project file | opens, closes or reads a native `CivilProject` handle; a `$handle` key in a run's arguments runs a project operation on that snapshot instead of `project_path` |
 
 ## The Python child
 
-The host spawns one Python child per call. It imports the merged `iac_algorithms` package, reads `Library().catalog`, and invokes `Library().invoke(id, arguments)`. The package advertises the alignment and project operations in one catalog (44 entries with Drawing; 38 without the plot/IFC entries) and routes an id automatically. The C/C++ libraries own computation; the Python package owns discovery and invocation.
+The host keeps one Python child per plugin instance. It imports the merged `iac_algorithms` package, reads `Library().catalog`, and runs the route the entry declares: `call_kind: direct` (the default) calls the generated `python_direct` function with the operation inputs as native keyword arguments, while `call_kind: invoke` calls `Library().invoke(id, arguments)`. The package advertises the alignment and project operations in one catalog (44 entries with Drawing; 38 without the plot/IFC entries) and routes an id automatically. The C/C++ libraries own computation; the Python package owns discovery, the generated direct API, the native project handles and invocation.
+
+A `CivilProject` handle owns one validated snapshot, so the source file may be removed after opening. Open it with `iac_algorithm_handle`, put its id in a run's top-level `arguments.$handle`, and close it when done; the handle methods run the built-in native implementation, while provider selection applies to `Library.invoke` and the direct functions. A timeout, abort or crash restarts the process and invalidates its handles.
 
 Catalog entries do not carry JSON Schema. The bridge joins `entry.operation` to the fixed tool definitions owned by `@deepseek-ai/iac-alignment`; the joined `arguments` schema validates a run before the child starts, and `result` validates the response. Describe also returns the package's `catalog_version`, `algorithm_version` and `abi_version`. Civil responses keep `revision` numeric; the host restores the 64-bit source string the fixed tools expect.
 
-A run follows the IAM answer shapes: a missing required input returns `{ok: false, needs_input: true, questions: [...]}` instead of failing; an unknown id returns `{ok: false, refused: "..."}`; a status-3 refusal from the package is returned as `{ok: false, status: 3, refused: "..."}`. Invalid types and execution failures are still errors.
+The tools follow the IAM answer shapes: an unknown describe or run id returns `{ok: false, refused: "..."}` (describe adds the nearest ids); a run's missing required input returns `{ok: false, needs_input: true, questions: [...]}` instead of failing; a status-3 refusal from the package is returned as `{ok: false, status: 3, refused: "..."}`. Invalid types and execution failures are still errors.
 
 Configuration:
 

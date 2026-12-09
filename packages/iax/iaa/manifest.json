@@ -63,7 +63,8 @@
       "answersFor": [
         "iaa_algorithm_search",
         "iaa_algorithm_describe",
-        "iaa_algorithm_run"
+        "iaa_algorithm_run",
+        "iaa_algorithm_handle"
       ],
       "requires": {
         "browser": false,

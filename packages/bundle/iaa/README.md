@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This bundle inserts the `iaa-architecture` tool row, the `iaa-algorithm-bridge` catalog row and the `iaa-views` domain row into a Harness profile. The bridge adds `iaa_algorithm_search`, `iaa_algorithm_describe` and `iaa_algorithm_run` over the Python `iaa_algorithms` catalog, joining the architecture package's fixed schemas. It depends on the shared `iax-views` host and vendors the Architecture wasm page.
+This bundle inserts the `iaa-architecture` tool row, the `iaa-algorithm-bridge` catalog row and the `iaa-views` domain row into a Harness profile. The bridge adds `iaa_algorithm_search`, `iaa_algorithm_describe`, `iaa_algorithm_run` and `iaa_algorithm_handle` over the Python `iaa_algorithms` catalog, joining the architecture package's fixed schemas; the handle tool opens one native `ArchitectureProject` snapshot that later runs reuse. It depends on the shared `iax-views` host and vendors the Architecture wasm page.
 
 ## Table of Contents
 

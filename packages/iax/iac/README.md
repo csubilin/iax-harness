@@ -23,7 +23,7 @@ A Harness profile can enable Civil alignment and project queries, survey checks,
 | Package | Role |
 | --- | --- |
 | [Alignment](alignment/README.md) | Native alignment and project operations. |
-| [AlgorithmBridge](algorithm-bridge/README.md) | `iac_algorithm_search`, `iac_algorithm_describe` and `iac_algorithm_run` over the alignment package's definitions. |
+| [AlgorithmBridge](algorithm-bridge/README.md) | `iac_algorithm_search`, `iac_algorithm_describe`, `iac_algorithm_run` and `iac_algorithm_handle` over the alignment package's definitions. |
 | `Views` | The `.iac`/`.iach` Civil 3D preview; registers its domain with the shared `iax-views` host. |
 
 <a id="related-documentation"></a>
