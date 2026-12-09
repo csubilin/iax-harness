@@ -43,7 +43,7 @@ IAC 与 IAA 暴露了固定的原生工具，却没有算法目录。模型无�
 
 ## 测试
 
-`pnpm run test:iax` 覆盖迁移后的包、IAM 发现桥接与执行运行时、目录库与两个领域桥接。IAM 套件报告 326 个测试，270 pass，56 个因缺少原生构建跳过，0 fail；目录与桥接套件通过，其中集成用例在未设置 `IAA_PYTHON_PACKAGE_DIR`/`IAC_PYTHON_PACKAGE_DIR` 与 `IAX_PYTHON` 时跳过。IAM 桥接测试包含一个假 Python 包用例，覆盖内置算法运行、检索路由、`needs_input`、describe/run 拒绝与公开目录查找。IAA 桥接用 `iaa_algorithms` 验证（14 个目录条目、describe 关联、成功运行 `iaa.project.describe`、未知 id 与缺少参数被拒绝）。IAC 桥接用 `iac_algorithms` 验证（44 个条目、describe 关联、`iac.project.inspect`、revision 保留为字符串）。仓库中包依赖、生成的 config 与 plugin 目录、README 章节、Markdown 链接以及本次涉及的双语配对门禁均通过。
+`pnpm run test:iax` 覆盖迁移后的包、IAM 发现桥接与执行运行时、目录库与两个领域桥接。IAM 套件报告 328 个测试，272 pass，56 个因缺少原生构建跳过，0 fail；目录与桥接套件通过，其中集成用例在未设置 `IAA_PYTHON_PACKAGE_DIR`/`IAC_PYTHON_PACKAGE_DIR` 与 `IAX_PYTHON` 时跳过。IAM 桥接测试包含一个假 Python 包用例，覆盖内置算法运行（含 invoke 标志为 false 的 direct 条目）、检索路由、原生参数拒绝、禁用 invoke 条目、`needs_input`、describe/run 拒绝与公开目录查找。IAA 桥接用 `iaa_algorithms` 验证（14 个目录条目、describe 关联、成功运行 `iaa.project.describe`、未知 id 与缺少参数被拒绝）。IAC 桥接用 `iac_algorithms` 验证（44 个条目、describe 关联、`iac.project.inspect`、revision 保留为字符串）。仓库中包依赖、生成的 config 与 plugin 目录、README 章节、Markdown 链接以及本次涉及的双语配对门禁均通过。
 
 ## 相关文档
 

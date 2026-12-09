@@ -28,7 +28,7 @@ function fakePackage() {
     '    catalog_version = 1',
     '    algorithm_version = 1',
     '    abi_version = 1',
-    '    algorithm_count = 2',
+    '    algorithm_count = 4',
     '    algorithms = [',
     "        {'id': 'test.echo', 'operation': 'test', 'backend': 'iam', 'call_kind': 'invoke',",
     "         'inputs': [{'name': 'value', 'type': 'string', 'required': True}],",
@@ -36,7 +36,12 @@ function fakePackage() {
     "        {'id': 'test.direct', 'operation': 'test', 'backend': 'iam', 'call_kind': 'direct',",
     "         'python_direct': 'iam_algorithms.fake.double',",
     "         'inputs': [{'name': 'n', 'type': 'number', 'required': True}],",
-    "         'result_schema': 'test.direct.v1', 'invoke_enabled': True},",
+    "         'result_schema': 'test.direct.v1', 'invoke_enabled': False},",
+    "        {'id': 'test.native', 'operation': 'test', 'backend': 'iam', 'call_kind': 'direct',",
+    "         'python_direct': 'iam_algorithms.fake.explode',",
+    "         'inputs': [], 'result_schema': 'test.native.v1', 'invoke_enabled': False},",
+    "        {'id': 'test.disabled', 'operation': 'test', 'backend': 'iam', 'call_kind': 'invoke',",
+    "         'inputs': [], 'result_schema': 'test.disabled.v1', 'invoke_enabled': False},",
     '    ]',
     '    def invoke(self, id, **arguments):',
     "        return {'representation': 'test', 'id': id, 'value': arguments}",
@@ -49,6 +54,9 @@ function fakePackage() {
   writeFileSync(join(packageDir, 'fake.py'), [
     'def double(n):',
     "    return {'representation': 'test', 'value': n * 2}",
+    '',
+    'def explode():',
+    "    raise AttributeError(\"'str' object has no attribute 'metadata'\")",
     '',
   ].join('\n'))
   return root
@@ -75,6 +83,19 @@ test('a built-in direct entry imports python_direct and runs', { skip }, () => {
   const value = run('algorithm-run', ['--id', 'test.direct', '--arguments', '{"n":2}'])
   assert.equal(value.ok, true)
   assert.equal(value.result.value, 4)
+})
+
+test('a native-argument failure is a refusal naming iam_program_run', { skip }, () => {
+  const value = run('algorithm-run', ['--id', 'test.native'])
+  assert.equal(value.ok, false)
+  assert.match(value.refused, /AttributeError/)
+  assert.match(value.refused, /iam_program_run/)
+})
+
+test('an invoke entry disabled in the build is refused', { skip }, () => {
+  const value = run('algorithm-run', ['--id', 'test.disabled'])
+  assert.equal(value.ok, false)
+  assert.match(value.refused, /not invokable/)
 })
 
 test('a missing required input answers needs_input instead of failing', { skip }, () => {
@@ -106,6 +127,6 @@ test('describe uses the public catalog surface and reports versions', { skip }, 
 test('search routes built-in entries to iam_algorithm_run', { skip }, () => {
   const value = run('search', ['--query', 'test'])
   assert.deepEqual(value.families.map(family => family.operation), ['test'])
-  assert.deepEqual(value.families[0].entries.map(entry => entry.execution),
-    ['iam_algorithm_run', 'iam_algorithm_run'])
+  assert.equal(value.families[0].entries.length, 4)
+  assert.ok(value.families[0].entries.every(entry => entry.execution === 'iam_algorithm_run'))
 })

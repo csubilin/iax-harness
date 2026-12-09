@@ -804,10 +804,24 @@ def verb_algorithm_run(options):
         result["source_sha256"] = entry["source_sha256"]
         result.pop("workflow", None)
         return result
-    if not builtin.get("invoke_enabled", True):
+    # Direct entries carry invoke_enabled=false because Library.invoke is not
+    # their route; the named python_direct function is.  Only an invoke entry
+    # can be disabled by the installed build.
+    if builtin.get("call_kind") != "direct" and not builtin.get("invoke_enabled", True):
         return {"ok": False, "algorithm": options.id,
                 "refused": "this algorithm is not invokable in the installed build"}
-    value = _invoke_builtin(native, builtin, supplied)
+    try:
+        value = _invoke_builtin(native, builtin, supplied)
+    except (TypeError, AttributeError) as error:
+        # A native-typed argument arrives here as JSON -- a mesh handle, a
+        # project snapshot -- and the binding rejects it while marshalling.
+        # That is an answer about the call, so name the tool that can build
+        # the native object instead of failing the bridge.
+        return {"ok": False, "algorithm": options.id,
+                "refused": "the built-in call did not accept these arguments "
+                           "(%s: %s); an algorithm whose inputs are native objects "
+                           "is composed from iam_program_run"
+                           % (type(error).__name__, error)}
     try:
         json.dumps(value)
     except (TypeError, ValueError):

@@ -10,7 +10,8 @@
  * Loader fixtures resolve from their package manifest.
  */
 
-import { globSync, readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, globSync, lstatSync, readFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { Script } from 'node:vm'
 import ts from 'typescript'
@@ -58,11 +59,55 @@ const CHOOSER_BACKEND_PACKAGES = [
 const errors: string[] = []
 const pluginReferences: PluginReference[] = []
 
+let symlinkStubs: Set<string> | undefined
+
+/**
+ * Repository paths the index stores as symlinks.
+ *
+ * A checkout with `core.symlinks=false` (the Windows default) writes each
+ * symlink as a regular file holding its target path, so reading it yields that
+ * path instead of the fixture it names. The index mode is the signal the
+ * working tree cannot provide.
+ * @returns repository-relative paths with git mode 120000.
+ */
+function flattenedSymlinks(): Set<string> {
+  if (symlinkStubs !== undefined) return symlinkStubs
+  try {
+    symlinkStubs = new Set(execFileSync(
+      'git',
+      ['ls-files', '-s', '-z', '--', '*cordis*.yml', '*cordis*.yaml'],
+      { cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 },
+    )
+      .split('\0')
+      .flatMap((row) => {
+        const tab = row.indexOf('\t')
+        return tab > 0 && row.startsWith('120000 ') ? [row.slice(tab + 1)] : []
+      }))
+  } catch {
+    symlinkStubs = new Set()
+  }
+  return symlinkStubs
+}
+
+/**
+ * Read one Cordis YAML file, following a symlink the checkout flattened.
+ * @param file - repository-relative config path.
+ * @returns the YAML source.
+ */
+function readCordisSource(file: string): string {
+  const absolute = resolve(root, file)
+  if (!lstatSync(absolute).isSymbolicLink() && flattenedSymlinks().has(file.replaceAll('\\', '/'))) {
+    const target = resolve(dirname(absolute), readFileSync(absolute, 'utf8').trim())
+    if (existsSync(target)) return readFileSync(target, 'utf8')
+  }
+  return readFileSync(absolute, 'utf8')
+}
+
 if (import.meta.main) {
   const files = cordisConfigFiles(root)
 
   for (const file of files) {
-    const document = loadCordisYaml(readFileSync(resolve(root, file), 'utf8'))
+    const document = loadCordisYaml(readCordisSource(file))
     if (!isUnknownArray(document)) {
       errors.push(`${file}: root must be a Loader entry array`)
       continue
@@ -167,7 +212,7 @@ function validatePresetPlaneSeparation(): string[] {
 
 /** Every entry of one config file, or an empty list when it is not an entry array. */
 function loadEntries(file: string): unknown[] {
-  const document = loadCordisYaml(readFileSync(resolve(root, file), 'utf8'))
+  const document = loadCordisYaml(readCordisSource(file))
   return isUnknownArray(document) ? document : []
 }
 
