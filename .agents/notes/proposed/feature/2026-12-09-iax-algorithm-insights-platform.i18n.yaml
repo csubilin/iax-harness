@@ -1,0 +1,52 @@
+# Bilingual-pair consistency record for 2026-12-09-iax-algorithm-insights-platform.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/proposed/feature/2026-12-09-iax-algorithm-insights-platform.md
+/agent-note-algorithm-insights-as-plugins-failure-reports-demand-signals-submissions-and-the-platform-console:
+  en: 9712571db99f3c48
+  zh: 22c3cd04c06bda59
+/agent-note-algorithm-insights-as-plugins-failure-reports-demand-signals-submissions-and-the-platform-console/problem:
+  en: 5804282f61e74639
+  zh: f6d8b9e224f56467
+/agent-note-algorithm-insights-as-plugins-failure-reports-demand-signals-submissions-and-the-platform-console/proposal:
+  en: 383f0875810a707f
+  zh: 2d843eeab2f70e68
+/agent-note-algorithm-insights-as-plugins-failure-reports-demand-signals-submissions-and-the-platform-console/proposal/consent-model:
+  en: 175e88593614502a
+  zh: e8d1e482ba4cba6a
+/agent-note-algorithm-insights-as-plugins-failure-reports-demand-signals-submissions-and-the-platform-console/proposal/model-facing-behavior:
+  en: 4dc4584f68135522
+  zh: bcc7e60a590aac38
+/agent-note-algorithm-insights-as-plugins-failure-reports-demand-signals-submissions-and-the-platform-console/proposal/reporter-plugin:
+  en: 28031b3f55fe6b89
+  zh: e43a2b13c88c87b0
+/agent-note-algorithm-insights-as-plugins-failure-reports-demand-signals-submissions-and-the-platform-console/proposal/server-plugin:
+  en: bc3a198e21328014
+  zh: f83aed05959e548a
+/agent-note-algorithm-insights-as-plugins-failure-reports-demand-signals-submissions-and-the-platform-console/proposal/console-plugin:
+  en: e0ed0219d0784c8b
+  zh: 2f0c49223aa9e523
+/agent-note-algorithm-insights-as-plugins-failure-reports-demand-signals-submissions-and-the-platform-console/proposal/data-model:
+  en: 6684dabf5ef11b93
+  zh: 2331ecd612a8af98
+/agent-note-algorithm-insights-as-plugins-failure-reports-demand-signals-submissions-and-the-platform-console/proposal/submission-formats:
+  en: f74eb87aa9221305
+  zh: 6ddb69fb4e7eed0d
+/agent-note-algorithm-insights-as-plugins-failure-reports-demand-signals-submissions-and-the-platform-console/proposal/configuration:
+  en: 8d9c1866a2730fd2
+  zh: 609083a848889b05
+/agent-note-algorithm-insights-as-plugins-failure-reports-demand-signals-submissions-and-the-platform-console/proposal/plugin-topology-and-registration:
+  en: 9da7c0fb5049552c
+  zh: f3a2d50cbf16c2a4
+/agent-note-algorithm-insights-as-plugins-failure-reports-demand-signals-submissions-and-the-platform-console/proposal/testing:
+  en: d5425b291273086f
+  zh: 97bf99391e110eb3
+/agent-note-algorithm-insights-as-plugins-failure-reports-demand-signals-submissions-and-the-platform-console/alternatives-considered:
+  en: 715143856da8717f
+  zh: 16fab97bb033626e
+/agent-note-algorithm-insights-as-plugins-failure-reports-demand-signals-submissions-and-the-platform-console/acceptance-criteria:
+  en: a289e19aca046385
+  zh: 28b55ef63009c43e
+/agent-note-algorithm-insights-as-plugins-failure-reports-demand-signals-submissions-and-the-platform-console/risks:
+  en: 87d965c518003fae
+  zh: 282bfe943fc51de6
