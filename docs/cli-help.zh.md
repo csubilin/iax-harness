@@ -17,9 +17,10 @@
 - [`dsh app publish`](#dsh-app-publish)
 - [`dsh acp`](#dsh-acp)
 - [`dsh headless`](#dsh-headless)
+- [`dsh platform-admin`](#dsh-platform-admin)
 - [`dsh sdk`](#dsh-sdk)
 - [`dsh sdk-minimal`](#dsh-sdk-minimal)
-- [`dsh web`](#dsh-web)
+- [`dsh sdk-preset`](#dsh-sdk-preset)
 
 <a id="dsh"></a>
 ## `dsh`
@@ -123,6 +124,8 @@ Optional
   --python <dir>            A portable Python install to bundle (python.exe, bin/python.exe or bin/python3).
                             Default IAX_APP_PYTHON_DIR or IAM_BRIDGE_PYTHON.
   --workflows <a,b>         Names to publish, in ribbon order. All active workflows otherwise.
+  --functions <a,b>         App functions to add (import-document, render-document).
+                            They run bundled native tools and need no model or Harness.
   --native-dir <dir>        Native build output. Default IAM_NATIVE_DIR or ../IAX/build/exe/<platform>.
   --bridge <file>           Default IAM_BRIDGE_SCRIPT or packages/iax/iam/algorithm-bridge/python/bridge.py.
   --algorithms <dir>        Directory holding iam_algorithms/. Default IAM_PYTHON_PACKAGE_DIR,
@@ -203,6 +206,46 @@ Examples:
 
 ```
 
+<a id="dsh-platform-admin"></a>
+## `dsh platform-admin`
+
+调用方式: `dsh platform-admin --help`, `dsh --profile platform-admin --help`, `dsh web --help`, `dsh --profile web --help`, `dsh web-admin --help`, `dsh --profile web-admin --help`
+
+```text
+Usage: dsh --profile web [options]
+
+Serve the DeepSeek Harness browser UI.
+
+Options:
+  --host <host>                  bind address: one concrete IPv4 or IPv6 literal
+                                 of a local interface; wildcard addresses are
+                                 rejected
+  --no-open                      do not open the Web UI in the default browser
+  --port <port>                  listen port; pass 0 to let the OS pick a free
+                                 one
+  --public-url <url>             advertise this HTTP(S) root in the printed,
+                                 opened, runtime-context, and DSH_WEB_URL forms;
+                                 grants no trust
+  --trusted-host <authority...>  extra authority the /api browser-trust fence
+                                 accepts (host or host:port; repeatable)
+  --tls-cert <file>              PEM server certificate chain; requires
+                                 --tls-key
+  --tls-key <file>               unencrypted PEM private key; requires
+                                 --tls-cert
+  -h, --help                     show this help
+
+Examples:
+  dsh --profile web                          serve on the composed host and port
+  dsh --profile web --no-open                serve without opening a browser
+  dsh --profile web --port 8080              serve on another port
+  dsh --profile web --host 10.0.0.7          bind one local interface address
+  dsh --profile web --public-url https://app.example/ui/ --trusted-host app.example
+                                             advertise a prefix-stripping HTTPS proxy entry and admit its authority
+  dsh --profile web --tls-cert ./server-chain.pem --tls-key ./server-key.pem
+                                             serve HTTPS with an existing certificate and key
+
+```
+
 <a id="dsh-sdk"></a>
 ## `dsh sdk`
 
@@ -239,42 +282,20 @@ Example:
 
 ```
 
-<a id="dsh-web"></a>
-## `dsh web`
+<a id="dsh-sdk-preset"></a>
+## `dsh sdk-preset`
 
-调用方式: `dsh web --help`, `dsh --profile web --help`
+调用方式: `dsh sdk-preset --help`, `dsh --profile sdk-preset --help`
 
 ```text
-Usage: dsh --profile web [options]
+Usage: dsh --profile sdk-preset [options]
 
-Serve the DeepSeek Harness browser UI.
+Serve DeepSeek Harness SDK clients over stdio JSON-RPC.
 
 Options:
-  --host <host>                  bind address: one concrete IPv4 or IPv6 literal
-                                 of a local interface; wildcard addresses are
-                                 rejected
-  --no-open                      do not open the Web UI in the default browser
-  --port <port>                  listen port; pass 0 to let the OS pick a free
-                                 one
-  --public-url <url>             advertise this HTTP(S) root in the printed,
-                                 opened, runtime-context, and DSH_WEB_URL forms;
-                                 grants no trust
-  --trusted-host <authority...>  extra authority the /api browser-trust fence
-                                 accepts (host or host:port; repeatable)
-  --tls-cert <file>              PEM server certificate chain; requires
-                                 --tls-key
-  --tls-key <file>               unencrypted PEM private key; requires
-                                 --tls-cert
-  -h, --help                     show this help
+  -h, --help  show this help
 
-Examples:
-  dsh --profile web                          serve on the composed host and port
-  dsh --profile web --no-open                serve without opening a browser
-  dsh --profile web --port 8080              serve on another port
-  dsh --profile web --host 10.0.0.7          bind one local interface address
-  dsh --profile web --public-url https://app.example/ui/ --trusted-host app.example
-                                             advertise a prefix-stripping HTTPS proxy entry and admit its authority
-  dsh --profile web --tls-cert ./server-chain.pem --tls-key ./server-key.pem
-                                             serve HTTPS with an existing certificate and key
+Example:
+  dsh --profile sdk-preset     serve one SDK runtime until its client disconnects
 
 ```

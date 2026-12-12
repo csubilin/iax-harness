@@ -1,7 +1,7 @@
 /** Build and launch the unpackaged Electron shell against the current workspace. */
 
 import { spawn, execFileSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -10,7 +10,7 @@ import type { DesktopRelease } from '../src/release.ts'
 import { developmentRuntimeDirectory, resolveDesktopBuildTarget } from './desktop-build-paths.mjs'
 import { prepareDevelopmentApp } from './development-app.ts'
 import { prepareDevelopmentState } from './development-state.ts'
-import { buildNativePackage, nativeBuildEnvironment, nativePackageBuildAt, type NativePackageBuild } from './native-package-builds.mjs'
+import { nativeBuildEnvironment } from './native-package-builds.mjs'
 import { preparePrimaryRuntime } from './prepare-primary-runtime.ts'
 
 const APP_ROOT = resolve(import.meta.dirname, '..')
@@ -47,15 +47,6 @@ async function run(command: string, args: readonly string[], cwd: string, enviro
       else reject(new Error(`desktop development: ${args.join(' ')} exited with ${String(code ?? signal)}`))
     })
   })
-}
-
-/** Workspace packages declaring `dsh.native`; development loads them in place, so they build in their own directories. */
-function workspaceNativePackages(): NativePackageBuild[] {
-  const packages = join(REPOSITORY_ROOT, 'packages')
-  return readdirSync(packages, { withFileTypes: true }).filter(group => group.isDirectory())
-    .flatMap(group => readdirSync(join(packages, group.name), { withFileTypes: true }).filter(entry => entry.isDirectory())
-      .map(entry => nativePackageBuildAt(join(packages, group.name, entry.name))))
-    .filter(declaration => declaration !== undefined)
 }
 
 async function runPackageScript(script: string, cwd: string): Promise<void> {
@@ -115,10 +106,14 @@ async function main(): Promise<void> {
     if (process.platform === 'darwin' || process.platform === 'win32') await runPackageScript('build:native', APP_ROOT).catch((error: unknown) => {
       console.warn(`desktop development: shared-texture addons not built: ${error instanceof Error ? error.message : String(error)}`)
     })
-    // Packaging's build environment: on Windows, the MSVC developer environment for this architecture.
-    for (const declaration of workspaceNativePackages()) {
-      try { buildNativePackage(declaration, process.arch, nativeBuildEnvironment(process.arch)) } catch (error) {
-        console.warn(`desktop development: ${declaration.name} native addon not built: ${error instanceof Error ? error.message : String(error)}`)
+    // On Windows the capture helper is Desktop's own child, loaded from its package directory; it builds in packaging's
+    // environment, the MSVC developer environment for this architecture. Without the helper, previews report it missing.
+    if (process.platform === 'win32') {
+      try {
+        await run(process.execPath, [join(REPOSITORY_ROOT, 'packages/experimental/app-cast/native/build.mjs'), '--arch', process.arch],
+          REPOSITORY_ROOT, nativeBuildEnvironment(process.arch))
+      } catch (error) {
+        console.warn(`desktop development: application capture helper not built: ${error instanceof Error ? error.message : String(error)}`)
       }
     }
   }

@@ -12,7 +12,7 @@ import { apply as themeApply, inject as themeInject, ThemeRuntime } from '@deeps
 import { apply, inject, LayoutController } from '@deepseek-ai/dsh-client-ui-layout/client'
 import { apply as nodeApply } from '@deepseek-ai/dsh-client-ui-layout'
 import type { MainPanelId } from '../src/client/service.ts'
-import type { createLayoutStore } from '../src/client/stores.ts'
+import { LAYOUT_WIDTHS_STORAGE_KEY, type createLayoutStore } from '../src/client/stores.ts'
 import { ShortcutRegistry } from '../../shortcuts/src/client/registry.ts'
 
 const owners = new Set<Fiber>()
@@ -27,7 +27,6 @@ beforeEach(() => {
   originalDarkTheme = document.body.getAttribute('data-ds-dark-theme')
   originalThemeMetadata = [...document.head.querySelectorAll('meta[name="theme-color"]')]
   originalThemeMetadata.forEach((node) => { node.remove() })
-  localStorage.clear()
   vi.stubGlobal('innerWidth', 1920)
 })
 
@@ -41,6 +40,7 @@ afterEach(async () => {
     restoreAttribute(document.body, 'data-ds-dark-theme', originalDarkTheme)
     document.head.querySelectorAll('meta[name="theme-color"]').forEach((node) => { node.remove() })
     document.head.append(...originalThemeMetadata)
+    localStorage.clear()
     vi.unstubAllGlobals()
   }
 })
@@ -149,23 +149,27 @@ describe('ui-layout client apply', () => {
     expect(pending.aborted).toBe(true)
   })
 
-  it('restores column widths and the collapsed sidebar on the next load', async () => {
-    const first = await bench()
-    const firstFiber = first.ctx.plugin({ inject: [...inject], apply })
-    await firstFiber.await()
-    const firstHandle = first.slots.entries('root')[0]!.store as ReturnType<typeof createLayoutStore>
-    const instance = firstHandle.create()
-    instance.actions.setSidebar(360)
-    instance.actions.setRightbar(520)
-    instance.actions.toggleSidebar()
-    await firstFiber.dispose()
+  it('restores saved widths, saves width changes, and stops saving on dispose', async () => {
+    localStorage.setItem(LAYOUT_WIDTHS_STORAGE_KEY, JSON.stringify({ sidebar: 360, rightbar: 700 }))
+    const { ctx, slots } = await bench()
+    const fiber = ctx.plugin({ inject: [...inject], apply })
+    await fiber.await()
+    const instance = (slots.entries('root')[0]!.store as ReturnType<typeof createLayoutStore>).create()
+    expect(instance.getSnapshot().layoutInfo).toMatchObject({ sidebar: 360, rightbar: 700 })
+    const saved = (): unknown => JSON.parse(localStorage.getItem(LAYOUT_WIDTHS_STORAGE_KEY) ?? 'null')
+    instance.actions.setRightbar(820)
+    expect(saved()).toEqual({ sidebar: 360, rightbar: 820 })
+    const layout = ctx.get('layout') as LayoutController
+    layout.toggleSidebar()
+    expect(saved()).toEqual({ sidebar: 0, rightbar: 820 })
+    await fiber.dispose()
+    instance.actions.setSidebar(400)
+    expect(saved()).toEqual({ sidebar: 0, rightbar: 820 })
 
-    const second = await bench()
-    const secondFiber = second.ctx.plugin({ inject: [...inject], apply })
-    await secondFiber.await()
-    const restored = (second.slots.entries('root')[0]!.store as ReturnType<typeof createLayoutStore>)
-      .create().getSnapshot().layoutInfo
-    expect(restored).toMatchObject({ sidebar: 0, sidebarWidth: 360, rightbar: 520 })
+    const reloaded = ctx.plugin({ inject: [...inject], apply })
+    await reloaded.await()
+    const restored = (slots.entries('root')[0]!.store as ReturnType<typeof createLayoutStore>).create()
+    expect(restored.getSnapshot().layoutInfo).toMatchObject({ sidebar: 280, rightbar: 820 })
   })
 
   it('theme presenter applies the initial snapshot, follows theme/change, and unwinds on dispose', async () => {
