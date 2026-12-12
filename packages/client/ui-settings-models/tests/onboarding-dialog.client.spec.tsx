@@ -310,6 +310,16 @@ it('explicit account-menu setup reuses the editor without another login choice',
   expect(choice).not.toHaveBeenCalled()
   expect(h.complete).not.toHaveBeenCalled()
 })
+it('closes explicit API key setup once its save stores the credential', async () => {
+  const h = harness({ automatic: false })
+  h.props.explicit = true
+  render(<DeepSeekOnboardingDialog {...h.props} />)
+  await screen.findByRole('dialog')
+  fireEvent.change(screen.getByLabelText(en.keyInput), { target: { value: 'sk-live' } })
+  fireEvent.click(screen.getByRole('button', { name: en.onboardingSave }))
+  await waitFor(() => { expect(h.complete).toHaveBeenCalledOnce() })
+  expect(h.set).toHaveBeenCalledWith('DEEPSEEK_API_KEY', 'sk-live')
+})
 
 it('keeps an open step after automatic onboarding turns off', async () => {
   const h = harness()

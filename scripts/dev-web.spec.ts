@@ -209,6 +209,12 @@ it('discovers dsh.client packages with sibling roles', async () => {
         profile: { bundles: [] },
       },
     }))
+    await writeFile(join(current, 'tsdown.config.ts'), '')
+    // Declares the client face but builds through a prepack script: tsdown would
+    // fall back to the root config and fail on its missing lib/types entry.
+    const prepack = join(root, 'packages', 'iax', 'prepack')
+    await mkdir(prepack, { recursive: true })
+    await writeFile(join(prepack, 'package.json'), JSON.stringify({ dsh: { client: { platform: 'web' } } }))
 
     expect(discoverPluginDirs(root)).toEqual(['packages/client/current'])
   } finally {

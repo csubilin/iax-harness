@@ -79,12 +79,11 @@ export function DeepSeekOnboardingDialog(props: DeepSeekOnboardingDialogProps): 
     ) complete()
   }, [complete, readiness.kind, explicit, automatic])
 
+  // A save or dismissal ends this step even when it was reopened explicitly:
+  // explicit steps stay open while provider-ready, so readiness cannot close them.
   const finishCredential = useCallback((changed: boolean): void => {
-    if (!changed) {
-      complete()
-      return
-    }
-    void controller.load()
+    complete()
+    if (changed) void controller.load()
   }, [complete, controller])
 
   const onSubmitCredential = useCallback((): void => { track?.('api_key_save_click', {}) }, [track])

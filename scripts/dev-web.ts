@@ -9,7 +9,8 @@
  * `tsconfig.client.json` emits `lib/types` (the tsdown
  * lib entries are that emit, not `src`), tsdown watch bundles `lib/index.js`
  * and `lib/client.js`, and `vite build --watch` rewrites `apps/web/dist`, which
- * `dsh web` serves. A missing watcher does not fail — it silently shows the
+ * `dsh web` serves. Prepack client packages (`packages/iax/brand`, `packages/iax/views`)
+ * have no tsdown config, so only a full `pnpm run build` rewrites their bundles. A missing watcher does not fail — it silently shows the
  * previous artifact, so an edit appears to do nothing; any stage exiting on its
  * own therefore stops the loop with exit code 1.
  *
@@ -46,7 +47,7 @@
  * `watch` through API-level inline config (tsdown workspace mode fills inline
  * keys under each package's file config, and no package config defines it).
  */
-import { globSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, globSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -199,19 +200,24 @@ export function parseDevWebArguments(argv: readonly string[]): DevWebArguments {
 
 /**
  * Discover the watch workspace by declaration: every packages/<group>/<name>
- * whose package.json carries `dsh.client` with platform "web" is a client
- * plugin bundle emitter. Scanned once at startup — a package added while
- * watching means restarting this script.
+ * whose package.json carries `dsh.client` with platform "web" and its own
+ * tsdown config is a client plugin bundle emitter. A prepack package such as
+ * `packages/iax/brand` declares the client face but builds through its own
+ * script; fed to tsdown without a local config it would fall back to the root
+ * config's `lib/types` entry, which it does not emit. Scanned once at startup —
+ * a package added while watching means restarting this script.
  * @param root - repository root containing the grouped package directories.
  * @returns workspace-relative plugin package directories.
  */
 export function discoverPluginDirs(root = repoRoot): string[] {
   const dirs: string[] = []
   for (const manifestPath of globSync('packages/*/*/package.json', { cwd: root }).sort()) {
+    const dir = dirname(manifestPath).split(sep).join('/')
+    if (!existsSync(join(root, dir, 'tsdown.config.ts'))) continue
     const manifest = JSON.parse(readFileSync(join(root, manifestPath), 'utf8')) as {
       dsh?: { client?: { platform?: unknown } }
     }
-    if (manifest.dsh?.client?.platform === 'web') dirs.push(dirname(manifestPath).split(sep).join('/'))
+    if (manifest.dsh?.client?.platform === 'web') dirs.push(dir)
   }
   return dirs
 }
