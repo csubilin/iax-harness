@@ -678,6 +678,7 @@ async function main(): Promise<void> {
     currentMainWindow,
     app.getPath('userData'),
     fileURLToPath(new URL('./preload-insights-settings.cjs', import.meta.url)),
+    () => currentDesktopLocale().messages,
   )
   const appPreload = fileURLToPath(new URL('./preload-app.cjs', import.meta.url))
   const applicationUrl = `${SCHEME}://app/`

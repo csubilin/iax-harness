@@ -17,10 +17,14 @@ import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import { INSIGHTS_SCHEMA_VERSION } from '@deepseek-ai/dsh-insights-protocol'
 import z from '@deepseek-ai/schemastery'
+import { numberColumn, type InsightsService, upsertCluster, upsertDemand } from './aggregation.ts'
 import { applyInsightsDeployment, readInsightsDeployment } from './deployment.ts'
+import { HttpError } from './http-error.ts'
+import { ingestEvent } from './ingest.ts'
 import { openDatabase } from './schema.ts'
+import { record, requiredDomain, requiredId, requiredNumber, requiredSha, requiredString, safeFileName, safeRelativePath } from './validation.ts'
 
-export { SCHEMA_VERSION } from './schema.ts'
+export type { InsightsService } from './aggregation.ts'
 
 /** Server configuration; every field has a local default. */
 export interface Config {
@@ -81,30 +85,6 @@ export const Config: z<Config> = z.object({
 export const name = 'platform-insights'
 export const inject = ['webServer']
 
-/** Preserve a non-negative integer from a row that may be absent. */
-function numberColumn(row: unknown, key: string): number {
-  const value = record(row)?.[key]
-  return typeof value === 'number' ? value : 0
-}
-
-/** Keep only a plain JSON object. */
-function record(value: unknown): Record<string, unknown> | undefined {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : undefined
-}
-
-/** A stable short id. */
-function hash(value: string): string {
-  return createHash('sha256').update(value).digest('hex').slice(0, 32)
-}
-
-/** One HTTP failure with a status. */
-class HttpError extends Error {
-  constructor(readonly status: number, message: string) {
-    super(message)
-  }
-}
 
 /** Send one JSON response. */
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
@@ -170,64 +150,13 @@ function bearerMatches(req: IncomingMessage, expected: string): boolean {
   return supplied.length === wanted.length && timingSafeEqual(supplied, wanted)
 }
 
-/** The UTC day of one epoch-millisecond time. */
-function utcDay(time: number): string {
-  return new Date(time).toISOString().slice(0, 10)
-}
 
-/** A required string field. */
-function requiredString(value: unknown, field: string): string {
-  if (typeof value !== 'string' || value.trim().length === 0) {
-    throw new HttpError(400, `${field} must be a non-empty string`)
-  }
-  return value
-}
 
-/** A required domain. */
-function requiredDomain(value: unknown): 'iam' | 'iac' | 'iaa' {
-  if (value === 'iam' || value === 'iac' || value === 'iaa') return value
-  throw new HttpError(400, 'domain must be iam, iac or iaa')
-}
 
-/** A required non-negative number. */
-function requiredNumber(value: unknown, field: string): number {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
-    throw new HttpError(400, `${field} must be a non-negative number`)
-  }
-  return value
-}
 
-/** An id safe to use as one filesystem segment. */
-function requiredId(value: unknown, field: string): string {
-  const id = requiredString(value, field)
-  if (!/^[A-Za-z0-9_-]{1,80}$/u.test(id)) throw new HttpError(400, `${field} must match [A-Za-z0-9_-]{1,80}`)
-  return id
-}
 
-/** A lowercase or uppercase SHA-256 digest. */
-function requiredSha(value: unknown, field: string): string {
-  const sha = requiredString(value, field)
-  if (!/^[0-9a-f]{64}$/iu.test(sha)) throw new HttpError(400, `${field} must be a SHA-256 digest`)
-  return sha.toLowerCase()
-}
 
-/** A relative path that cannot escape its owning directory. */
-function safeRelativePath(value: unknown, field: string): string {
-  const text = requiredString(value, field).replaceAll('\\', '/')
-  if (text.startsWith('/') || text.split('/').includes('..') || text.includes('\0')) {
-    throw new HttpError(400, `${field} must be a safe relative path`)
-  }
-  return text
-}
 
-/** A filename without directory separators. */
-function safeFileName(value: unknown, field: string): string {
-  const name = requiredString(value, field)
-  if (name.includes('/') || name.includes('\\') || name.includes('\0')) {
-    throw new HttpError(400, `${field} must be a filename, not a path`)
-  }
-  return name
-}
 
 /** The admin list window; `limit` defaults to 50 and is capped at 200. */
 function pageOf(url: URL): { limit: number; offset: number } {
@@ -248,237 +177,11 @@ function columnStrings(rows: readonly unknown[], key: string): string[] {
   })
 }
 
-/** One upsert input for a demand. */
-interface DemandInput {
-  domain: 'iam' | 'iac' | 'iaa'
-  operation?: string
-  keySha: string
-  keyText?: string
-  signal: string
-  anonymousId: string
-  at: number
-}
 
-/** One service instance's state, decoupled from Cordis for tests. */
-export interface InsightsService {
-  db: DatabaseSync
-  config: Required<Config>
-  logger: { warn(error: unknown): void }
-}
 
-/** Upsert one demand and its per-user/day row; return its id and counts. */
-function upsertDemand(service: InsightsService, input: DemandInput): { demandId: string; distinct: number; opened: boolean } {
-  const { db, config } = service
-  const demandId = hash(`${input.domain}|${input.operation ?? ''}|${input.keySha}`)
-  const existing = db.prepare('SELECT notified_at FROM demands WHERE demand_id = ?').get(demandId)
-  if (existing === undefined) {
-    db.prepare(`
-      INSERT INTO demands (demand_id, domain, operation, key_sha256, key_text, signal, first_seen, last_seen, event_count, distinct_users)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 0)
-    `).run(
-      demandId, input.domain, input.operation ?? null, input.keySha, input.keyText ?? null,
-      input.signal, input.at, input.at,
-    )
-  } else {
-    db.prepare(`
-      UPDATE demands SET last_seen = ?, event_count = event_count + 1,
-        key_text = COALESCE(key_text, ?) WHERE demand_id = ?
-    `).run(input.at, input.keyText ?? null, demandId)
-  }
-  db.prepare('INSERT OR IGNORE INTO demand_users (demand_id, anonymous_id, day) VALUES (?, ?, ?)')
-    .run(demandId, input.anonymousId, utcDay(input.at))
-  const cutoff = utcDay(Date.now() - config.demandWindowDays * 86_400_000)
-  const countRow = db.prepare(`
-    SELECT COUNT(DISTINCT anonymous_id) AS n FROM demand_users WHERE demand_id = ? AND day >= ?
-  `).get(demandId, cutoff)
-  const distinct = numberColumn(countRow, 'n')
-  db.prepare('UPDATE demands SET distinct_users = ? WHERE demand_id = ?').run(distinct, demandId)
-  const current = db.prepare('SELECT notified_at, status, key_text, domain FROM demands WHERE demand_id = ?').get(demandId)
-  const notifiedAt = record(current)?.['notified_at']
-  const status = record(current)?.['status']
-  const opened = notifiedAt === null && status === 'open' && distinct >= config.demandDistinctUsers
-  if (opened) {
-    db.prepare('UPDATE demands SET notified_at = ? WHERE demand_id = ?').run(Date.now(), demandId)
-    void notify(service, {
-      kind: 'demand',
-      demand_id: demandId,
-      domain: input.domain,
-      operation: input.operation ?? null,
-      key_text: input.keyText ?? null,
-      distinct_users: distinct,
-      signal: input.signal,
-    })
-  }
-  return { demandId, distinct, opened }
-}
 
-/** Upsert one error cluster and its per-user/day row. */
-function upsertCluster(
-  service: InsightsService,
-  input: {
-    domain: 'iam' | 'iac' | 'iaa'
-    algorithm?: string
-    reason: string
-    errorCode?: string
-    catalogVersion?: number
-    anonymousId: string
-    at: number
-  },
-): string {
-  const { db } = service
-  const clusterId = hash([
-    input.domain, input.algorithm ?? '', input.reason, input.errorCode ?? '', input.catalogVersion ?? '',
-  ].join('|'))
-  const existing = db.prepare('SELECT cluster_id FROM error_clusters WHERE cluster_id = ?').get(clusterId)
-  if (existing === undefined) {
-    db.prepare(`
-      INSERT INTO error_clusters (cluster_id, domain, algorithm, reason, error_code, catalog_version, first_seen, last_seen, event_count, distinct_users)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 0)
-    `).run(
-      clusterId, input.domain, input.algorithm ?? null, input.reason, input.errorCode ?? null,
-      input.catalogVersion ?? null, input.at, input.at,
-    )
-  } else {
-    db.prepare(`
-      UPDATE error_clusters SET last_seen = ?, event_count = event_count + 1 WHERE cluster_id = ?
-    `).run(input.at, clusterId)
-  }
-  db.prepare('INSERT OR IGNORE INTO cluster_users (cluster_id, anonymous_id, day) VALUES (?, ?, ?)')
-    .run(clusterId, input.anonymousId, utcDay(input.at))
-  const countRow = db.prepare('SELECT COUNT(DISTINCT anonymous_id) AS n FROM cluster_users WHERE cluster_id = ?')
-    .get(clusterId)
-  db.prepare('UPDATE error_clusters SET distinct_users = ? WHERE cluster_id = ?')
-    .run(numberColumn(countRow, 'n'), clusterId)
-  if (existing === undefined) {
-    void notify(service, {
-      kind: 'error-cluster',
-      cluster_id: clusterId,
-      domain: input.domain,
-      algorithm: input.algorithm ?? null,
-      reason: input.reason,
-      error_code: input.errorCode ?? null,
-    })
-  }
-  return clusterId
-}
 
-/** POST one notification payload; failures are logged, never reflected into the request. */
-async function notify(service: InsightsService, payload: unknown): Promise<void> {
-  const url = service.config.notificationWebhook.trim()
-  if (url.length > 0) {
-    try {
-      await fetch(url, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(10_000),
-      })
-    } catch (error) {
-      service.logger.warn(error)
-    }
-  }
-  const owner = service.config.githubOwner.trim()
-  const repo = service.config.githubRepo.trim()
-  const token = process.env[service.config.githubTokenEnv] ?? ''
-  if (owner.length === 0 || repo.length === 0 || token.length === 0) return
-  const data = record(payload)
-  const kind = typeof data?.['kind'] === 'string' ? data['kind'] : 'insight'
-  const textField = (value: unknown): string | undefined => typeof value === 'string' ? value : undefined
-  const subject = kind === 'demand'
-    ? textField(data?.['key_text']) ?? textField(data?.['demand_id']) ?? 'unknown'
-    : textField(data?.['algorithm']) ?? textField(data?.['cluster_id']) ?? 'unknown'
-  const title = kind === 'demand' ? `Algorithm demand: ${subject}` : `Algorithm error cluster: ${subject}`
-  const labels = service.config.githubLabels.split(',').map(label => label.trim()).filter(Boolean)
-  try {
-    const response = await fetch(`https://api.github.com/repos/${owner}/${repo}/issues`, {
-      method: 'POST',
-      headers: {
-        accept: 'application/vnd.github+json',
-        authorization: `Bearer ${token}`,
-        'content-type': 'application/json',
-        'x-github-api-version': '2022-11-28',
-      },
-      body: JSON.stringify({
-        title,
-        body: ['```json', JSON.stringify(payload, null, 2), '```'].join('\n'),
-        ...labels.length === 0 ? {} : { labels },
-      }),
-      signal: AbortSignal.timeout(10_000),
-    })
-    if (!response.ok) service.logger.warn(`github issue creation failed (${response.status})`)
-  } catch (error) {
-    service.logger.warn(error)
-  }
-}
 
-/**
- * Insert one outcome event and aggregate it.
- * @param service - the open database and its settings.
- * @param event - the validated outcome record.
- * @returns whether the event was new.
- */
-export function ingestEvent(service: InsightsService, event: Record<string, unknown>): boolean {
-  if (event['schema_version'] !== INSIGHTS_SCHEMA_VERSION) {
-    throw new HttpError(400, `schema_version must be ${INSIGHTS_SCHEMA_VERSION}`)
-  }
-  const eventId = requiredString(event['event_id'], 'event_id')
-  const anonymousId = requiredString(event['anonymous_id'], 'anonymous_id')
-  const domain = requiredDomain(event['domain'])
-  const tool = requiredString(event['tool'], 'tool')
-  const outcome = event['outcome']
-  const reason = requiredString(event['reason'], 'reason')
-  if (outcome !== 'failure' && outcome !== 'refusal' && outcome !== 'gap') {
-    throw new HttpError(400, 'outcome must be failure, refusal or gap')
-  }
-  const occurredAt = typeof event['occurred_at'] === 'number' ? event['occurred_at'] : Date.now()
-  const algorithm = typeof event['algorithm'] === 'string' ? event['algorithm'] : undefined
-  const operation = typeof event['operation'] === 'string' ? event['operation'] : undefined
-  const errorCode = typeof event['error_code'] === 'string' ? event['error_code'] : undefined
-  const errorName = typeof event['error_name'] === 'string' ? event['error_name'] : undefined
-  const messageHash = typeof event['error_message_sha256'] === 'string' ? event['error_message_sha256'] : undefined
-  const catalogVersion = typeof event['catalog_version'] === 'number' ? event['catalog_version'] : undefined
-  const querySha = typeof event['query_sha256'] === 'string' ? event['query_sha256'] : undefined
-  const result = service.db.prepare(`
-    INSERT OR IGNORE INTO outcomes (
-      event_id, received_at, occurred_at, anonymous_id, session_id, domain, tool, algorithm, operation,
-      outcome, reason, error_name, error_code, error_message_sha256, catalog_version, algorithm_version,
-      abi_version, query_sha256, query_text
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    eventId, Date.now(), occurredAt, anonymousId,
-    typeof event['session_id'] === 'string' ? event['session_id'] : '',
-    domain, tool, algorithm ?? null, operation ?? null, outcome, reason,
-    errorName ?? null, errorCode ?? null, messageHash ?? null,
-    catalogVersion ?? null,
-    typeof event['algorithm_version'] === 'number' ? event['algorithm_version'] : null,
-    typeof event['abi_version'] === 'number' ? event['abi_version'] : null,
-    querySha ?? null,
-    typeof event['query_text'] === 'string' ? event['query_text'] : null,
-  )
-  if (result.changes === 0) return false
-  if (outcome === 'gap') {
-    upsertDemand(service, {
-      domain,
-      ...operation === undefined ? {} : { operation },
-      keySha: querySha ?? hash(algorithm ?? `${domain}:unknown`),
-      ...typeof event['query_text'] === 'string' ? { keyText: event['query_text'] } : {},
-      signal: reason,
-      anonymousId,
-      at: occurredAt,
-    })
-  } else {
-    upsertCluster(service, {
-      domain,
-      ...algorithm === undefined ? {} : { algorithm },
-      reason,
-      ...errorCode === undefined ? {} : { errorCode },
-      ...catalogVersion === undefined ? {} : { catalogVersion },
-      anonymousId,
-      at: occurredAt,
-    })
-  }
-  return true
-}
 
 /** Validate and store one report; return its id. */
 function ingestReport(service: InsightsService, report: Record<string, unknown>): string {

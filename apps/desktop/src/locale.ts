@@ -192,6 +192,17 @@ export const en = {
   mandatoryCopyFailed: 'Could not copy the link. Select and copy it below.',
   mandatoryAddress: 'Download link',
   mandatoryNotification: 'Return to the application to confirm installation and restart.',
+  insightsTitle: 'Shared insights host',
+  insightsIntro: 'Send algorithm insights from this Desktop to a shared Web backend. Save, then restart the app to apply.',
+  insightsEndpoint: 'Ingest base URL',
+  insightsToken: 'Ingest token',
+  insightsEnabled: 'Send consented insights to this host',
+  insightsAggregate: 'Also send automatic content-free aggregate signals',
+  insightsSave: 'Save',
+  insightsClose: 'Close',
+  insightsSaved: 'Saved. Restart the app to apply.',
+  insightsEndpointError: 'Enter a full http:// or https:// URL.',
+  insightsTokenError: 'Enter the ingest token.',
 } as const
 
 /** Every Desktop locale supplies the complete English key set. */
@@ -389,6 +400,17 @@ export const zh = {
   mandatoryCopyFailed: '复制失败，请手动选择并复制下方链接。',
   mandatoryAddress: '下载链接',
   mandatoryNotification: '返回应用确认安装并重启。',
+  insightsTitle: '共享洞察主机',
+  insightsIntro: '将此桌面端的算法洞察发送到共享 Web 后端。保存后重启应用生效。',
+  insightsEndpoint: '接收基地址',
+  insightsToken: '接收 token',
+  insightsEnabled: '向此主机发送已授权的洞察',
+  insightsAggregate: '同时发送自动的无内容聚合信号',
+  insightsSave: '保存',
+  insightsClose: '关闭',
+  insightsSaved: '已保存。重启应用后生效。',
+  insightsEndpointError: '请输入完整的 http:// 或 https:// URL。',
+  insightsTokenError: '请输入接收 token。',
 } as const satisfies DesktopMessages
 
 /** Japanese copy, checked against the English keys. */
@@ -584,6 +606,17 @@ export const ja = {
   mandatoryCopyFailed: 'リンクをコピーできませんでした。以下から選択してコピーしてください。',
   mandatoryAddress: 'ダウンロードリンク',
   mandatoryNotification: 'アプリに戻り、インストールと再起動を確認してください。',
+  insightsTitle: '共有インサイトホスト',
+  insightsIntro: 'このデスクトップのアルゴリズムインサイトを共有 Web バックエンドに送信します。保存後、アプリを再起動すると反映されます。',
+  insightsEndpoint: '取り込みベース URL',
+  insightsToken: '取り込みトークン',
+  insightsEnabled: 'このホストに同意済みのインサイトを送信する',
+  insightsAggregate: 'コンテンツを含まない集計シグナルも自動送信する',
+  insightsSave: '保存',
+  insightsClose: '閉じる',
+  insightsSaved: '保存しました。アプリを再起動すると反映されます。',
+  insightsEndpointError: '完全な http:// または https:// URL を入力してください。',
+  insightsTokenError: '取り込みトークンを入力してください。',
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -779,6 +812,17 @@ export const es = {
   mandatoryCopyFailed: 'No se pudo copiar el enlace. Selecciónelo y cópielo a continuación.',
   mandatoryAddress: 'Enlace de descarga',
   mandatoryNotification: 'Regrese a la aplicación para confirmar la instalación y reiniciar.',
+  insightsTitle: 'Host de información compartida',
+  insightsIntro: 'Envía la información de algoritmos de este escritorio a un backend web compartido. Guarda y reinicia la aplicación para aplicarlo.',
+  insightsEndpoint: 'URL base de ingesta',
+  insightsToken: 'Token de ingesta',
+  insightsEnabled: 'Enviar información consentida a este host',
+  insightsAggregate: 'Enviar también señales agregadas automáticas sin contenido',
+  insightsSave: 'Guardar',
+  insightsClose: 'Cerrar',
+  insightsSaved: 'Guardado. Reinicia la aplicación para aplicarlo.',
+  insightsEndpointError: 'Introduce una URL completa http:// o https://.',
+  insightsTokenError: 'Introduce el token de ingesta.',
 } satisfies DesktopMessages
 
 /** French dictionary, checked against the English keys. */
@@ -974,6 +1018,17 @@ export const fr = {
   mandatoryCopyFailed: 'Impossible de copier le lien. Sélectionnez-le et copiez-le ci-dessous.',
   mandatoryAddress: 'Lien de téléchargement',
   mandatoryNotification: "Revenez à l'application pour confirmer l'installation et redémarrer.",
+  insightsTitle: "Hôte d'informations partagé",
+  insightsIntro: "Envoyez les informations d'algorithmes de ce bureau vers un backend Web partagé. Enregistrez, puis redémarrez l'application pour appliquer.",
+  insightsEndpoint: "URL de base d'ingestion",
+  insightsToken: "Jeton d'ingestion",
+  insightsEnabled: 'Envoyer les informations consenties à cet hôte',
+  insightsAggregate: 'Envoyer aussi des signaux agrégés automatiques sans contenu',
+  insightsSave: 'Enregistrer',
+  insightsClose: 'Fermer',
+  insightsSaved: "Enregistré. Redémarrez l'application pour appliquer.",
+  insightsEndpointError: 'Saisissez une URL complète http:// ou https://.',
+  insightsTokenError: "Saisissez le jeton d'ingestion.",
 } satisfies DesktopMessages
 
 /** German dictionary, checked against the English keys. */
@@ -1169,6 +1224,17 @@ export const de = {
   mandatoryCopyFailed: 'Der Link konnte nicht kopiert werden. Wählen Sie es aus und kopieren Sie es unten.',
   mandatoryAddress: 'Download-Link',
   mandatoryNotification: 'Kehren Sie zur Anwendung zurück, um die Installation zu bestätigen und neu zu starten.',
+  insightsTitle: 'Gemeinsamer Insight-Host',
+  insightsIntro: 'Senden Sie Algorithmus-Insights von diesem Desktop an ein gemeinsames Web-Backend. Speichern und starten Sie die App neu, um die Einstellung anzuwenden.',
+  insightsEndpoint: 'Ingest-Basis-URL',
+  insightsToken: 'Ingest-Token',
+  insightsEnabled: 'Zugestimmte Insights an diesen Host senden',
+  insightsAggregate: 'Automatische inhaltsfreie aggregierte Signale ebenfalls senden',
+  insightsSave: 'Speichern',
+  insightsClose: 'Schließen',
+  insightsSaved: 'Gespeichert. Starten Sie die App neu, um die Einstellung anzuwenden.',
+  insightsEndpointError: 'Geben Sie eine vollständige http://- oder https://-URL ein.',
+  insightsTokenError: 'Geben Sie das Ingest-Token ein.',
 } satisfies DesktopMessages
 
 /** Russian dictionary, checked against the English keys. */
@@ -1364,6 +1430,17 @@ export const ru = {
   mandatoryCopyFailed: 'Не удалось скопировать ссылку. Выделите и скопируйте его ниже.',
   mandatoryAddress: 'Ссылка для скачивания',
   mandatoryNotification: 'Вернитесь в приложение, чтобы подтвердить установку и перезапустить.',
+  insightsTitle: 'Общий хост аналитики',
+  insightsIntro: 'Отправляйте аналитику алгоритмов с этого рабочего стола на общий веб-бэкенд. Сохраните и перезапустите приложение, чтобы применить.',
+  insightsEndpoint: 'Базовый URL приёма',
+  insightsToken: 'Токен приёма',
+  insightsEnabled: 'Отправлять согласованную аналитику на этот хост',
+  insightsAggregate: 'Также отправлять автоматические обезличенные агрегированные сигналы',
+  insightsSave: 'Сохранить',
+  insightsClose: 'Закрыть',
+  insightsSaved: 'Сохранено. Перезапустите приложение, чтобы применить.',
+  insightsEndpointError: 'Введите полный URL http:// или https://.',
+  insightsTokenError: 'Введите токен приёма.',
 } satisfies DesktopMessages
 
 /** Portuguese dictionary, checked against the English keys. */
@@ -1559,6 +1636,17 @@ export const pt = {
   mandatoryCopyFailed: 'Não foi possível copiar o link. Selecione e copie abaixo.',
   mandatoryAddress: 'Link de download',
   mandatoryNotification: 'Retorne ao aplicativo para confirmar a instalação e reinicie.',
+  insightsTitle: 'Host de insights compartilhado',
+  insightsIntro: 'Envie os insights de algoritmos deste desktop para um backend Web compartilhado. Salve e reinicie o aplicativo para aplicar.',
+  insightsEndpoint: 'URL base de ingestão',
+  insightsToken: 'Token de ingestão',
+  insightsEnabled: 'Enviar insights consentidos para este host',
+  insightsAggregate: 'Enviar também sinais agregados automáticos sem conteúdo',
+  insightsSave: 'Salvar',
+  insightsClose: 'Fechar',
+  insightsSaved: 'Salvo. Reinicie o aplicativo para aplicar.',
+  insightsEndpointError: 'Insira uma URL completa http:// ou https://.',
+  insightsTokenError: 'Insira o token de ingestão.',
 } satisfies DesktopMessages
 
 const dictionaries = { en, zh, ja, es, fr, de, ru, pt }

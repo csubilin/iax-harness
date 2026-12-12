@@ -5,10 +5,11 @@ import {
   INSIGHTS_SETTINGS_IPC,
   type InsightsSettings,
   type InsightsSettingsSaveResult,
+  type InsightsSettingsView,
 } from './insights-settings-contract.ts'
 
 const api = {
-  get: (): Promise<InsightsSettings> => ipcRenderer.invoke(INSIGHTS_SETTINGS_IPC.get) as Promise<InsightsSettings>,
+  get: (): Promise<InsightsSettingsView> => ipcRenderer.invoke(INSIGHTS_SETTINGS_IPC.get) as Promise<InsightsSettingsView>,
   save: (settings: InsightsSettings): Promise<InsightsSettingsSaveResult> =>
     ipcRenderer.invoke(INSIGHTS_SETTINGS_IPC.save, settings) as Promise<InsightsSettingsSaveResult>,
   close: (): void => { ipcRenderer.send(INSIGHTS_SETTINGS_IPC.close) },

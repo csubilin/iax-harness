@@ -17,7 +17,11 @@ export interface InsightsDeployment {
   adminToken?: string
 }
 
-/** The default deployment file path for one harness home. */
+/**
+ * The default deployment file path for one harness home.
+ * @param home - the harness home directory.
+ * @returns the deployment file path.
+ */
 export function deploymentFile(home: string): string {
   return join(home, 'platform-insights', 'deployment.json')
 }

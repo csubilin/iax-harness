@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { openDatabase } from '../src/schema.ts'
-import { ingestEvent, type Config, type InsightsService } from '../src/index.ts'
+import type { Config, InsightsService } from '../src/index.ts'
+import { ingestEvent } from '../src/ingest.ts'
 
 /** One in-memory service with a silent logger. */
 function service(demandDistinctUsers = 3): InsightsService {

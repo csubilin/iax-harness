@@ -1,33 +1,5 @@
-/** Shell-owned shared-insights-host form; settings stay in the Desktop process. */
+/** Shell-owned shared-insights-host form; settings and copy stay in the Desktop process. */
 const api = window.dshInsightsSettings
-const zh = navigator.language.toLowerCase().startsWith('zh')
-const copy = zh ? {
-  title: '共享洞察主机',
-  intro: '将此桌面端的算法洞察发送到共享 Web 后端。保存后重启应用生效。',
-  endpoint: '接收基地址',
-  token: '接收 token',
-  enabled: '向此主机发送已授权的洞察',
-  aggregate: '同时发送自动的无内容聚合信号',
-  save: '保存',
-  close: '关闭',
-  saved: '已保存。重启应用后生效。',
-  endpointError: '请输入完整的 http:// 或 https:// URL。',
-  tokenError: '请输入接收 token。',
-  missing: '设置桥不可用。',
-} : {
-  title: 'Shared insights host',
-  intro: 'Send algorithm insights from this Desktop to a shared Web backend. Save, then restart the app to apply.',
-  endpoint: 'Ingest base URL',
-  token: 'Ingest token',
-  enabled: 'Send consented insights to this host',
-  aggregate: 'Also send automatic content-free aggregate signals',
-  save: 'Save',
-  close: 'Close',
-  saved: 'Saved. Restart the app to apply.',
-  endpointError: 'Enter a full http:// or https:// URL.',
-  tokenError: 'Enter the ingest token.',
-  missing: 'The settings bridge is unavailable.',
-}
 
 const $ = (id) => document.getElementById(id)
 const fields = {
@@ -39,17 +11,21 @@ const fields = {
 const status = $('status')
 const save = $('save')
 const close = $('close')
+let copy
 
-document.documentElement.lang = zh ? 'zh-CN' : 'en'
-$('title').textContent = copy.title
-$('intro').textContent = copy.intro
-$('endpoint-label').textContent = copy.endpoint
-$('token-label').textContent = copy.token
-$('enabled-label').textContent = copy.enabled
-$('aggregate-label').textContent = copy.aggregate
-save.textContent = copy.save
-close.textContent = copy.close
-document.title = copy.title
+/** Apply the copy the main process localized for the current app language. */
+function applyCopy(value) {
+  copy = value
+  $('title').textContent = value.title
+  $('intro').textContent = value.intro
+  $('endpoint-label').textContent = value.endpoint
+  $('token-label').textContent = value.token
+  $('enabled-label').textContent = value.enabled
+  $('aggregate-label').textContent = value.aggregate
+  save.textContent = value.save
+  close.textContent = value.close
+  document.title = value.title
+}
 
 function say(text, tone = '') {
   status.textContent = text
@@ -66,21 +42,22 @@ function values() {
 }
 
 async function load() {
-  if (api === undefined) {
-    say(copy.missing, 'error')
-    save.disabled = true
-    return
-  }
+  if (api === undefined) return
   try {
-    const settings = await api.get()
-    fields.endpoint.value = settings.endpoint
-    fields.token.value = settings.token
-    fields.enabled.checked = settings.enabled
-    fields.aggregate.checked = settings.aggregateSignals
+    const view = await api.get()
+    applyCopy(view.copy)
+    fields.endpoint.value = view.settings.endpoint
+    fields.token.value = view.settings.token
+    fields.enabled.checked = view.settings.enabled
+    fields.aggregate.checked = view.settings.aggregateSignals
+    save.disabled = false
   } catch (error) {
     say(String(error), 'error')
   }
 }
+
+document.documentElement.lang = navigator.language
+save.disabled = true
 
 $('form').addEventListener('submit', async (event) => {
   event.preventDefault()
