@@ -76,7 +76,7 @@ function documentKey(filePath: string): string {
     // (a verified real path here, a resolved project path from the tool). The
     // canonical path is what makes the claim mean the document, not the spelling.
     absolute = realpathSync.native(absolute)
-  } catch {
+  } catch (error) {
     // A path that cannot be resolved cannot be opened either; the spawn reports it.
   }
   return process.platform === 'win32' ? absolute.toLowerCase() : absolute
@@ -424,7 +424,7 @@ export class NativeEditorBridge {
         // the Windows editor cannot be offered -- and neither desktop's editor
         // installs a handler for one anyway.
         entry.process.kill()
-      } catch {
+      } catch (error) {
         // The process is going away either way; a failed kill must not stop the
         // bookkeeping below.
       }
@@ -445,7 +445,7 @@ export class NativeEditorBridge {
     for (const [, entry] of this.children) {
       try {
         entry.process.kill()
-      } catch {
+      } catch (error) {
         // Disposal is best-effort by definition.
       }
       releaseClaim(entry.claimKey, entry.claim)

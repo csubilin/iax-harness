@@ -380,13 +380,14 @@ export function miningShowTool(config: RepositoryPluginConfig, probe?: Workspace
           const refusal = started.refusal
           // One document, one window: a repeat show is refused by name rather
           // than starting a second editor, and the agent can say what to close.
-          const refused = refusal.code === 'alreadyOpen'
-            ? 'This document is already open in the native editor. Close that window before opening it again.'
-            : refusal.code === 'spawnFailed'
-              ? `The native editor could not be started: ${refusal.detail}`
-              : `The native editor is not configured on this machine (${refusal.code}`
-                + `${refusal.detail === undefined ? '' : ': ' + refusal.detail}). Set nativeBinDir, `
-                + 'IAM_NATIVE_DIR, and the fonts directory.'
+          let refused = `The native editor is not configured on this machine (${refusal.code}`
+            + `${refusal.detail === undefined ? '' : ': ' + refusal.detail}). Set nativeBinDir, `
+            + 'IAM_NATIVE_DIR, and the fonts directory.'
+          if (refusal.code === 'alreadyOpen') {
+            refused = 'This document is already open in the native editor. Close that window before opening it again.'
+          } else if (refusal.code === 'spawnFailed') {
+            refused = `The native editor could not be started: ${refusal.detail}`
+          }
           return {
             ok: false,
             refused,

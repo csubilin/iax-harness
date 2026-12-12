@@ -52,7 +52,10 @@ function json(body: unknown, status = 200): Response {
 function stubFetch(handler: (url: string) => Response): string[] {
   const calls: string[] = []
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+    let url: string
+    if (typeof input === 'string') url = input
+    else if (input instanceof URL) url = input.href
+    else url = input.url
     calls.push(url)
     return handler(url)
   }))

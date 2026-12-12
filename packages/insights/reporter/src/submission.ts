@@ -59,7 +59,7 @@ async function walk(root: string, current: string, files: string[]): Promise<voi
   for (const entry of await readdir(current, { withFileTypes: true })) {
     if (entry.name === 'node_modules' || entry.name === '.git' || entry.name === '.iax') continue
     const path = join(current, entry.name)
-    if (entry.isSymbolicLink()) throw new Error(`submission contains a symbolic link: ${relative(root, path)}`)
+    if (entry.isSymbolicLink()) throw /* plain-error: Submission validation failures are returned to the command caller as text. */ new Error(`submission contains a symbolic link: ${relative(root, path)}`)
     if (entry.isDirectory()) {
       await walk(root, path, files)
       continue
@@ -67,7 +67,7 @@ async function walk(root: string, current: string, files: string[]): Promise<voi
     if (!entry.isFile()) continue
     files.push(path)
     if (files.length > SUBMISSION_LIMITS.files) {
-      throw new Error(`submission contains more than ${SUBMISSION_LIMITS.files} files`)
+      throw /* plain-error: Submission validation failures are returned to the command caller as text. */ new Error(`submission contains more than ${SUBMISSION_LIMITS.files} files`)
     }
   }
 }
@@ -83,7 +83,7 @@ export function submissionRoot(cwd: string, directory: string): string {
   const absolute = isAbsolute(directory) ? resolve(directory) : resolve(cwd, directory)
   const inside = relative(cwd, absolute)
   if (inside === '..' || inside.startsWith(`..${process.platform === 'win32' ? '\\' : '/'}`) || isAbsolute(inside)) {
-    throw new Error(`submission directory escapes the workspace: ${directory}`)
+    throw /* plain-error: Submission validation failures are returned to the command caller as text. */ new Error(`submission directory escapes the workspace: ${directory}`)
   }
   return absolute
 }
@@ -100,24 +100,24 @@ export async function validateSubmission(cwd: string, directory: string): Promis
   const manifestPath = join(root, 'manifest.json')
   const manifestValue = JSON.parse(await readFile(manifestPath, 'utf8')) as unknown
   const manifest = record(manifestValue)
-  if (manifest === undefined) throw new Error('manifest.json must contain a JSON object')
+  if (manifest === undefined) throw /* plain-error: Submission validation failures are returned to the command caller as text. */ new Error('manifest.json must contain a JSON object')
   const id = manifest['id']
   const title = manifest['title']
-  if (typeof id !== 'string' || id.trim().length === 0) throw new Error('manifest.json needs a non-empty "id"')
-  if (typeof title !== 'string' || title.trim().length === 0) throw new Error('manifest.json needs a non-empty "title"')
+  if (typeof id !== 'string' || id.trim().length === 0) throw /* plain-error: Submission validation failures are returned to the command caller as text. */ new Error('manifest.json needs a non-empty "id"')
+  if (typeof title !== 'string' || title.trim().length === 0) throw /* plain-error: Submission validation failures are returned to the command caller as text. */ new Error('manifest.json needs a non-empty "title"')
 
   const domainValue = manifest['domain']
   const domain: AlgorithmDomain = domainValue === 'iac' || domainValue === 'iaa' ? domainValue : 'iam'
   const paths: string[] = []
   await walk(root, root, paths)
   if (!paths.some(path => basename(path) === 'algorithm.py' || basename(path) === 'workflow.py')) {
-    throw new Error('submission needs algorithm.py or workflow.py')
+    throw /* plain-error: Submission validation failures are returned to the command caller as text. */ new Error('submission needs algorithm.py or workflow.py')
   }
   if (!paths.some((path) => {
     const name = basename(path).toLowerCase()
     return name === 'license' || name.startsWith('license.')
   })) {
-    throw new Error('submission needs a LICENSE file that states the contribution terms')
+    throw /* plain-error: Submission validation failures are returned to the command caller as text. */ new Error('submission needs a LICENSE file that states the contribution terms')
   }
 
   const files: SubmissionFile[] = []
@@ -126,7 +126,7 @@ export async function validateSubmission(cwd: string, directory: string): Promis
     const metadata = await stat(path)
     totalBytes += metadata.size
     if (totalBytes > SUBMISSION_LIMITS.bytes) {
-      throw new Error(`submission exceeds ${SUBMISSION_LIMITS.bytes} bytes`)
+      throw /* plain-error: Submission validation failures are returned to the command caller as text. */ new Error(`submission exceeds ${SUBMISSION_LIMITS.bytes} bytes`)
     }
     files.push(await describeFile(root, path))
   }

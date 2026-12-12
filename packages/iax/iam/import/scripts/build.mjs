@@ -41,7 +41,7 @@ function loadTypeScript() {
   for (const candidate of candidates) {
     try {
       return requirePackage(candidate)
-    } catch {
+    } catch (error) {
       // Try the next root; the last failure is reported by the caller.
     }
   }

@@ -133,13 +133,10 @@ export interface ForegroundOutcome {
  * the report's keys, never a pattern matched against the child's output.
  */
 function summarize(value: ForegroundOutcome): string {
-  const status = value.timedOut
-    ? 'timed out'
-    : value.signal !== null
-      ? `killed by signal ${value.signal}`
-      : value.ok
-        ? 'ok'
-        : `failed (exit ${value.exitCode})`
+  let status = `failed (exit ${value.exitCode})`
+  if (value.timedOut) status = 'timed out'
+  else if (value.signal !== null) status = `killed by signal ${value.signal}`
+  else if (value.ok) status = 'ok'
   // Forward slashes in what a READER sees, never in what the importer was given:
   // this string is copied into an answer, and a backslash in a markdown link
   // destination is eaten before the link is followed -- see {@link productLink}.

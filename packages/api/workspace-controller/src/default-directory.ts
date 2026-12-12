@@ -30,7 +30,7 @@ export function validateDirectory(directory: string, platform: NodeJS.Platform =
   const paths = platform === 'win32' ? win32 : posix
   const root = paths.parse(directory).root
   if (!paths.isAbsolute(directory) || (platform === 'win32' && (root === '\\' || root === '/'))) {
-    throw new Error(`Directory must be fully qualified: '${directory}'`)
+    throw /* plain-error: The HTTP boundary validates a client-supplied workspace directory and returns this message. */ new Error(`Directory must be fully qualified: '${directory}'`)
   }
   return paths.normalize(directory)
 }

@@ -123,6 +123,50 @@ export function createElectronBuilderConfig(
   const productVersion = JSON.parse(readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8')).version
   const buildVersion = resolveDesktopBuildVersion(env, productVersion)
   const packaged = resolveDesktopBuildCommit(env)
+  // Windows-only IAX payloads: native viewers, their resources, the Python
+  // halves that cannot run from app.asar, and the sandbox runner.
+  const iaxResources = []
+  if (packagesWindows) {
+    iaxResources.push(
+      { from: iaxNative, to: 'iax-native/win-x64',
+        filter: ['*.dll', 'IaxDrawing.exe', 'IamMining.exe', 'IacCivil.exe', 'IamNativeHeadlessMining.exe',
+          'IamImportTool.exe', 'IaxMiningDataImportTool.exe', 'IaxDrawingImportTool.exe', 'IaxDrawingQuery.exe',
+          'IacProjectTool.exe', 'IacAlignmentTool.exe', 'IaaArchitecture.exe', 'IaaProjectTool.exe'] },
+      { from: env.IAX_RESOURCE ?? join(iaxRoot, 'resource'), to: 'iax-native/win-x64/resource',
+        filter: ['**/*', '!fonts', '!fonts/**'] },
+      { from: env.IAX_FONTS ?? join(iaxRoot, 'Fonts'), to: 'iax-native/fonts' },
+    )
+    // Python cannot open app.asar, so the scripts, their vendored bindings and
+    // the matching interpreter are real files here. main.ts points the Host at
+    // them. `iam` is the repository's committed copy (which also carries the
+    // sandbox-safe host temp handling).
+    if (env.IAM_PYTHON_RUNTIME_DIR !== undefined) {
+      iaxResources.push({ from: env.IAM_PYTHON_RUNTIME_DIR, to: 'iax-algorithms/python-runtime' })
+    }
+    iaxResources.push(
+      { from: join(iaxAlgorithms, 'iam_algorithms'), to: 'iax-algorithms/python/vendor/iam_algorithms' },
+      { from: join(repositoryRoot, 'packages', 'iax', 'iam', 'mining-repository', 'python', 'vendor', 'iam'),
+        to: 'iax-algorithms/python/vendor/iam' },
+      { from: join(repositoryRoot, 'packages', 'iax', 'iam', 'algorithm-bridge', 'python', 'bridge.py'),
+        to: 'iax-algorithms/python/bridge.py' },
+      // The IAC/IAA catalog bridge is Python and cannot run from app.asar.
+      { from: join(repositoryRoot, 'packages', 'iax', 'algorithm-catalog', 'python', 'bridge.py'),
+        to: 'iax-algorithms/python/catalog-bridge.py' },
+      { from: join(repositoryRoot, 'packages', 'iax', 'iam', 'mining-repository', 'python'),
+        to: 'iax-algorithms/python', filter: ['repository.py', 'apply_edit.py'] },
+      // The forge reads its schemas and templates from its package root, so
+      // they travel together rather than as three loose files.
+      { from: join(repositoryRoot, 'packages', 'iax', 'capability-forge'),
+        to: 'iax-algorithms/capability',
+        filter: ['python/capability.py', 'templates/**', 'schemas/**'] },
+      { from: join(repositoryRoot, 'packages', 'iax', 'iam', 'algorithm-bridge', 'workflows'),
+        to: 'iax-algorithms/workflows' },
+      // The programRunner adapter: Python spawns it with the target command
+      // appended; it invokes the harness ACL runner from app.asar.
+      { from: fileURLToPath(new URL('../resources/iax-sandbox', import.meta.url)),
+        to: 'iax-sandbox', filter: ['runner-wrapper.cjs'] },
+    )
+  }
   return {
     appId,
     protocols: [{ name: 'ModelGo', schemes: ['dsh'] }],
@@ -201,48 +245,8 @@ export function createElectronBuilderConfig(
       { from: fileURLToPath(new URL('../resources/icon-windows.png', import.meta.url)), to: 'icon.png' },
       // Windows tray bitmaps; macOS keeps the Dock and ships no menu bar icon.
       ...(packagesWindows ? [{ from: fileURLToPath(new URL('../resources/tray-windows.ico', import.meta.url)), to: 'tray.ico' }] : []),
-      // IAX native viewers, their engine DLLs, icon resources and SHX fonts from
-      // the IAX build; main.ts points the Host at them with IAM_NATIVE_DIR and
-      // IAM_FONTS_DIR. The filter keeps the test programs in that directory out;
-      // the headless renderer, the three importer/query programs, the two Civil
-      // adapters and the Architecture viewer and project tool are the production
-      // tools that live there too.
-      ...(packagesWindows ? [
-        { from: iaxNative, to: 'iax-native/win-x64',
-          filter: ['*.dll', 'IaxDrawing.exe', 'IamMining.exe', 'IacCivil.exe', 'IamNativeHeadlessMining.exe',
-            'IamImportTool.exe', 'IaxMiningDataImportTool.exe', 'IaxDrawingImportTool.exe', 'IaxDrawingQuery.exe',
-            'IacProjectTool.exe', 'IacAlignmentTool.exe', 'IaaArchitecture.exe', 'IaaProjectTool.exe'] },
-        { from: env.IAX_RESOURCE ?? join(iaxRoot, 'resource'), to: 'iax-native/win-x64/resource',
-          filter: ['**/*', '!fonts', '!fonts/**'] },
-        { from: env.IAX_FONTS ?? join(iaxRoot, 'Fonts'), to: 'iax-native/fonts' },
-        // The Python halves: Python cannot open app.asar, so the scripts, their
-        // vendored bindings and the matching interpreter are real files here.
-        // main.ts points the Host at them. `iam` is the repository's committed
-        // copy (which also carries the sandbox-safe host temp handling).
-        ...(env.IAM_PYTHON_RUNTIME_DIR === undefined
-          ? [] : [{ from: env.IAM_PYTHON_RUNTIME_DIR, to: 'iax-algorithms/python-runtime' }]),
-        { from: join(iaxAlgorithms, 'iam_algorithms'), to: 'iax-algorithms/python/vendor/iam_algorithms' },
-        { from: join(repositoryRoot, 'packages', 'iax', 'iam', 'mining-repository', 'python', 'vendor', 'iam'),
-          to: 'iax-algorithms/python/vendor/iam' },
-        { from: join(repositoryRoot, 'packages', 'iax', 'iam', 'algorithm-bridge', 'python', 'bridge.py'),
-          to: 'iax-algorithms/python/bridge.py' },
-        // The IAC/IAA catalog bridge is Python and cannot run from app.asar.
-        { from: join(repositoryRoot, 'packages', 'iax', 'algorithm-catalog', 'python', 'bridge.py'),
-          to: 'iax-algorithms/python/catalog-bridge.py' },
-        { from: join(repositoryRoot, 'packages', 'iax', 'iam', 'mining-repository', 'python'),
-          to: 'iax-algorithms/python', filter: ['repository.py', 'apply_edit.py'] },
-        // The forge reads its schemas and templates from its package root, so
-        // they travel together rather than as three loose files.
-        { from: join(repositoryRoot, 'packages', 'iax', 'capability-forge'),
-          to: 'iax-algorithms/capability',
-          filter: ['python/capability.py', 'templates/**', 'schemas/**'] },
-        { from: join(repositoryRoot, 'packages', 'iax', 'iam', 'algorithm-bridge', 'workflows'),
-          to: 'iax-algorithms/workflows' },
-        // The programRunner adapter: Python spawns it with the target
-        // command appended; it invokes the harness ACL runner from app.asar.
-        { from: fileURLToPath(new URL('../resources/iax-sandbox', import.meta.url)),
-          to: 'iax-sandbox', filter: ['runner-wrapper.cjs'] },
-      ] : []),
+      // Windows-only IAX payloads (see iaxResources above).
+      ...iaxResources,
     ],
     mac: {
       icon: fileURLToPath(new URL('../resources/icon-macos.png', import.meta.url)),

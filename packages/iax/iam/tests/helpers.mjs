@@ -73,7 +73,7 @@ function loadTypeScript() {
   for (const candidate of candidates) {
     try {
       return require(candidate)
-    } catch {
+    } catch (error) {
       // Try the next root.
     }
   }
@@ -398,7 +398,8 @@ export function fakeAgents(list) {
  * response is a sink that records the status, the headers and the bytes.
  */
 export async function request(route, { method = 'GET', url = '/', headers = {}, body } = {}) {
-  const chunks = body === undefined ? [] : [Buffer.from(typeof body === 'string' ? body : JSON.stringify(body), 'utf8')]
+  const chunks = []
+  if (body !== undefined) chunks.push(Buffer.from(typeof body === 'string' ? body : JSON.stringify(body), 'utf8'))
   const req = {
     method,
     // The prefix is registered with the router and the handler sees the whole

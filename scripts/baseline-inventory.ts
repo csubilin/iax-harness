@@ -55,7 +55,7 @@ export interface InventoryGate<T extends InventoryFinding> {
  */
 export function isInventorySource(file: string): boolean {
   return SOURCE_EXTENSIONS.test(file)
-    && !file.startsWith('vendor/')
+    && !/(?:^|\/)vendor\//u.test(file)
     && !file.startsWith('.agents/notes/archived/')
 }
 

@@ -136,7 +136,7 @@ function savedToken(): string {
 function rememberToken(token: string): void {
   try {
     sessionStorage.setItem(TOKEN_KEY, token)
-  } catch {
+  } catch (_error) {
     // Storage may be unavailable; the in-memory token still works.
   }
 }
@@ -146,8 +146,8 @@ async function get<T>(path: string, token: string): Promise<T> {
   const response = await fetch(`/insights/v1/admin${path}`, {
     headers: { authorization: `Bearer ${token}` },
   })
-  if (response.status === 401 || response.status === 403) throw new Error('unauthorized')
-  if (!response.ok) throw new Error(`admin request failed (${response.status})`)
+  if (response.status === 401 || response.status === 403) throw /* plain-error: The admin page renders this failure text; no tool failure code crosses this boundary. */ new Error('unauthorized')
+  if (!response.ok) throw /* plain-error: The admin page renders this failure text; no tool failure code crosses this boundary. */ new Error(`admin request failed (${response.status})`)
   return await response.json() as T
 }
 
@@ -158,8 +158,8 @@ async function post(path: string, token: string, body: unknown): Promise<void> {
     headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
     body: JSON.stringify(body),
   })
-  if (response.status === 401 || response.status === 403) throw new Error('unauthorized')
-  if (!response.ok) throw new Error(`admin request failed (${response.status})`)
+  if (response.status === 401 || response.status === 403) throw /* plain-error: The admin page renders this failure text; no tool failure code crosses this boundary. */ new Error('unauthorized')
+  if (!response.ok) throw /* plain-error: The admin page renders this failure text; no tool failure code crosses this boundary. */ new Error(`admin request failed (${response.status})`)
 }
 
 /** Read one view's data; only the active view is fetched. */
@@ -481,6 +481,7 @@ export function PlatformInsightsPage({ t }: PageProps): ReactNode {
   const closeDrawer = useCallback((): void => { setSelected(null) }, [])
 
   const current = loaded !== null && loaded.view === view ? loaded : null
+  const errorText = error === 'unauthorized' ? t('unauthorized') : t('unknownError')
 
   return (
     <div style={{ height: '100%', overflow: 'auto', padding: 24, fontSize: 13 }}>
@@ -516,9 +517,9 @@ export function PlatformInsightsPage({ t }: PageProps): ReactNode {
       {token.trim().length === 0 ? <p style={{ opacity: 0.7 }}>{t('noToken')}</p> : null}
       {loading ? <p style={{ opacity: 0.7 }}>{t('loading')}</p> : null}
       {error.length > 0
-        ? <p style={{ color: '#f14c4c' }}>{error === 'unauthorized' ? t('unauthorized') : t('unknownError')}</p>
+        ? <p style={{ color: '#f14c4c' }}>{errorText}</p>
         : null}
-      {current === null ? null : current.view === 'overview' ? (
+      {current !== null && current.view === 'overview' && (
         <Section title={t('overview')}>
           <div style={{ display: 'flex', gap: 24 }}>
             {([
@@ -535,7 +536,8 @@ export function PlatformInsightsPage({ t }: PageProps): ReactNode {
             ))}
           </div>
         </Section>
-      ) : current.view === 'settings' ? (
+      )}
+      {current !== null && current.view === 'settings' && (
         <Section title={t('settings')}>
           <table style={{ borderCollapse: 'collapse' }}>
             <tbody>
@@ -558,7 +560,8 @@ export function PlatformInsightsPage({ t }: PageProps): ReactNode {
             </tbody>
           </table>
         </Section>
-      ) : current.view === 'reports' ? (
+      )}
+      {current !== null && current.view === 'reports' && (
         <Section title={t('reports')}>
           {current.rows.length === 0 ? <p style={{ opacity: 0.7 }}>{t('empty')}</p> : (
             <table style={{ borderCollapse: 'collapse', width: '100%' }}>
@@ -581,7 +584,8 @@ export function PlatformInsightsPage({ t }: PageProps): ReactNode {
           )}
           <Pager total={current.total} offset={offset} onOffset={page} t={t} />
         </Section>
-      ) : current.view === 'errors' ? (
+      )}
+      {current !== null && current.view === 'errors' && (
         <Section title={t('errors')}>
           {current.rows.length === 0 ? <p style={{ opacity: 0.7 }}>{t('empty')}</p> : (
             <table style={{ borderCollapse: 'collapse', width: '100%' }}>
@@ -613,7 +617,8 @@ export function PlatformInsightsPage({ t }: PageProps): ReactNode {
           )}
           <Pager total={current.total} offset={offset} onOffset={page} t={t} />
         </Section>
-      ) : current.view === 'demands' ? (
+      )}
+      {current !== null && current.view === 'demands' && (
         <Section title={t('demands')}>
           {current.rows.length === 0 ? <p style={{ opacity: 0.7 }}>{t('empty')}</p> : (
             <table style={{ borderCollapse: 'collapse', width: '100%' }}>
@@ -637,7 +642,8 @@ export function PlatformInsightsPage({ t }: PageProps): ReactNode {
           )}
           <Pager total={current.total} offset={offset} onOffset={page} t={t} />
         </Section>
-      ) : current.view === 'submissions' ? (
+      )}
+      {current !== null && current.view === 'submissions' && (
         <Section title={t('submissions')}>
           {current.rows.length === 0 ? <p style={{ opacity: 0.7 }}>{t('empty')}</p> : (
             <table style={{ borderCollapse: 'collapse', width: '100%' }}>
@@ -660,7 +666,8 @@ export function PlatformInsightsPage({ t }: PageProps): ReactNode {
           )}
           <Pager total={current.total} offset={offset} onOffset={page} t={t} />
         </Section>
-      ) : (
+      )}
+      {current !== null && current.view === 'audit' && (
         <Section title={t('audit')}>
           {current.rows.length === 0 ? <p style={{ opacity: 0.7 }}>{t('empty')}</p> : (
             <table style={{ borderCollapse: 'collapse', width: '100%' }}>

@@ -157,10 +157,10 @@ export function callRepository(
         // asked for running for a minute after the tool call said it stopped.
         try {
           spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
-        } catch { /* No taskkill, or it is already gone; kill() below is the fallback. */ }
+        } catch (error) { /* No taskkill, or it is already gone; kill() below is the fallback. */ }
         child.kill()
       } else {
-        try { process.kill(-child.pid, 'SIGKILL') } catch { /* Already gone. */ }
+        try { process.kill(-child.pid, 'SIGKILL') } catch (error) { /* Already gone. */ }
       }
     }
     const finish = (result: Omit<RepositoryOutcome, 'ok'>) => {

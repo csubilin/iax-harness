@@ -40,13 +40,17 @@ function serve() {
   })
 }
 
+/** The first page target Chrome publishes, or undefined while it is not up yet. */
+async function pageTarget() {
+  const list = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json()
+  return list.find((entry) => entry.type === 'page' && entry.webSocketDebuggerUrl)?.webSocketDebuggerUrl
+}
+
 async function targetUrl() {
   for (let attempt = 0; attempt < 100; attempt += 1) {
-    try {
-      const list = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json()
-      const page = list.find((entry) => entry.type === 'page' && entry.webSocketDebuggerUrl)
-      if (page !== undefined) return page.webSocketDebuggerUrl
-    } catch { /* not up yet */ }
+    let target
+    try { target = await pageTarget() } catch (error) { /* not up yet */ }
+    if (target !== undefined) return target
     await sleep(200)
   }
   throw new Error('Chrome never published a page target')

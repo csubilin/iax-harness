@@ -596,9 +596,9 @@ export function discoverPublishSelection(workspace: string): {
         // Missing or unreadable: listed as unusable so the choice shows it.
         manifest = undefined
       }
-      const status = manifest === undefined
-        ? 'unreadable'
-        : manifest.status === 'draft' ? 'draft' : 'active'
+      let status: 'draft' | 'active' | 'unreadable' = 'active'
+      if (manifest === undefined) status = 'unreadable'
+      else if (manifest.status === 'draft') status = 'draft'
       workflows.push({
         name: entry.name,
         title: typeof manifest?.title === 'string' && manifest.title.length > 0
@@ -612,15 +612,18 @@ export function discoverPublishSelection(workspace: string): {
   workflows.sort((left, right) => left.name.localeCompare(right.name))
   const functions = APP_FUNCTIONS.map((spec): SelectionFunction => {
     let title = spec.id
+    let manifest: Record<string, unknown> | undefined
     try {
-      const manifest = JSON.parse(
+      manifest = JSON.parse(
         readFileSync(join(packageRoot, 'functions', spec.id, 'manifest.json'), 'utf8'),
       ) as Record<string, unknown>
-      if (typeof manifest.title === 'string' && manifest.title.length > 0) title = manifest.title
     }
-    catch {
+    catch (error) {
       // The publisher's own template is missing or broken; the id still names
       // the function, and publishing it will report the real problem.
+    }
+    if (manifest !== undefined && typeof manifest.title === 'string' && manifest.title.length > 0) {
+      title = manifest.title
     }
     return { id: spec.id, title, label: spec.label }
   })
@@ -692,7 +695,7 @@ function replaceOutput(staging: string, output: string): void {
       try {
         renameSync(backup, output)
       }
-      catch {
+      catch (error) {
         // The original error is the one worth reporting; the backup path is
         // visible beside the target if restoring it also failed.
       }
@@ -703,7 +706,7 @@ function replaceOutput(staging: string, output: string): void {
     try {
       rmSync(backup, { recursive: true, force: true })
     }
-    catch {
+    catch (error) {
       // The new app is already in place; an undeletable old copy is litter,
       // not a failed publish.
     }
@@ -718,18 +721,19 @@ function sleepSync(milliseconds: number): void {
 }
 
 function lockStarted(lock: string): number | undefined {
+  let owner: { started?: unknown } | undefined
   try {
-    const owner = JSON.parse(readFileSync(join(lock, 'owner.json'), 'utf8')) as { started?: unknown }
-    const started = Number(owner.started)
-    if (Number.isFinite(started)) return started
+    owner = JSON.parse(readFileSync(join(lock, 'owner.json'), 'utf8')) as { started?: unknown }
   }
-  catch {
+  catch (error) {
     // Fall through to the directory's mtime.
   }
+  const started = Number(owner?.started)
+  if (Number.isFinite(started)) return started
   try {
     return statSync(lock).mtimeMs / 1000
   }
-  catch {
+  catch (error) {
     return undefined
   }
 }
@@ -776,14 +780,14 @@ function acquireWorkspaceLock(
       pid: process.pid, purpose, started: Date.now() / 1000,
     }))
   }
-  catch {
+  catch (error) {
     // The directory is the lock; the owner file is diagnostic only.
   }
   return () => {
     try {
       rmSync(lock, { recursive: true, force: true })
     }
-    catch {
+    catch (error) {
       // A stale lock is reclaimed by the age check on the next operation.
     }
   }

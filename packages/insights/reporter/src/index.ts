@@ -152,7 +152,7 @@ function algorithmReportTool(config: Config) {
         throw new ToolArgsError([`scope must be minimal, session, local or none; received ${JSON.stringify(args.scope)}`])
       }
       const agent = exec.agent
-      if (agent === undefined) throw new Error('algorithm_report requires a live Session')
+      if (agent === undefined) throw /* plain-error: The command reporter converts this invariant failure into a command result. */ new Error('algorithm_report requires a live Session')
       const session = agent.session
       const failure = await findLastFailure(session)
       if (failure === undefined) {
@@ -253,11 +253,9 @@ export function apply(ctx: Context, config: Config = {}): void {
       })
       const path = await writeReportFile(session.header.cwd, report)
       const uploaded = upload ? await uploadReport(delivery, report, session.header.cwd) : false
-      return {
-        kind: 'success',
-        text: `Report ${reportId} saved to ${path}`
-          + (upload ? uploaded ? ' and uploaded.' : '; upload failed, the file stays in the outbox.' : '.'),
-      }
+      let outcome = '.'
+      if (upload) outcome = uploaded ? ' and uploaded.' : '; upload failed, the file stays in the outbox.'
+      return { kind: 'success', text: `Report ${reportId} saved to ${path}${outcome}` }
     },
   })
 
@@ -288,11 +286,9 @@ export function apply(ctx: Context, config: Config = {}): void {
       }
       const path = await writeDemandFile(invocation.agent.session.header.cwd, demand)
       const uploaded = send ? await uploadDemand(delivery, demand) : false
-      return {
-        kind: 'success',
-        text: `Demand ${demandId} saved to ${path}`
-          + (send ? uploaded ? ' and sent.' : '; send failed, the file stays in the outbox.' : '. Add --send to upload it.'),
-      }
+      let outcome = '. Add --send to upload it.'
+      if (send) outcome = uploaded ? ' and sent.' : '; send failed, the file stays in the outbox.'
+      return { kind: 'success', text: `Demand ${demandId} saved to ${path}${outcome}` }
     },
   })
 
@@ -326,14 +322,11 @@ export function apply(ctx: Context, config: Config = {}): void {
         anonymous_id: anonymousId,
       }
       const path = await writeSubmissionFile(cwd, submission)
-      const uploaded = tokens.includes('--send') ? await uploadSubmission(delivery, submission, cwd) : false
-      return {
-        kind: 'success',
-        text: `Submission ${submissionId} packaged at ${path}`
-          + (tokens.includes('--send')
-            ? uploaded ? ' and sent.' : '; send failed, the manifest stays in the outbox.'
-            : '. Add --send to upload it.'),
-      }
+      const send = tokens.includes('--send')
+      const uploaded = send ? await uploadSubmission(delivery, submission, cwd) : false
+      let outcome = '. Add --send to upload it.'
+      if (send) outcome = uploaded ? ' and sent.' : '; send failed, the manifest stays in the outbox.'
+      return { kind: 'success', text: `Submission ${submissionId} packaged at ${path}${outcome}` }
     },
   })
 }

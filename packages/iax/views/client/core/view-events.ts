@@ -312,22 +312,27 @@ export class ViewEventBridge {
     this.drawingQueryInFlight = true
     const capability = this.capability
     try {
-      const response = await fetch(`${this.options.route}/drawing/query`, {
-        headers: { 'x-iam-capability': capability.token },
-      })
-      if (response.status === 403) { this.capability = await this.requestCapability(); return }
-      if (!response.ok) return
-      const { request: queryRequest } = await response.json() as { request?: DrawingEntityQueryRequest | null }
-      if (!queryRequest || this.disposed) return
-      let queryResult: unknown
-      try { queryResult = await queryWasmDrawingEntities(this.options.frame(), queryRequest.args) }
-      catch (error) { queryResult = { error: { code: 'query_failed', message: error instanceof Error ? error.message : String(error) } } }
-      await fetch(`${this.options.route}/drawing/query`, {
-        method: 'POST', headers: { 'x-iam-capability': capability.token, 'content-type': 'application/json' },
-        body: JSON.stringify({ id: queryRequest.id, result: queryResult }),
-      })
-    } catch { /* The host timeout reports a disconnected view to the tool caller. */ }
+      await this.answerBrowserDrawingQuery(capability)
+    } catch (error) { /* The host timeout reports a disconnected view to the tool caller. */ }
     finally { this.drawingQueryInFlight = false }
+  }
+
+  /** Ask the browser view for one drawing entity query and post its result back. */
+  private async answerBrowserDrawingQuery(capability: CapabilityAnswer): Promise<void> {
+    const response = await fetch(`${this.options.route}/drawing/query`, {
+      headers: { 'x-iam-capability': capability.token },
+    })
+    if (response.status === 403) { this.capability = await this.requestCapability(); return }
+    if (!response.ok) return
+    const { request: queryRequest } = await response.json() as { request?: DrawingEntityQueryRequest | null }
+    if (!queryRequest || this.disposed) return
+    let queryResult: unknown
+    try { queryResult = await queryWasmDrawingEntities(this.options.frame(), queryRequest.args) }
+    catch (error) { queryResult = { error: { code: 'query_failed', message: error instanceof Error ? error.message : String(error) } } }
+    await fetch(`${this.options.route}/drawing/query`, {
+      method: 'POST', headers: { 'x-iam-capability': capability.token, 'content-type': 'application/json' },
+      body: JSON.stringify({ id: queryRequest.id, result: queryResult }),
+    })
   }
 
   private async requestCapability(): Promise<CapabilityAnswer> {

@@ -300,7 +300,7 @@ class ProcessSession implements AlgorithmSession {
     this.buffer = ''
     this.replayIds = []
     if (child !== undefined) {
-      try { child.kill() } catch { /* Already gone. */ }
+      try { child.kill() } catch (_error) { /* Already gone. */ }
     }
   }
 

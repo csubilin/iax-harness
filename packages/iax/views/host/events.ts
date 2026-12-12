@@ -994,9 +994,10 @@ export function describeState(state: ViewState): string {
   // Which transport spoke LAST, derived from the records rather than from a
   // caller's argument: the state outlives any one event, and the summary is read
   // at flush time.
-  const source = state.native.connected ? 'native'
-    : state.lastSave !== null && state.edits.length === 0 ? state.lastSave.source
-      : state.selection?.source ?? (state.lastSave?.source ?? 'wasm')
+  let source: string
+  if (state.native.connected) source = 'native'
+  else if (state.lastSave !== null && state.edits.length === 0) source = state.lastSave.source
+  else source = state.selection?.source ?? state.lastSave?.source ?? 'wasm'
   const lines: string[] = []
   const document = state.documentName.length > 0 ? state.documentName : '(未命名)'
   lines.push(`[IAM 视图] 视图 ${state.viewId || '未知'}，文档 ${document}，事件来源 ${source === 'native' ? '原生编辑器' : '预览视图'}。`)
@@ -1005,11 +1006,12 @@ export function describeState(state: ViewState): string {
     lines.push('当前选择：无。')
   } else {
     const shown = state.selection.refs.slice(0, 8).map(ref => `${ref.kind}:${ref.value}`).join(', ')
-    const partial = !state.selection.complete
-      ? '（选择集还在分页传输中，完整列表请稍后用选择工具按版本读取）'
-      : state.selection.truncated || state.selection.count > state.selection.refs.length
-        ? '（列表已截断，完整列表用选择工具分页读取）'
-        : ''
+    let partial = ''
+    if (!state.selection.complete) {
+      partial = '（选择集还在分页传输中，完整列表请稍后用选择工具按版本读取）'
+    } else if (state.selection.truncated || state.selection.count > state.selection.refs.length) {
+      partial = '（列表已截断，完整列表用选择工具分页读取）'
+    }
     lines.push(`当前选择：${state.selection.count} 个对象（选择版本 ${state.selection.version}）${shown.length > 0 ? `：${shown}` : ''}${partial}`)
   }
 

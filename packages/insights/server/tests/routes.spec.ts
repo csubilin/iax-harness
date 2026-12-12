@@ -38,9 +38,8 @@ function response(): { res: ServerResponse; status: () => number; body: () => st
 
 /** A minimal request with an optional JSON or raw body and bearer token. */
 function request(method: string, url: string, body?: unknown, token?: string): IncomingMessage {
-  const chunk = body === undefined
-    ? []
-    : [Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body))]
+  const chunk: Buffer[] = []
+  if (body !== undefined) chunk.push(Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body)))
   const stream = Readable.from(chunk)
   return Object.assign(stream, {
     method,

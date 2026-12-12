@@ -99,7 +99,7 @@ export function callCapability(
       if (process.platform === 'win32') {
         child.kill()
       } else {
-        try { process.kill(-child.pid, 'SIGKILL') } catch { /* Already gone. */ }
+        try { process.kill(-child.pid, 'SIGKILL') } catch (error) { /* Already gone. */ }
       }
     }
     const onAbort = () => { aborted = true; stop() }

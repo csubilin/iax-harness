@@ -82,9 +82,10 @@ export function applyInsightsDeployment(
     process.env[name] = value
   }
   fill('IAX_INSIGHTS_ENDPOINT', deployment.endpoint)
-  fill('IAX_INSIGHTS_ENABLED', deployment.enabled === undefined
-    ? deployment.endpoint === undefined ? undefined : 'true'
-    : String(deployment.enabled))
+  let enabled: string | undefined
+  if (deployment.enabled !== undefined) enabled = String(deployment.enabled)
+  else if (deployment.endpoint !== undefined) enabled = 'true'
+  fill('IAX_INSIGHTS_ENABLED', enabled)
   fill('IAX_INSIGHTS_AGGREGATE', deployment.aggregateSignals === undefined
     ? undefined
     : String(deployment.aggregateSignals))

@@ -109,7 +109,7 @@ export class DesktopInsightsSettingsWindow {
   private owned(event: IpcMainInvokeEvent | IpcMainEvent, strict = true): boolean {
     const window = this.window
     const matches = window !== undefined && !window.isDestroyed() && event.sender === window.webContents
-    if (!matches && strict) throw new Error('desktop insights settings: rejected IPC from an unowned renderer')
+    if (!matches && strict) throw /* plain-error: An unowned renderer is a main-process invariant violation; it is logged, not returned to a user. */ new Error('desktop insights settings: rejected IPC from an unowned renderer')
     return matches
   }
 }

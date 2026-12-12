@@ -174,7 +174,6 @@ export function ViewerView(props: ViewerProps): JSX.Element {
     // `mode` is deliberately not a dependency: the view is remounted by the mode
     // switch below, and putting it here would tear the whole pane down on a
     // toggle.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.resourceAddress, report, props.scrollportRef])
 
   // Follow a change of appearance or language made in the harness's settings,
@@ -359,25 +358,24 @@ export function ViewerView(props: ViewerProps): JSX.Element {
   const launchNative = useCallback((nativeMode: ViewMode) => {
     const bridge = bridgeRef.current
     if (bridge === null) return
-    setStatus(props.t(nativeMode === 'edit' ? 'nativeLaunchingEdit' : 'nativeLaunchingBrowse'))
+    const launching = nativeMode === 'edit' ? 'nativeLaunchingEdit' : 'nativeLaunchingBrowse'
+    const opened = nativeMode === 'edit' ? 'nativeOpenedEdit' : 'nativeOpenedBrowse'
+    setStatus(props.t(launching))
     void bridge.launchNative(nativeMode).then((answer) => {
       // "Already open" is the rule working, not a fault: the status line says so
       // plainly, while a launch that genuinely failed keeps the error colour.
-      report(answer.ok
-        ? props.t(nativeMode === 'edit' ? 'nativeOpenedEdit' : 'nativeOpenedBrowse')
-        : actionFailureText(props.t, 'nativeLaunchFailed', answer),
-      answer.ok || answer.code === 'alreadyOpen' ? 'status' : 'failure')
+      report(answer.ok ? props.t(opened) : actionFailureText(props.t, 'nativeLaunchFailed', answer),
+        answer.ok || answer.code === 'alreadyOpen' ? 'status' : 'failure')
     })
   }, [report])
 
   const wake = useCallback((request: 'selection' | 'edits') => {
     const bridge = bridgeRef.current
     if (bridge === null) return
+    const asked = request === 'selection' ? 'askedSelection' : 'askedEdits'
     void bridge.wake(request).then((answer) => {
-      report(answer.ok
-        ? props.t(request === 'selection' ? 'askedSelection' : 'askedEdits')
-        : actionFailureText(props.t, 'wakeFailed', answer),
-      answer.ok ? 'status' : 'failure')
+      report(answer.ok ? props.t(asked) : actionFailureText(props.t, 'wakeFailed', answer),
+        answer.ok ? 'status' : 'failure')
     })
   }, [report])
 
@@ -433,22 +431,29 @@ export function ViewerView(props: ViewerProps): JSX.Element {
   // The file name is NOT part of it any more, and that is the point of the header
   // move: the harness draws the full path on the row the strip now shares with
   // it, and a second copy of the name two lines below it is noise.
-  const summary = failed || host === null
-    ? status
-    : [
-      selection === null
-        ? props.t('noSelection')
+  let summary: string
+  if (failed || host === null) {
+    summary = status
+  } else {
+    let selectionText: string
+    if (selection === null) selectionText = props.t('noSelection')
+    else {
       // A selection still arriving is marked as such: the count is the view's
       // own and final, but the list an agent would read is not complete yet,
       // and a pane that showed the two the same way would be claiming a
       // selection the host cannot yet answer for.
-        : props.t(selection.truncated ? 'selectionCountMore'
-          : selection.complete ? 'selectionCount' : 'selectionCountPartial',
-        { count: selection.count }),
+      let key: 'selectionCountMore' | 'selectionCount' | 'selectionCountPartial'
+      if (selection.truncated) key = 'selectionCountMore'
+      else key = selection.complete ? 'selectionCount' : 'selectionCountPartial'
+      selectionText = props.t(key, { count: selection.count })
+    }
+    summary = [
+      selectionText,
       props.t('unsavedCount', { count: host.edits.unsaved }),
       host.native.connected ? props.t('nativeConnected') : null,
       gaps === null ? null : props.t('droppedFacts', { count: gaps.droppedFacts }),
     ].filter((part): part is string => part !== null).join(' · ')
+  }
 
   // The strip, drawn into the harness's own header row rather than into a row of
   // its own.  See `useHeaderTarget` for why this is a portal and not a second
@@ -488,6 +493,8 @@ export function ViewerView(props: ViewerProps): JSX.Element {
     </div>
   )
 
+  const conflictText = conflict ? props.t('conflictNotice') : ''
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', width: '100%', height: '100%', minHeight: 0 }}>
       {headerTarget === null ? null : createPortal(strip, headerTarget)}
@@ -495,7 +502,7 @@ export function ViewerView(props: ViewerProps): JSX.Element {
         <div style={BANNER}>
           <span>
             {props.t('staleNotice')}
-            {conflict ? props.t('conflictNotice') : ''}
+            {conflictText}
           </span>
           <IconButton label={props.t('refreshPreview')} onClick={() => refresh()}
             style={BANNER_BUTTON}>
@@ -609,10 +616,9 @@ export function ColumnarStoreView(props: ColumnarViewerProps): JSX.Element {
       // The ordinary viewer promises a refresh prompt here; this pane has no
       // preview to refresh, so its own pair of sentences says only what happened.
       // "Already open" is the one-window rule working, not a failure.
-      report(answer.ok
-        ? props.t(nativeMode === 'edit' ? 'columnarOpenedEdit' : 'columnarOpenedBrowse')
-        : actionFailureText(props.t, 'nativeLaunchFailed', answer),
-      answer.ok || answer.code === 'alreadyOpen' ? 'status' : 'failure')
+      const opened = nativeMode === 'edit' ? 'columnarOpenedEdit' : 'columnarOpenedBrowse'
+      report(answer.ok ? props.t(opened) : actionFailureText(props.t, 'nativeLaunchFailed', answer),
+        answer.ok || answer.code === 'alreadyOpen' ? 'status' : 'failure')
     })
   }, [report])
 

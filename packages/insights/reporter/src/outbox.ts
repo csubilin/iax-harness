@@ -176,7 +176,7 @@ export async function flushEvents(cwd: string | undefined, config: DeliveryConfi
     }
     try {
       await unlink(sending)
-    } catch {
+    } catch (_error) {
       // The sending file is already gone; nothing to repair.
     }
   }

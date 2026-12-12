@@ -55,7 +55,7 @@ function documentKey(filePath: string): string {
     // repository's resolved project path. The canonical path is what makes the
     // shared claim mean the document rather than its spelling.
     absolute = realpathSync.native(absolute)
-  } catch {
+  } catch (error) {
     // A path that cannot be resolved cannot be opened either; the spawn reports it.
   }
   return process.platform === 'win32' ? absolute.toLowerCase() : absolute
@@ -203,10 +203,7 @@ function moduleSearchPath(binDir: string): Record<string, string> {
 export function stopEditors(): number {
   let stopped = 0
   for (const editor of editors) {
-    try {
-      editor.process.kill()
-      stopped += 1
-    } catch { /* Already gone. */ }
+    try { stopped += Number(editor.process.kill()) } catch (error) { /* Already gone. */ }
     releaseClaim(editor.claimKey, editor.claim)
   }
   editors.clear()

@@ -4,7 +4,7 @@
  */
 
 /** One HTTP failure with a status. */
-export class HttpError extends Error {
+export class HttpError extends /* plain-error: coded HTTP failure; status and message are the contract. */ Error {
   constructor(readonly status: number, message: string) {
     super(message)
   }

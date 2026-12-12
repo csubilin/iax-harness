@@ -118,7 +118,7 @@ function stopTree(child: ReturnType<typeof spawn>, cancelFile: string): ReturnTy
     return fallback
   } else {
     const fallback = setTimeout(() => {
-      try { process.kill(-child.pid!, 'SIGKILL') } catch { /* Already gone. */ }
+      try { process.kill(-child.pid!, 'SIGKILL') } catch (error) { /* Already gone. */ }
     }, 1500)
     fallback.unref()
     return fallback
@@ -184,8 +184,8 @@ export function callBridge(
 
   return new Promise((resolveCall) => {
     const cleanCancel = () => {
-      try { unlinkSync(cancelFile) } catch { /* No cancellation marker. */ }
-      try { rmdirSync(cancelDirectory) } catch { /* A late child may still observe the marker. */ }
+      try { unlinkSync(cancelFile) } catch (error) { /* No cancellation marker. */ }
+      try { rmdirSync(cancelDirectory) } catch (error) { /* A late child may still observe the marker. */ }
     }
     const child = spawn(pythonExecutable(options), ['-X', 'utf8', script, verb, ...arguments_], {
       env: environment,

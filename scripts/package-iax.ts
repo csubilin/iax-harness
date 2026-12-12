@@ -88,10 +88,11 @@ function requireIaxAlgorithms(environment: NodeJS.ProcessEnv): void {
   const python = runtime === undefined ? [] : [
     join(runtime, 'python.exe'), join(runtime, 'bin', 'python.exe'), join(runtime, 'bin', 'python3'),
   ].filter(candidate => existsSync(candidate))
+  const runtimeProblems: string[] = []
+  if (runtime === undefined) runtimeProblems.push('IAM_PYTHON_RUNTIME_DIR is not set and staging one failed')
+  else if (python.length === 0) runtimeProblems.push(`${runtime} has no python executable`)
   const problems = [
-    ...runtime === undefined
-      ? ['IAM_PYTHON_RUNTIME_DIR is not set and staging one failed']
-      : python.length === 0 ? [`${runtime} has no python executable`] : [],
+    ...runtimeProblems,
     ...existsSync(join(algorithms, 'iam_algorithms')) ? [] : [`${join(algorithms, 'iam_algorithms')} is missing`],
     ...existsSync(join(mining, 'iam')) ? [] : [`${join(mining, 'iam')} is missing`],
   ]
@@ -176,7 +177,11 @@ if (process.platform === 'win32') {
 // vendor/ from the IAX build now, before release:pack turns it into a tarball.
 pnpm(['run', 'sync:iax-views'], env)
 const explicitTarget = forwarded.find(argument => TARGET_NAMES.has(argument))
-const target = explicitTarget ?? (process.platform === 'win32' ? 'win-x64' : process.arch === 'arm64' ? 'mac-arm64' : 'mac-x64')
+let target = explicitTarget
+if (target === undefined) {
+  if (process.platform === 'win32') target = 'win-x64'
+  else target = process.arch === 'arm64' ? 'mac-arm64' : 'mac-x64'
+}
 if (target === 'win-x64') {
   // The bindings are MSYS2 cp314 builds; stage the matching interpreter once
   // unless the environment already names one.

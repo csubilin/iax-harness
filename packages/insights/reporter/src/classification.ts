@@ -202,10 +202,10 @@ export function classifyToolResult(
   args: unknown,
   result: ToolExecutionResult,
 ): AlgorithmClassification | undefined {
-  return result.isError
-    ? classifyFailure(tool, args, {
-      ...result.error.info === undefined ? {} : { name: result.error.info.name, code: result.error.info.code },
-      message: result.error.message,
-    })
-    : classifyValue(tool, args, result.value)
+  if (!result.isError) return classifyValue(tool, args, result.value)
+  const info = result.error.info
+  return classifyFailure(tool, args, {
+    ...info === undefined ? {} : { name: info.name, code: info.code },
+    message: result.error.message,
+  })
 }

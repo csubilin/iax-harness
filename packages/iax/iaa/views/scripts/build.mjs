@@ -40,7 +40,7 @@ function loadTypeScript() {
   for (const candidate of candidates) {
     try {
       return require(candidate)
-    } catch {
+    } catch (error) {
       // Try the next root; the last failure is reported by the caller.
     }
   }
@@ -68,12 +68,13 @@ function resolveRelative(fromFile, specifier) {
   const base = resolve(dirname(fromFile), specifier)
   for (const extension of EXTENSIONS) {
     const candidate = base + extension
+    let found
     try {
-      readFileSync(candidate)
-      return candidate
-    } catch {
+      found = readFileSync(candidate)
+    } catch (error) {
       // Keep looking.
     }
+    if (found !== undefined) return candidate
   }
   throw new Error(`cannot resolve "${specifier}" from ${relative(root, fromFile)}`)
 }

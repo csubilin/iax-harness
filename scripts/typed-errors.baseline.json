@@ -836,7 +836,6 @@
     "db2688089a33a2f842c28a235281d173e109e7fd7115d4394040d2c9ef868877": 1
   },
   "packages/api/workspace-controller/src/default-directory.ts": {
-    "451475801c4221d4d63edf6ea8ed3c16f8ed8970e551ca120d9dea6287d8e099": 1,
     "9ba08fa934ec17048d70499907580388bef0d38573bd257c2019c68b1d96c27d": 1,
     "d8c43bee7a7fa22d0a53d37c0e770427c21ae8c7c94a22c00da90a6cde0aba6d": 1
   },
@@ -1343,12 +1342,6 @@
     "8041902d906676052441c4a2118baa41c64ce3e35531e7f0766a9e4ed157f721": 1,
     "96c920fc531f2803313b7979be99cd7574de627e97f479cefa332dd2068fcd8e": 1,
     "bf14df241cea45c85bc125232640839c03990c0ddcb395955e4b21deb3111b57": 1
-  },
-  "packages/client/ui-brand-official/src/client/home-whale/renderer.ts": {
-    "0e4f3b1778f7ef01c12ec4e5ffe1cb93d526c7904fbabba1829bec9e75e437d4": 1,
-    "15467e306bf114abdb01d6790d8cc792deabb88e35938712d1e7fc5921b7ed6f": 1,
-    "842e17ea126e16bdc65100d4f9f763fa8299b1f09ce059c10b4a894e3996f0c2": 1,
-    "f894fade1f60c7005c35e94de004afbc8e6e0cb1166de701f57e21885f2c1502": 1
   },
   "packages/client/ui-chat/src/client/apply.ts": {
     "0e3441f6decf9f04f98816aa10e29b0f6b69e92e4c9d56f4c676e0fef84b437a": 2

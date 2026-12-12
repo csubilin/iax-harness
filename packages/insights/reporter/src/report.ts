@@ -73,7 +73,7 @@ function workspaceFile(cwd: string, path: string): string {
   const absolute = isAbsolute(path) ? resolve(path) : resolve(cwd, path)
   const inside = relative(cwd, absolute)
   if (inside === '..' || inside.startsWith(`..${process.platform === 'win32' ? '\\' : '/'}`) || isAbsolute(inside)) {
-    throw new Error(`attachment escapes the workspace: ${path}`)
+    throw /* plain-error: Attachment validation failures are returned to the command caller as text. */ new Error(`attachment escapes the workspace: ${path}`)
   }
   return absolute
 }
@@ -94,14 +94,14 @@ async function prepareAttachments(
   for (const path of paths) {
     const absolute = workspaceFile(cwd, path)
     const metadata = await stat(absolute)
-    if (!metadata.isFile()) throw new Error(`attachment is not a file: ${path}`)
-    if (metadata.size > maxBytes) throw new Error(`attachment exceeds ${maxBytes} bytes: ${path}`)
+    if (!metadata.isFile()) throw /* plain-error: Attachment validation failures are returned to the command caller as text. */ new Error(`attachment is not a file: ${path}`)
+    if (metadata.size > maxBytes) throw /* plain-error: Attachment validation failures are returned to the command caller as text. */ new Error(`attachment exceeds ${maxBytes} bytes: ${path}`)
     total += metadata.size
-    if (total > maxBytes) throw new Error(`attachments exceed ${maxBytes} bytes in total`)
+    if (total > maxBytes) throw /* plain-error: Attachment validation failures are returned to the command caller as text. */ new Error(`attachments exceed ${maxBytes} bytes in total`)
     const bytes = await readFile(absolute)
     const findings = secretFindings(bytes)
     if (findings.length > 0) {
-      throw new Error(`attachment ${path} contains a likely secret (${findings.join(', ')}); remove it before reporting`)
+      throw /* plain-error: Attachment validation failures are returned to the command caller as text. */ new Error(`attachment ${path} contains a likely secret (${findings.join(', ')}); remove it before reporting`)
     }
     const name = basename(absolute)
     await writeFile(join(directory, name), bytes)
@@ -157,6 +157,9 @@ export async function buildReport(input: BuildReportInput): Promise<{ report: Al
   const cwd = session.header.cwd
   const reportId = sha256(`${String(session.id)}:${failure.callId}`).slice(0, 32)
   const argumentText = JSON.stringify(failure.args)
+  const excerptText = argumentText.length > ARGUMENT_LIMIT
+    ? `${argumentText.slice(0, ARGUMENT_LIMIT)}…`
+    : argumentText
   const classification = failure.classification
 
   const attachments = cwd === undefined
@@ -193,14 +196,7 @@ export async function buildReport(input: BuildReportInput): Promise<{ report: Al
     arguments: {
       sha256: sha256(argumentText),
       bytes: Buffer.byteLength(argumentText),
-      ...scope === 'session'
-        ? {
-          excerpt: redactString(
-            argumentText.length > ARGUMENT_LIMIT ? `${argumentText.slice(0, ARGUMENT_LIMIT)}…` : argumentText,
-            cwd,
-          ),
-        }
-        : {},
+      ...scope === 'session' ? { excerpt: redactString(excerptText, cwd) } : {},
     },
     ...scope === 'session'
       ? {
