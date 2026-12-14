@@ -655,8 +655,9 @@ export function createDrawingImportTool(
       name: 'import_drawing',
       description:
         "Convert a DWG, DXF or PDF drawing into this platform's own .iaxp format, in a separate process. " +
-        'A PDF supplies one page: pass `page` for any page but the first. Raster images and gradient fills are ' +
-        'not extracted, so the product is one self-contained file. ' +
+        'A PDF supplies one page: pass `page` for any page but the first, and `textAsGeometry` to convert text to ' +
+        'filled glyph outlines instead of MText. Raster images and gradient fills become AcDbRasterImage entities ' +
+        'with image sidecars published beside the .iaxp. ' +
         'The product is named after the source unless `out` says otherwise, so the drawing the user asked for by ' +
         'name is the file that appears beside it and can be opened from the sidebar. ' +
         "Answer with the result's `link` line copied verbatim, and never retype the path into a link: a backslash " +
@@ -668,6 +669,7 @@ export function createDrawingImportTool(
         'A non-zero exit is still a completed call -- inspect `signal` to tell a crash from a refusal.',
       parameters: importParameters('drawing', {
         page: { type: 'integer', description: 'Page number to import from a PDF, from 1. Defaults to 1; ignored for DWG and DXF.' },
+        textAsGeometry: { type: 'boolean', description: 'Import PDF text as filled glyph outlines instead of MText. Defaults to false; ignored for DWG and DXF.' },
         project: { type: 'string', description: 'Project id to record on the converted sheet. Defaults to "import".' },
         sheetId: { type: 'string', description: 'Sheet id to record, so the result is identified by design rather than by filename.' },
         revision: { type: 'integer', description: 'Revision number to record on the converted sheet.' },
@@ -680,6 +682,11 @@ export function createDrawingImportTool(
         const argv = ['--import', source, '--out', output]
         const page = optionalInteger(args, 'page', 'import_drawing')
         if (page !== undefined) argv.push('--page', String(page))
+        if (args.textAsGeometry !== undefined) {
+          if (typeof args.textAsGeometry !== 'boolean')
+            throw new Error('import_drawing: "textAsGeometry" must be a boolean')
+          if (args.textAsGeometry) argv.push('--text-as-geometry')
+        }
         const project = optionalString(args, 'project')
         if (project !== undefined) argv.push('--project', project)
         const sheetId = optionalString(args, 'sheetId')

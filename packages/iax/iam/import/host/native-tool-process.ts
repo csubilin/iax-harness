@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, linkSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs'
+import { existsSync, linkSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 
 /**
@@ -207,6 +207,30 @@ function removeStage(stage: Staging | undefined): void {
     rmSync(stage.directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 })
 }
 
+/**
+ * Publish the product's companion files beside it.
+ *
+ * A PDF import writes raster image and gradient sidecars next to the .iaxp
+ * (AcDbRasterImage refers to them, and the host resolves a moved product by
+ * basename in its directory). The child wrote them in the staging directory, so
+ * they must leave the stage with the product; otherwise removeStage() deletes
+ * them and the drawing keeps a dangling image reference. The .report stays
+ * behind because it has already been read.
+ */
+function publishStageCompanions(stage: Staging): void {
+  const productName = basename(stage.product)
+  const reportName = `${productName}.report`
+  const targetDirectory = dirname(stage.target)
+  for (const name of readdirSync(stage.directory)) {
+    if (name === productName || name === reportName) continue
+    const source = join(stage.directory, name)
+    if (!statSync(source).isFile()) continue
+    const destination = join(targetDirectory, name)
+    if (existsSync(destination)) rmSync(destination, { force: true })
+    renameSync(source, destination)
+  }
+}
+
 export function startNativeToolProcess(options: NativeToolProcessOptions): RunningNativeToolProcess {
   options.abortSignal?.throwIfAborted()
   const stage = stageConversion(options)
@@ -273,6 +297,7 @@ export function startNativeToolProcess(options: NativeToolProcessOptions): Runni
             throw error
           }
         } else renameSync(stage.product, stage.target)
+        publishStageCompanions(stage)
       }
       return {
         ok,

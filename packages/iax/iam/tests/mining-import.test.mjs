@@ -34,9 +34,11 @@ test('publishes at most one concurrent result and preserves the product on failu
   const mock = join(directory, 'importer.cjs')
   writeFileSync(mock, `
     const fs = require('node:fs')
+    const path = require('node:path')
     const [mode, , out] = process.argv.slice(2)
     fs.writeFileSync(out, mode)
     fs.writeFileSync(out + '.report', 'kind=miningData\\r\\ncells=5\\r\\n')
+    fs.writeFileSync(path.join(path.dirname(out), 'image.bmp'), 'pixels')
     setTimeout(() => process.exit(mode === 'fail' ? 1 : 0), 40)
   `)
   const run = (mode, overwrite = false) => runNativeToolProcess({
@@ -56,5 +58,6 @@ test('publishes at most one concurrent result and preserves the product on failu
   const failed = await run('fail', true)
   assert.equal(failed.ok, false)
   assert.equal(readFileSync(out, 'utf8'), before)
-  assert.deepEqual(readdirSync(directory).sort(), ['importer.cjs', 'mine.iam'])
+  assert.equal(readFileSync(join(directory, 'image.bmp'), 'utf8'), 'pixels')
+  assert.deepEqual(readdirSync(directory).sort(), ['image.bmp', 'importer.cjs', 'mine.iam'])
 })

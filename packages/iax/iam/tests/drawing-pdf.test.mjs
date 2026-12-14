@@ -17,6 +17,7 @@ test('the import plugin exposes PDF import and export beside the drawing tools',
 test('import_drawing offers a PDF page and names the product beside the source', () => {
   const tool = tools.registered.get('import_drawing')
   assert.equal(tool.parameters.properties.page.type, 'integer')
+  assert.equal(tool.parameters.properties.textAsGeometry.type, 'boolean')
   assert.equal(tool.presentCall({ source: 'D:/data/plan.pdf' }).title,
     'IaxDrawingImportTool --import D:/data/plan.pdf --out D:/data/plan.iaxp')
 })

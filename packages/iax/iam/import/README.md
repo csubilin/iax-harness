@@ -10,8 +10,10 @@ the drawing's PDF export, to agents, PTC scripts and headless runs.
 | `export_pdf` | `.iaxp` | `.pdf`, one A3 landscape sheet fitted to the drawing extents |
 | `describe_drawing` | `.iaxp`, attached Drawing document or selection | nothing — `scope=structure` returns the existing file projection; `scope=entities` returns common paged entity JSON |
 
-PDF import takes `page` (default 1). Raster images and gradient fills are not
-extracted, so the `.iaxp` is self-contained and has no `.png` sidecars.
+PDF import takes `page` (default 1) and `textAsGeometry` (default false, which
+keeps text as MText; true converts it to filled glyph outlines). Raster images
+and gradient fills become `AcDbRasterImage` entities; their image sidecars are
+written beside the `.iaxp` and published with it.
 
 Entity queries accept `source=file|document|selection`. File queries use `path`
 (legacy `source=<absolute path>` still works). Document/selection queries need
