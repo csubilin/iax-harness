@@ -26,16 +26,18 @@
       "provenance": "builtin",
       "status": "active",
       "answersFor": [
-        ".iaxp"
+        ".iaxp",
+        ".pdf"
       ],
       "nativePayload": [
-        "IaxDrawingView.wasm"
+        "IaxDrawingView.wasm",
+        "IaxPdfView.wasm"
       ],
       "profiles": [
         "web",
         "desktop"
       ],
-      "note": "Owns the view host, the event store, the two IAM view tools and the 2D Drawing preview. The Mining, Civil and Architecture packages register their domains through its services and vendor only their own pages."
+      "note": "Owns the view host, the event store, the two IAM view tools and the 2D Drawing / 3D PDF previews. The Mining, Civil and Architecture packages register their domains through its services and vendor only their own pages."
     },
     {
       "name": "@deepseek-ai/iax-brand",

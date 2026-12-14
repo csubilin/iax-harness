@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -10,7 +10,7 @@ const SOURCE =
   process.argv[2] ?? process.env.IAX_WASM_VIEWS ?? resolve(root, '..', '..', '..', 'build', 'bin', 'wasm', 'views')
 // The 2D page this shared package serves.  The Mining and Civil packages vendor
 // their own pages beside their own descriptors.
-const VIEWS = ['IaxDrawingView']
+const VIEWS = ['IaxDrawingView', 'IaxPdfView']
 const SUFFIXES = ['.html', '.js', '.wasm', '.data']
 
 // Emscripten embeds the build machine's absolute .data path as a cache key and a
@@ -42,6 +42,13 @@ for (const view of VIEWS) {
     bytes += statSync(from).size
   }
 }
+const pdfjsFrom = join(SOURCE, 'pdfjs')
+const pdfjsTo = join(target, 'pdfjs')
+if (!existsSync(pdfjsFrom)) {
+  process.stderr.write(`vendor-views: missing ${pdfjsFrom}\n`)
+  process.exit(1)
+}
+cpSync(pdfjsFrom, pdfjsTo, { recursive: true })
 process.stdout.write(
-  `vendor: ${VIEWS.length} view(s), ${copied} file(s), ${(bytes / 1048576).toFixed(1)} MiB -> vendor/\n`,
+  `vendor: ${VIEWS.length} view(s), ${copied} file(s), ${(bytes / 1048576).toFixed(1)} MiB + pdfjs -> vendor/\n`,
 )

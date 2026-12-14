@@ -8,7 +8,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import { ColumnarStoreView, ViewerView, type DocumentBodyProps } from './components/ViewerView'
 import { type Appearance, observeAppearance, readAppearance } from './core/appearance'
 import { requestSelection } from './core/selection-request'
-import { drawingClientDomain, type ViewClientDomain } from './domains'
+import { drawingClientDomain, pdfClientDomain, type ViewClientDomain } from './domains'
 import { en, NAMESPACE, zh } from './locales'
 
 /**
@@ -129,4 +129,5 @@ export function apply(ctx: Context): void {
 
   // The shared 2D domain is this package's own.
   registerDomain(drawingClientDomain(() => t('previewTitleDrawing')))
+  registerDomain(pdfClientDomain(() => t('previewTitlePdf')))
 }

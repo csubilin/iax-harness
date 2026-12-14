@@ -14,6 +14,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 export const zh = {
   // The preview's title, in the document pane's tab bar.
   previewTitleDrawing: '绘图 2D',
+  previewTitlePdf: 'PDF 3D',
 
   // Starting up, and the three ways a view can fail to.
   preparing: '正在准备视图…',
@@ -112,6 +113,7 @@ export const zh = {
 /** English, checked complete against the Chinese key set. */
 export const en = {
   previewTitleDrawing: 'Drawing 2D',
+  previewTitlePdf: 'PDF 3D',
 
   preparing: 'Preparing the view…',
   failedNoAdapter:

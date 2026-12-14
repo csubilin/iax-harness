@@ -27,10 +27,10 @@ import {
 } from './events.js'
 import { NativeEditorBridge } from './native.js'
 import { unsavedCount, viewRecentEditsTool, viewSelectionTool } from './tools.js'
-import { drawingDomain, type ViewDomain } from './domains.js'
+import { drawingDomain, pdfDomain, type ViewDomain } from './domains.js'
 import { BrowserDrawingEntityQueryQueue, parseDrawingEntityQueryParameters } from './drawing-entity-query.js'
 
-export { drawingDomain } from './domains.js'
+export { drawingDomain, pdfDomain } from './domains.js'
 export type { ViewDomain } from './domains.js'
 
 export const name = 'iax-views'
@@ -768,6 +768,7 @@ export function apply(ctx: {
   ctx.provide?.(VIEW_HOST_SERVICE, service)
   // The shared 2D domain is this package's own.
   registerDomain(drawingDomain(VIEW_ROOT, config))
+  registerDomain(pdfDomain(VIEW_ROOT, config))
 }
 
 /** The whole body of a request, parsed, or null when it is too large or not JSON. */

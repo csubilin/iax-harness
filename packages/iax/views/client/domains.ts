@@ -31,3 +31,16 @@ export function drawingClientDomain(title: () => string): ViewClientDomain {
     title,
   }
 }
+
+/** The 3D PDF domain; its title comes from this package's own locale. */
+export function pdfClientDomain(title: () => string): ViewClientDomain {
+  return {
+    id: 'pdf',
+    route: '/iam-pdfview',
+    page: 'IaxPdfView.html',
+    extensions: ['pdf'],
+    previewId: '@deepseek-ai/iam-pdfview',
+    frameTitle: { browse: 'PDF 3D', edit: 'PDF 3D' },
+    title,
+  }
+}

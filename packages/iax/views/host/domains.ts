@@ -77,3 +77,22 @@ export function drawingDomain(
     fontsDir: config.fontsDir,
   }
 }
+
+/** The 3D PDF domain: `.pdf` pages with interactive PRC overlays. */
+export function pdfDomain(
+  viewRoot: string,
+  config: { nativeBinDir?: string } = {},
+): ViewDomain {
+  return {
+    id: 'pdf',
+    route: '/iam-pdfview',
+    page: 'IaxPdfView.html',
+    extensions: ['pdf'],
+    toolPrefix: 'iam_pdf',
+    previewId: '@deepseek-ai/iam-pdfview',
+    frameTitle: { browse: 'PDF 3D', edit: 'PDF 3D' },
+    executable: 'IaxPdf',
+    viewRoot,
+    nativeBinDir: config.nativeBinDir,
+  }
+}

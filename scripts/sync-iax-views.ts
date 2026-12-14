@@ -5,14 +5,17 @@
  * The 2D page belongs to the shared `iax-views` package; the Mining and Civil
  * pages belong to their own packages. Each row is one package's vendor root.
  */
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
 const ROOT = resolve(import.meta.dirname, '..')
 const SUFFIXES = ['.html', '.js', '.wasm', '.data']
+const VIEWS_VENDOR = join(ROOT, 'packages', 'iax', 'views', 'vendor')
+const PDFJS_FILES = ['pdfjs/pdf.min.mjs', 'pdfjs/pdf.worker.min.mjs']
 const VENDORS = [
-  { view: 'IaxDrawingView', directory: join(ROOT, 'packages', 'iax', 'views', 'vendor') },
+  { view: 'IaxDrawingView', directory: VIEWS_VENDOR },
+  { view: 'IaxPdfView', directory: VIEWS_VENDOR },
   { view: 'IamMiningView', directory: join(ROOT, 'packages', 'iax', 'iam', 'views', 'vendor') },
   { view: 'IacCivilView', directory: join(ROOT, 'packages', 'iax', 'iac', 'views', 'vendor') },
 ] as const
@@ -40,9 +43,11 @@ const source = resolve(values.source ?? process.env.IAX_WASM_VIEWS
 // it from the IAX build when one is present, and otherwise ships a complete
 // local copy; a checkout with neither is the only skip.
 if (!existsSync(source)) {
-  const absent = VENDORS.flatMap(({ view, directory }) =>
-    SUFFIXES.map(suffix => join(directory, view + suffix)))
-    .filter(file => !existsSync(file))
+  const absent = [
+    ...VENDORS.flatMap(({ view, directory }) =>
+      SUFFIXES.map(suffix => join(directory, view + suffix))),
+    ...PDFJS_FILES.map(file => join(VIEWS_VENDOR, file)),
+  ].filter(file => !existsSync(file))
   if (values.check || absent.length === 0) {
     console.log(`iax views: skipped, no IAX wasm build at ${source}`)
     process.exit(0)
@@ -50,7 +55,7 @@ if (!existsSync(source)) {
   throw new Error(`iax views: no IAX wasm build at ${source} and vendor/ is missing ${absent.join(', ')}; `
     + 'build the IAX web target or set IAX_WASM_VIEWS')
 }
-const missing = FILES.filter(file => !existsSync(join(source, file)))
+const missing = [...FILES, ...PDFJS_FILES].filter(file => !existsSync(join(source, file)))
 if (missing.length > 0) throw new Error(`iax views: ${source} is missing ${missing.join(', ')}`)
 
 if (values.check) {
@@ -62,6 +67,11 @@ if (values.check) {
         ? file
         : null
     })).filter((file): file is string => file !== null)
+  for (const file of PDFJS_FILES) {
+    const vendored = join(VIEWS_VENDOR, file)
+    if (!existsSync(vendored) || !readFileSync(vendored).equals(readFileSync(join(source, file))))
+      stale.push(file)
+  }
   if (stale.length > 0) {
     throw new Error(`iax views: the vendor copy is stale (${stale.join(', ')}); run pnpm run sync:iax-views`)
   }
@@ -77,5 +87,6 @@ if (values.check) {
       else copyFileSync(join(source, file), destination)
     }
   }
-  console.log(`iax views: copied ${String(FILES.length)} file(s) from ${source}`)
+  cpSync(join(source, 'pdfjs'), join(VIEWS_VENDOR, 'pdfjs'), { recursive: true })
+  console.log(`iax views: copied ${String(FILES.length)} file(s) and pdfjs from ${source}`)
 }
