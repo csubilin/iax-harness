@@ -3,6 +3,7 @@ import {
   createDrawingDescriptionTool,
   createDrawingImportTool,
   createMiningImportTool,
+  createPdfExportTool,
   type ImportPluginConfig,
   type JobsRegistry,
   type RawToolDefinition,
@@ -59,6 +60,10 @@ export function apply(ctx: Context, config: ImportPluginConfig = {}): void {
   const definitions: RawToolDefinition[] = [
     createMiningImportTool(config, jobsOf),
     createDrawingImportTool(config, jobsOf),
+    // No jobs: an export is read-then-draw with one product to wait for, and a
+    // sheet that takes long enough to background is one the timeout should end
+    // rather than one a caller collects later.
+    createPdfExportTool(config),
     // No jobs: describing produces nothing to wait for -- it is a read, and a
     // read that takes long enough to background is a read of a file too large
     // to return in one value, which the payload bound already refuses.

@@ -253,9 +253,10 @@ function optionalInteger(args: Record<string, unknown>, key: string, tool: strin
  * what this tool writes -- never from the source's own, which is the one thing
  * about the name the conversion does change.
  * @param args - the call's arguments.
+ * @param extension - the extension of the product this call writes.
  * @returns the path to write, or undefined when neither `out` nor a source to name it after exists.
  */
-function drawingProductPath(args: Record<string, unknown>): string | undefined {
+function productPath(args: Record<string, unknown>, extension: '.iaxp' | '.pdf'): string | undefined {
   const given = optionalString(args, 'out')
   if (given !== undefined) return given
   const source = optionalString(args, 'source')
@@ -265,7 +266,7 @@ function drawingProductPath(args: Record<string, unknown>): string | undefined {
   const cut = Math.max(source.lastIndexOf('/'), source.lastIndexOf('\\'))
   const file = source.slice(cut + 1)
   const stem = file.replace(/\.[^./\\]*$/, '')
-  return stem.length === 0 ? undefined : `${source.slice(0, cut + 1)}${stem}.iaxp`
+  return stem.length === 0 ? undefined : `${source.slice(0, cut + 1)}${stem}${extension}`
 }
 
 /** An import that reached a conclusion, whether or not it succeeded. */
@@ -289,6 +290,24 @@ const FOREGROUND_ARM: Record<string, unknown> = {
         '`source - lost == reload` holds by construction. `dropped` is the writer\'s own inline account and can be a ' +
         'subset of it. Both maps are open: their keys are class names.',
     },
+    stdout: { type: 'string' },
+    stderr: { type: 'string' },
+    logTruncated: { type: 'boolean' },
+  },
+}
+
+/** A PDF export that reached a conclusion. There is no report: a PDF is not read back. */
+const EXPORT_OUTPUT_SCHEMA: Record<string, unknown> = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['kind', 'ok', 'out', 'exitCode', 'signal', 'timedOut', 'stdout', 'stderr', 'logTruncated'],
+  properties: {
+    kind: { type: 'string', const: 'foreground' },
+    ok: { type: 'boolean', description: 'The exporter exited 0 and the PDF was written.' },
+    out: { type: 'string', description: 'The PDF path: `out` as given, or the source-named default. This is the file to open.' },
+    exitCode: { oneOf: [{ type: 'integer' }, { type: 'null' }] },
+    signal: { oneOf: [{ type: 'string' }, { type: 'null' }], description: 'Set when the exporter crashed; a crash is not a failed export.' },
+    timedOut: { type: 'boolean' },
     stdout: { type: 'string' },
     stderr: { type: 'string' },
     logTruncated: { type: 'boolean' },
@@ -330,7 +349,7 @@ function importParameters(kind: 'mine' | 'drawing', extras: Record<string, unkno
   const sourceDescription =
     kind === 'mine'
       ? 'Absolute path to the primary mining file or directory.'
-      : 'Absolute path to the source: a .dwg or .dxf drawing.'
+      : 'Absolute path to the source: a .dwg, .dxf or .pdf drawing.'
   const outDescription =
     kind === 'mine'
       ? 'Absolute product path. Required for directories and supplemental files. '
@@ -635,7 +654,9 @@ export function createDrawingImportTool(
     {
       name: 'import_drawing',
       description:
-        "Convert a DWG or DXF drawing into this platform's own .iaxp format, in a separate process. " +
+        "Convert a DWG, DXF or PDF drawing into this platform's own .iaxp format, in a separate process. " +
+        'A PDF supplies one page: pass `page` for any page but the first. Raster images and gradient fills are ' +
+        'not extracted, so the product is one self-contained file. ' +
         'The product is named after the source unless `out` says otherwise, so the drawing the user asked for by ' +
         'name is the file that appears beside it and can be opened from the sidebar. ' +
         "Answer with the result's `link` line copied verbatim, and never retype the path into a link: a backslash " +
@@ -646,6 +667,7 @@ export function createDrawingImportTool(
         'log: a class the writer never reported -- a proxy entity, a region -- appears there and nowhere else. ' +
         'A non-zero exit is still a completed call -- inspect `signal` to tell a crash from a refusal.',
       parameters: importParameters('drawing', {
+        page: { type: 'integer', description: 'Page number to import from a PDF, from 1. Defaults to 1; ignored for DWG and DXF.' },
         project: { type: 'string', description: 'Project id to record on the converted sheet. Defaults to "import".' },
         sheetId: { type: 'string', description: 'Sheet id to record, so the result is identified by design rather than by filename.' },
         revision: { type: 'integer', description: 'Revision number to record on the converted sheet.' },
@@ -653,9 +675,11 @@ export function createDrawingImportTool(
       }),
       resolve: (args) => {
         const source = requireString(args, 'source', 'import_drawing')
-        const output = drawingProductPath(args)
+        const output = productPath(args, '.iaxp')
         if (output === undefined) throw new Error('import_drawing: specify out when the source does not have a stem')
         const argv = ['--import', source, '--out', output]
+        const page = optionalInteger(args, 'page', 'import_drawing')
+        if (page !== undefined) argv.push('--page', String(page))
         const project = optionalString(args, 'project')
         if (project !== undefined) argv.push('--project', project)
         const sheetId = optionalString(args, 'sheetId')
@@ -667,11 +691,91 @@ export function createDrawingImportTool(
         return { kind: 'drawing', arguments: argv, output, overwrite: true }
       },
       formatImportCommandPreview: args =>
-        `IaxDrawingImportTool --import ${String(args.source ?? '?')} --out ${drawingProductPath(args) ?? '?'}`,
+        `IaxDrawingImportTool --import ${String(args.source ?? '?')} --out ${productPath(args, '.iaxp') ?? '?'}`,
     },
     config,
     jobsOf,
   )
+}
+
+/**
+ * Export a .iaxp drawing to PDF.
+ *
+ * Foreground only, unlike the imports: a PDF export has one product and no
+ * report, and a caller waiting for a sheet has nothing to collect later. The
+ * native tool draws onto an A3 landscape sheet fitted to the drawing extents,
+ * so no paper or layout argument is offered -- the sheet is the tool's word,
+ * not the caller's.
+ */
+export function createPdfExportTool(config: ImportPluginConfig): RawToolDefinition {
+  const timeoutMs = (config.timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS) * 1000
+  return {
+    name: 'export_pdf',
+    description:
+      'Draw a .iaxp drawing onto an A3 landscape PDF sheet fitted to its extents, in a separate process. ' +
+      'The product is named after the source unless `out` says otherwise, and an existing file is replaced. ' +
+      'Answer with the result\'s `link` line copied verbatim. Import a DWG, DXF or PDF first with import_drawing; ' +
+      'use describe_drawing to inspect what the sheet will contain.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['source'],
+      properties: {
+        source: { type: 'string', description: 'Absolute path to the .iaxp drawing.' },
+        out: { type: 'string', description: 'Where to write the .pdf, absolute. Omit it and the product keeps the source\'s directory and stem.' },
+      },
+    },
+    output: {
+      schema: EXPORT_OUTPUT_SCHEMA,
+      render: (_args, value) => [{ type: 'text', text: renderOutcome(value as ForegroundOutcome) }],
+    },
+    presentCall: (args) => {
+      const record = args as Record<string, unknown>
+      return {
+        card: 'terminal',
+        title: `IaxDrawingImportTool --export-pdf ${String(record.source ?? '?')} --out ${productPath(record, '.pdf') ?? '?'}`,
+        description: 'Drawing the sheet in a separate process.',
+      }
+    },
+    presentResult: (_args, result) => {
+      const value = result.value
+      if (typeof value !== 'object' || value === null) return undefined
+      const outcome = value as ForegroundOutcome
+      if (outcome.kind !== 'foreground') return undefined
+      const rendered = renderOutcome(outcome)
+      return outcome.signal !== null
+        ? { card: 'terminal', output: rendered, signal: outcome.signal }
+        : { card: 'terminal', output: rendered, exitCode: outcome.exitCode ?? 0 }
+    },
+    async execute(args, exec) {
+      const record = (args ?? {}) as Record<string, unknown>
+      const source = requireString(record, 'source', 'export_pdf')
+      const out = productPath(record, '.pdf')
+      if (out === undefined) throw new Error('export_pdf: source must name a file')
+      // Resolved per call for the same reason the importers are: a build that
+      // finishes while the Harness is up is found without a restart.
+      const executablePath = resolveImportExecutablePath('drawing', config.toolsDir)
+      const outcome: NativeToolProcessOutcome = await runNativeToolProcess({
+        executablePath,
+        commandArguments: ['--export-pdf', source, '--out', out],
+        conversionOutputPath: out,
+        overwrite: true,
+        timeoutMs,
+        abortSignal: exec.signal,
+      })
+      return {
+        kind: 'foreground',
+        ok: outcome.ok,
+        out,
+        exitCode: outcome.exitCode,
+        signal: outcome.signal,
+        timedOut: outcome.timedOut,
+        stdout: outcome.stdout,
+        stderr: outcome.stderr,
+        logTruncated: outcome.outputTruncated,
+      }
+    },
+  }
 }
 
 /**
@@ -685,7 +789,7 @@ export function createDrawingDescriptionTool(config: ImportPluginConfig): RawToo
     name: 'describe_drawing',
     description:
       'Read drawing structure or entities from a .iaxp file, the current drawing document, or the live view selection. ' +
-      'Entity JSON includes text, coordinates, geometry, loaded database handles, original file record indices, and document digest. Import DWG/DXF explicitly first.',
+      'Entity JSON includes text, coordinates, geometry, loaded database handles, original file record indices, and document digest. Import DWG, DXF or PDF explicitly first.',
     parameters: {
       type: 'object',
       additionalProperties: false,

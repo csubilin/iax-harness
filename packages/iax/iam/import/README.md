@@ -1,13 +1,17 @@
 # The platform's importers as a DeepSeek Harness plugin
 
-One Harness plugin bundle exposes the native mining and drawing importers to
-agents, PTC scripts and headless runs.
+One Harness plugin bundle exposes the native mining and drawing importers, and
+the drawing's PDF export, to agents, PTC scripts and headless runs.
 
 | Tool | Reads | Writes |
 |---|---|---|
 | `import_mine` | Dimine, DataMine, MicroMine, Surpac, MineSight and 3DMine | `.iam`, `.iamh`, or `.iaxp` for the Dimine drawing part |
-| `import_drawing` | `.dwg`, `.dxf` | `.iaxp`, this platform's own drawing format |
+| `import_drawing` | `.dwg`, `.dxf`, one page of a `.pdf` | `.iaxp`, this platform's own drawing format |
+| `export_pdf` | `.iaxp` | `.pdf`, one A3 landscape sheet fitted to the drawing extents |
 | `describe_drawing` | `.iaxp`, attached Drawing document or selection | nothing — `scope=structure` returns the existing file projection; `scope=entities` returns common paged entity JSON |
+
+PDF import takes `page` (default 1). Raster images and gradient fills are not
+extracted, so the `.iaxp` is self-contained and has no `.png` sidecars.
 
 Entity queries accept `source=file|document|selection`. File queries use `path`
 (legacy `source=<absolute path>` still works). Document/selection queries need
