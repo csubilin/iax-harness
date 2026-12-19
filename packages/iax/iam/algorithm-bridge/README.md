@@ -5,6 +5,8 @@
 [`iam-algorithm-runtime`](../algorithm-runtime/README.md) 注册；本文后半描述共享
 Python half 的执行能力，那些工具属于 runtime 包。
 
+Harness 的[固化功能插件](../../frozen-functions/README.zh.md)共享本包的 Python 运行器和取消协议。`workflow-run --published-function --directory <store> --name <name>` 只读取该名称的发布目录，并执行源代码检查、输入验证和隔离运行。
+
 平行轮廓建模现有原生流程入口 `geometry.surface.build_contour_model`：整理轮廓 → 普通/变分重建 → 保轮廓联合减面 → 单个 IAM 保存及全量几何回读验证。通过 search → describe → program_run 调用，默认使用版本化的 balanced 参数，也可显式调整。全矿体运行设置 `timeoutSeconds=3600`；打印简明 diagnostics，完整过程写入侧车报告。已有网格可分别调用 `geometry.surface.simplify_contour_models` 和 `geometry.surface.save_contour_model`。详细参数、输入映射和例子见[原生流程说明](../../Algorithms/docs/contour_model_native_pipeline_20261106.zh-CN.md)。
 
 | 工具 | 读什么 | 做什么 |

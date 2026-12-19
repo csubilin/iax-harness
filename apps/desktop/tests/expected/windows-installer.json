@@ -3,6 +3,7 @@
   "nativeProgressVisible": false,
   "cases": [
     "canonical-drive-roots-rejected-before-ownership-check",
+    "registers-viewer-file-associations",
     "enter-validates-current-path-and-unchecked-launch",
     "completion-preserves-window-position",
     "welcome-ready-before-first-show",

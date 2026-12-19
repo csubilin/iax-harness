@@ -341,6 +341,12 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      */
     'conversation.input.dock': { kind: 'list'; scope: 'session'; owner: InputZone }
     /**
+     * Register a launch control above the composer, with or without a bound Session.
+     * Entries receive optional Session context and the composer's availability.
+     * Registrations coexist in order. With no entries the seat renders nothing.
+     */
+    'conversation.composer.launchers': { kind: 'list'; scope: 'session-maybe'; owner: ComposerLaunchersOwnerProps }
+    /**
      * Floating entries rendered inside the resident composer card; fixed overlays must portal to
      * the document body because the docked composer contains them.
      */
@@ -419,6 +425,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
         'conversation.composer': { kind: 'chain'; scope: 'session' }
         'conversation.composer.bar': { kind: 'single'; scope: 'session-maybe' }
         'conversation.input.dock': { kind: 'list'; scope: 'session' }
+        'conversation.composer.launchers': { kind: 'list'; scope: 'session-maybe' }
         'conversation.hero.frame': { kind: 'hoc'; scope: 'root' }
         'conversation.hero.brand.mark': { kind: 'single'; scope: 'root' }
         'conversation.hero.headline': { kind: 'hoc'; scope: 'root'; inline: true }
@@ -458,6 +465,13 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     /** Input actions are absent without a current Session. */
     inputActions: InputActions | undefined
   }
+}
+
+/** Composer state relevant to launchers that can start with or without a Session. */
+export interface ComposerLaunchersOwnerProps {
+  readonly canUseComposer: boolean
+  readonly workspace?: string
+  readonly running?: boolean
 }
 
 /** Owner share of the Hero agent-preset control. */

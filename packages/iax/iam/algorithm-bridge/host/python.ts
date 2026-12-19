@@ -22,6 +22,8 @@ export class BridgeUnavailableError extends Error {}
 export interface BridgeOptions {
   /** An explicit interpreter, from the bundle row or IAX_PYTHON. */
   python?: string
+  /** Explicit bridge script, before the packaged or environment path. */
+  bridge?: string
   /** Extra PYTHONPATH directories; the bridge places checkout or vendor bindings first. */
   pythonPath?: string[]
   /** How long one bridge call may run. */
@@ -87,9 +89,11 @@ export function pythonExecutable(options: BridgeOptions): string {
  * `IAM_BRIDGE_SCRIPT` names the copy a packaged Desktop carries outside
  * `app.asar`: this script is run by Python, which cannot read an asar archive,
  * so a bridge inside the archive is not a script Python can open.
+ * @param configured - explicit bridge script override.
+ * @returns the existing script path.
  */
-export function bridgeScript(): string {
-  const script = process.env.IAM_BRIDGE_SCRIPT ?? join(packageRoot, 'python', 'bridge.py')
+export function bridgeScript(configured?: string): string {
+  const script = configured || process.env.IAM_BRIDGE_SCRIPT || join(packageRoot, 'python', 'bridge.py')
   if (!existsSync(script)) {
     throw new BridgeUnavailableError(
       `the AlgorithmBridge Python half is missing at ${script}; the package is incomplete`,
@@ -138,7 +142,7 @@ export function callBridge(
   arguments_: string[],
   options: BridgeOptions = {},
 ): Promise<BridgeOutcome> {
-  const script = bridgeScript()
+  const script = bridgeScript(options.bridge)
   const extra = options.pythonPath ?? []
   const environment = { ...process.env }
   // The nanobind extension imports the IAX engine DLLs; the Desktop package

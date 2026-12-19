@@ -1,5 +1,5 @@
 ---
-description: "Shared IAX plugins: the view host, the sidebar brand, the capability workshop, the publisher and the catalog helper the domain bridges use."
+description: "Shared IAX plugins: the view host, the sidebar brand, the capability workshop, the publisher, the frozen-function store and the catalog helper the domain bridges use."
 kind: "package-group"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The IAX umbrella. Its platform-wide packages live directly under `iax/`; the three domain groups live in `iax/iam/` (Mining and Drawing tools, views, algorithm bridge and repository), `iax/iac/` (Civil tools, algorithm bridge and view) and `iax/iaa/` (Architecture tools, algorithm bridge and view). The shared `views` package owns the route table, the event store, the model-facing view tools, the native bridge and the 2D `.iaxp` pane; each domain package supplies one descriptor and vendors only its own wasm page. `brand`, `capability-forge` and `app-publisher` serve every domain, and `algorithm-catalog` is the library both domain bridges use to expose their Python algorithm packages' catalogs.
+The IAX umbrella. Its platform-wide packages live directly under `iax/`; the three domain groups live in `iax/iam/` (Mining and Drawing tools, views, algorithm bridge and repository), `iax/iac/` (Civil tools, algorithm bridge and view) and `iax/iaa/` (Architecture tools, algorithm bridge and view). The shared `views` package owns the route table, the event store, the model-facing view tools, the native bridge and the 2D `.iaxp` pane; each domain package supplies one descriptor and vendors only its own wasm page. `brand`, `capability-forge`, `app-publisher` and `frozen-functions` serve every domain; `algorithm-catalog` is the domain bridges' catalog library.
 
 ## Table of Contents
 
@@ -26,6 +26,7 @@ The IAX umbrella. Its platform-wide packages live directly under `iax/`; the thr
 | `Brand` | The platform mark and name in the sidebar's single-occupancy brand slots. |
 | `CapabilityForge` | Candidate discovery, scaffolding, material distillation, validation, freezing and auditing for workflow capabilities. |
 | `AppPublisher` | Copies a selection of frozen capabilities beside a base executable as a portable app. |
+| `FrozenFunctions` | Publishes frozen workflows as public or workspace-private Harness functions, lists and runs them offline, and shows them above the composer. |
 | `AlgorithmCatalog` | Library: search, describe and run tools over a domain's Python algorithm package; it registers no row. |
 | [`IAM`](iam/README.md) | Mining and Drawing domain group. |
 | [`IAC`](iac/README.md) | Civil domain group. |
@@ -37,7 +38,7 @@ The IAX umbrella. Its platform-wide packages live directly under `iax/`; the thr
 - [The Mining plugins](iam/README.md) contribute the `.iam`/`.iamh` domain.
 - [The Civil plugins](iac/README.md) contribute the `.iac`/`.iach` domain.
 - [The Architecture plugins](iaa/README.md) contribute the `.iaa`/`.iaah` domain.
-- [The shared platform bundle](../bundle/iax/README.md) installs `brand`, `capability-forge` and `app-publisher` once beside any domain.
+- [The shared platform bundle](../bundle/iax/README.md) installs `brand`, `capability-forge`, `app-publisher` and `frozen-functions` once beside any domain.
 
 <a id="dev-note"></a>
 ## Dev Note

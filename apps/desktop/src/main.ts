@@ -306,8 +306,11 @@ function nativeEditorEnvironment(): NodeJS.ProcessEnv {
   if (!app.isPackaged || process.platform !== 'win32') return {}
   const root = join(process.resourcesPath, 'iax-native')
   const bin = join(root, 'win-x64')
+  const makensis = join(process.resourcesPath, 'nsis', 'Bin', 'makensis.exe')
   return {
     ...(process.env.IAM_NATIVE_DIR === undefined ? { IAM_NATIVE_DIR: bin } : {}),
+    // The app publisher builds a Windows installer for each published app.
+    ...(process.env.IAM_MAKENSIS === undefined && existsSync(makensis) ? { IAM_MAKENSIS: makensis } : {}),
     ...(process.env.IAM_FONTS_DIR === undefined && process.env.ACAD === undefined
       ? { IAM_FONTS_DIR: join(root, 'fonts') } : {}),
     ...(process.env.IAM_C_LIBRARY === undefined ? { IAM_C_LIBRARY: join(bin, 'IamC.dll') } : {}),

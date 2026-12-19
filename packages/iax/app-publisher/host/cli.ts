@@ -32,7 +32,7 @@ function parseArguments(argv: readonly string[]): ParsedArguments {
       continue
     }
     const key = argument.slice(2)
-    if (key === 'zip' || key === 'force' || key === 'help') {
+    if (key === 'zip' || key === 'force' || key === 'help' || key === 'no-installer') {
       flags.add(key)
       continue
     }
@@ -72,6 +72,9 @@ Optional
   --tab <label>             Ribbon tab label. Default 能力.
   --group <label>           One ribbon group with this label instead of domain prefixes.
   --zip                     Also write <out>.zip.
+  --no-installer            Skip <out>-setup.exe (Windows builds one by default).
+  --makensis <exe>          NSIS compiler for the installer. Default IAM_MAKENSIS, NSISDIR,
+                            PATH, a standard NSIS install, or electron-builder's cache.
   --force                   Replace a non-empty output folder.
 
 The Python directory must be portable and must already contain the packages the
@@ -104,6 +107,7 @@ function main(argv: readonly string[], environment: NodeJS.ProcessEnv): void {
   const fonts = values.get('fonts')
   const resource = values.get('resource')
   const python = values.get('python')
+  const makensis = values.get('makensis')
   const configured: PublishConfig = {
     ...(nativeDir === undefined ? {} : { nativeDir }),
     ...(bridge === undefined ? {} : { bridge }),
@@ -112,6 +116,7 @@ function main(argv: readonly string[], environment: NodeJS.ProcessEnv): void {
     ...(fonts === undefined ? {} : { fonts }),
     ...(resource === undefined ? {} : { resource }),
     ...(python === undefined ? {} : { python: resolve(python) }),
+    ...(makensis === undefined ? {} : { makensis: resolve(makensis) }),
   }
   const sources = resolvePublishSources(environment, configured)
   const workflows = values.get('workflows')
@@ -130,6 +135,7 @@ function main(argv: readonly string[], environment: NodeJS.ProcessEnv): void {
     ...(tabLabel === undefined ? {} : { tabLabel }),
     ...(groupLabel === undefined ? {} : { groupLabel }),
     zip: flags.has('zip'),
+    ...(flags.has('no-installer') ? { installer: false } : {}),
     force: flags.has('force'),
   })
   console.log(`dsh app publish: ${result.outputDirectory}`)
@@ -138,6 +144,7 @@ function main(argv: readonly string[], environment: NodeJS.ProcessEnv): void {
   if (result.functions !== undefined) console.log(`  functions: ${result.functions.join(', ')}`)
   console.log(`  config: ${result.configPath}`)
   if (result.zipPath !== undefined) console.log(`  zip: ${result.zipPath}`)
+  if (result.installerPath !== undefined) console.log(`  installer: ${result.installerPath}`)
 }
 
 /**

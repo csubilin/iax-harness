@@ -26,9 +26,10 @@
     "benchmarks/**/*.ts",
     "packages/*/*/tests/**/*.ts",
     // The publisher ships through the shared IAX package's own transpile and
-    // no repo-wide program imports it; these two are checked here because
+    // no repo-wide program imports it; these are checked here because
     // `dsh app publish` also ships them, and nothing else would typecheck them.
     "packages/iax/app-publisher/host/publish.ts",
+    "packages/iax/app-publisher/host/installer.ts",
     "packages/iax/app-publisher/host/cli.ts",
     // Vendor suites run under vitest, which never type-checks: these type tests
     // (`@ts-expect-error` on wrong element attributes, capability keys, …) only

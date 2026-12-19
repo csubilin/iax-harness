@@ -199,6 +199,7 @@ function renderPublish(_args: unknown, value: unknown): TextBlock[] {
   ]
   if (functions.length > 0) lines.push(`functions: ${functions.join(', ')}`)
   if (typeof record.zip === 'string') lines.push(`zip: ${record.zip}`)
+  if (typeof record.installer === 'string') lines.push(`installer: ${record.installer}`)
   return [{ type: 'text', text: lines.join('\n') }]
 }
 
@@ -231,7 +232,11 @@ export function appPublishTool(config: AppPublisherConfig, probe?: WorkspaceProb
       'platform document through the bundled importers) and "render-document" (.iam/.iamh to a ' +
       'PNG through the bundled headless renderer). Each is emitted as a workflow the app\'s ' +
       'ribbon runs, and its native tool is copied beside the executable; a missing tool refuses ' +
-      'the publish rather than shipping a button that cannot work.',
+      'the publish rather than shipping a button that cannot work. On Windows the publish also ' +
+      'compiles a per-user installer beside the folder (<out>-setup.exe) unless installer is false; ' +
+      'installing copies the folder, adds shortcuts and an uninstall entry, and registers the ' +
+      'document types of the bundled viewers (.iam/.iamh with IamMining.exe, .iaxp with IaxDrawing.exe) ' +
+      'with each executable\'s own icon.',
     parameters: {
       type: 'object',
       properties: {
@@ -267,6 +272,10 @@ export function appPublishTool(config: AppPublisherConfig, probe?: WorkspaceProb
             'grouping by the text before each name\'s last hyphen.',
         },
         zip: { type: 'boolean', default: false, description: 'Also write <out>.zip beside the folder.' },
+        installer: {
+          type: 'boolean', default: true,
+          description: 'Build <out>-setup.exe on Windows (default true); set false to publish only the folder.',
+        },
         force: { type: 'boolean', default: false, description: 'Replace a non-empty output folder.' },
         workspace: { type: 'string', description: WORKSPACE_DESCRIPTION },
       },
@@ -313,6 +322,7 @@ export function appPublishTool(config: AppPublisherConfig, probe?: WorkspaceProb
       const title = optionalString(args, 'title')
       const tab = optionalString(args, 'tab')
       const group = optionalString(args, 'group')
+      const installer = optionalBoolean(args, 'installer')
       try {
         const sources = resolvePublishSources(process.env, config)
         const result = publish({
@@ -326,6 +336,7 @@ export function appPublishTool(config: AppPublisherConfig, probe?: WorkspaceProb
           ...(tab === undefined ? {} : { tabLabel: tab }),
           ...(group === undefined ? {} : { groupLabel: group }),
           zip: optionalBoolean(args, 'zip') === true,
+          ...(installer === undefined ? {} : { installer }),
           force: optionalBoolean(args, 'force') === true,
         })
         return {
@@ -336,6 +347,7 @@ export function appPublishTool(config: AppPublisherConfig, probe?: WorkspaceProb
           functions: result.functions ?? [],
           config: result.configPath,
           ...(result.zipPath === undefined ? {} : { zip: result.zipPath }),
+          ...(result.installerPath === undefined ? {} : { installer: result.installerPath }),
         }
       }
       catch (error) {

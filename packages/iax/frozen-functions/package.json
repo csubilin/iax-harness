@@ -1,0 +1,52 @@
+{
+  "name": "@deepseek-ai/iax-frozen-functions",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/store.js",
+    "lib/bridge.js",
+    "lib/tools.js",
+    "lib/routes.js",
+    "lib/client.js",
+    "cordis.patch.yml"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "external": ["@deepseek-ai/dsh-client-store", "@deepseek-ai/dsh-client-ui-primitives/client"]
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "workspace:~"
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh-client-store": "workspace:*",
+    "@deepseek-ai/dsh-client-ui-primitives": "workspace:*",
+    "@deepseek-ai/dsh-error": "workspace:*",
+    "@deepseek-ai/iam-algorithm-bridge": "workspace:*"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "workspace:~",
+    "@deepseek-ai/dsh-client-locale": "workspace:*",
+    "@deepseek-ai/dsh-client-ui-conversation": "workspace:*",
+    "@deepseek-ai/dsh-client-ui-slots": "workspace:*",
+    "@deepseek-ai/dsh-tools": "workspace:*"
+  },
+  "scripts": {
+    "build:host": "node scripts/build.mjs host",
+    "build:client": "node scripts/build.mjs client",
+    "build": "pnpm run build:host && pnpm run build:client",
+    "prepack": "pnpm run build:host && pnpm run build:client"
+  }
+}

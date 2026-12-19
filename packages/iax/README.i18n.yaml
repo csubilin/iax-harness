@@ -3,23 +3,23 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/iax/README.md
 /:
-  en: 9dc476d176f1c3e8
-  zh: f70b1e0635f7873b
+  en: 4076e3aac1d458ad
+  zh: 8f2c69f53198004c
 /iax-shared-plugins:
   en: 1db7a271be9e2e61
   zh: b4f18c93c0fa2861
 /iax-shared-plugins/summary:
-  en: 8706866b347023ad
-  zh: 2738c3f538b9b529
+  en: 1f6496bbafe6266c
+  zh: dca76247bbf4b5d4
 /iax-shared-plugins/table-of-contents:
   en: 09848f4d056e4fc1
   zh: 0006a5b98e3e4231
 /iax-shared-plugins/packages:
-  en: 7acb082763fccd75
-  zh: 22a77677592f11a6
+  en: d757a9042a25502f
+  zh: 1d879d157ca02eca
 /iax-shared-plugins/related-documentation:
-  en: d965e9fe42d1f18a
-  zh: 82e27f28de9eaf6e
+  en: 17d512dace4abb05
+  zh: 203a921fd6665e8a
 /iax-shared-plugins/dev-note:
   en: d828475d4f60d2e3
   zh: 6e507c308c0e9b3f

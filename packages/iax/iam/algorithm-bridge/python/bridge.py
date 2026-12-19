@@ -2090,17 +2090,19 @@ def archived_versions(folder):
                                            if version_key(name) else (1, (0, 0, 0)), name))
 
 
-def workflow_catalog(workspace=None, directory=None):
+def workflow_catalog(workspace=None, directory=None, published_folder=None):
     """Every workflow under every root, by manifest.
 
     `directory` is the older, narrower spelling: it replaces the built-in root
-    rather than adding to it, and is kept because a test or a script that wants
-    to point at one directory should not have to invent a workspace around it.
+    rather than adding to it. `published_folder` restricts a function invocation
+    to the package already selected by the caller.
     """
     roots = [(Path(directory), "builtin")] if directory else workflow_roots(workspace)
     found, seen = [], {}
     for root, provenance in roots:
-        for manifest_path in sorted(root.glob("*/manifest.json")):
+        manifests = ([root / published_folder / "manifest.json"] if published_folder is not None
+                     else sorted(root.glob("*/manifest.json")))
+        for manifest_path in manifests:
             # A DOT DIRECTORY IS NOT AN ADDRESS.  The forge parks a draft as
             # .draft-<name>-<stamp> while freeze runs; the catalog must not offer
             # it, and the freeze name rule cannot produce a dot-leading name.
@@ -2108,7 +2110,7 @@ def workflow_catalog(workspace=None, directory=None):
             if manifest_path.parent.name.startswith("."):
                 continue
             folder = manifest_path.parent.resolve()
-            if provenance == "workspace" and (not folder.is_relative_to(root)
+            if (provenance == "workspace" or published_folder is not None) and (not folder.is_relative_to(root.resolve())
                                               or not manifest_path.resolve().is_relative_to(folder)):
                 raise RuntimeError("a workflow manifest escapes the workspace")
             try:
@@ -2727,8 +2729,13 @@ def verb_workflow_run(options):
         except RuntimeError as error:
             return {"ok": False, "workflow": options.name, "refused": str(error)}
 
+    published_folder = None
+    if options.published_function:
+        if not options.directory or Path(options.name).name != options.name or options.name.startswith("."):
+            raise RuntimeError("a published function requires a store and one folder name")
+        published_folder = options.name
     catalog = {entry["name"]: entry for entry in
-               workflow_catalog(options.workspace, options.directory)}
+               workflow_catalog(options.workspace, options.directory, published_folder)}
     entry = catalog.get(options.name)
     if entry is None:
         # A wrong name is a RESULT and not an error, for the same reason a
@@ -2876,6 +2883,8 @@ def main(argv=None):
     workflow.add_argument("--arguments", default=None, help="a JSON object of run() keywords")
     workflow.add_argument("--workspace", default=None)
     workflow.add_argument("--directory", default=None)
+    workflow.add_argument("--published-function", action="store_true",
+                          help="read only the named function folder under --directory")
     workflow.add_argument("--timeout-seconds", type=float, default=1800.0)
     workflow.add_argument("--verify-package", action="store_true",
                           help="check the workflows against publish.json beside bridge.py")

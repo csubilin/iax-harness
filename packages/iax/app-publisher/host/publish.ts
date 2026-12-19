@@ -14,6 +14,12 @@ import {
 } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import {
+  appInstallerAssociations,
+  compileInstaller,
+  findMakeNsis,
+  installerIdentity,
+} from './installer.js'
 
 /** A request the publisher refuses; the tool returns it as a value. */
 export class PublishRefusalError extends Error {}
@@ -25,6 +31,42 @@ const here = dirname(fileURLToPath(import.meta.url))
 /** This package's own directory, in a checkout and in an installed profile alike. */
 const packageRoot = resolve(here, '..')
 
+/**
+ * The functional icon keys both the publisher and the native ribbon know.
+ *
+ * A published workflow ships no artwork, so its mark is generated from what it
+ * does: the publisher writes one of these keys into `iam-app.json` and the
+ * native host draws the matching pictogram.  `flow` is the generic fallback.
+ */
+export type WorkflowIcon =
+  | 'flow' | 'import' | 'export' | 'render' | 'report'
+  | 'compute' | 'cube' | 'layers' | 'section' | 'search' | 'check'
+
+/**
+ * Pick a functional icon key from a workflow's name, title and description.
+ *
+ * The keyword order is intentional and mirrors the native classifier: a
+ * capability described as importing drawings is an import even though the
+ * drawings are also a section-kind word.
+ */
+export function semanticIcon(name: string, title: string, answers: string): WorkflowIcon {
+  const text = `${name} ${title} ${answers}`.toLowerCase()
+  const has = (...words: string[]): boolean => words.some(word => text.includes(word))
+  if (has('import', '导入', 'convert', '转换', 'parse', '读取')) return 'import'
+  if (has('render', '渲染', '出图', '截图', '预览', 'png', 'image')) return 'render'
+  if (has('export', '导出', 'save', '保存')) return 'export'
+  if (has('report', '报告', '报表', '汇总', 'docx', 'paper', 'deliver', '交付')) return 'report'
+  if (has('cube', '3d', '三维', 'model', '模型', 'mesh', '网格', 'solid', '实体')) return 'cube'
+  if (has('drill', '钻孔', 'borehole', 'geolog', '地质', 'strata', '地层',
+    'litholog', '岩性', 'ore', '矿体', 'block', '块段')) return 'layers'
+  if (has('section', '剖面', 'contour', '等高线', 'drawing', '图纸', 'plot', '平面图')) return 'section'
+  if (has('search', '查找', 'query', '查询', 'filter', '筛选', 'audit',
+    '校验', 'validate', '验收', 'check', '检查')) return 'search'
+  if (has('compute', '计算', 'analy', '分析', 'estimat', '估算', '评估',
+    'predict', '预测', 'volume', '体积', '矿石量', '金属量')) return 'compute'
+  return 'flow'
+}
+
 /** One frozen workflow, read from its manifest. */
 export interface WorkflowSource {
   readonly name: string
@@ -35,8 +77,10 @@ export interface WorkflowSource {
   readonly entry: string
   /** The evidence the publish gate verified, copied into publish.json. */
   readonly acceptanceEvidence?: Record<string, unknown>
-  /** The ribbon caption; the workflow name when absent. */
+  /** The ribbon caption; the manifest title when absent. */
   readonly label?: LocalizedLabel
+  /** The generated icon key for the ribbon button. */
+  readonly icon?: WorkflowIcon
   /** The ribbon group an app function belongs to, instead of the name prefix. */
   readonly group?: LocalizedLabel
 }
@@ -44,7 +88,11 @@ export interface WorkflowSource {
 /** One ribbon group as `iam-app.json` spells it. */
 export interface WorkflowGroupConfig {
   readonly label: LocalizedLabel
-  readonly items: readonly { readonly workflow: string; readonly label: LocalizedLabel }[]
+  readonly items: readonly {
+    readonly workflow: string
+    readonly label: LocalizedLabel
+    readonly icon?: WorkflowIcon
+  }[]
 }
 
 /**
@@ -67,6 +115,7 @@ export interface AppFunction {
   readonly id: string
   readonly label: LocalizedLabel
   readonly group: LocalizedLabel
+  readonly icon: WorkflowIcon
   /** Native tool stems that must travel beside the app executable. */
   readonly executables: readonly string[]
 }
@@ -77,12 +126,14 @@ export const APP_FUNCTIONS: readonly AppFunction[] = [
     id: 'import-document',
     label: { en: 'Import', zh: '导入' },
     group: { en: 'Tools', zh: '工具' },
+    icon: 'import',
     executables: ['IamImportTool', 'IaxDrawingImportTool', 'IaxMiningDataImportTool'],
   },
   {
     id: 'render-document',
     label: { en: 'Render', zh: '渲染' },
     group: { en: 'Tools', zh: '工具' },
+    icon: 'render',
     executables: ['IamNativeHeadlessMining'],
   },
 ]
@@ -121,6 +172,10 @@ export interface PublishOptions {
   readonly tabLabel?: string
   readonly groupLabel?: string
   readonly zip?: boolean
+  /** Generate the Windows installer beside the folder; defaults to true on Windows. */
+  readonly installer?: boolean
+  /** Explicit makensis.exe path; the publisher resolves one when omitted. */
+  readonly makensis?: string
   readonly force?: boolean
   /** How long to wait for another freeze/publish in this workspace (tests use a short value). */
   readonly lockTimeoutMs?: number
@@ -133,6 +188,7 @@ export interface PublishResult {
   /** The app functions emitted beside the workflows, when any were selected. */
   readonly functions?: readonly string[]
   readonly zipPath?: string
+  readonly installerPath?: string
 }
 
 /** Deployment-varying inputs; the environment fills whatever a row does not. */
@@ -145,6 +201,8 @@ export interface PublishConfig {
   readonly iam?: string
   /** A portable Python directory, or an interpreter inside one. */
   readonly python?: string
+  /** The NSIS compiler used to build the Windows installer. */
+  readonly makensis?: string
 }
 
 /** The directories one publish copies from. */
@@ -156,6 +214,8 @@ export interface PublishSources {
   readonly iamRoot: string
   readonly fontsDirectory: string
   readonly resourceDirectory: string
+  /** Resolved NSIS compiler, when one is available. */
+  readonly makensis?: string
 }
 
 /** The native executable a base names, on this host. */
@@ -452,12 +512,15 @@ export function readWorkflowSources(
         `workflow ${name}: the program changed after it was frozen; freeze it again before publishing`,
       )
     }
+    const title = typeof manifest.title === 'string' && manifest.title.length > 0 ? manifest.title : name
+    const answers = typeof manifest.answers === 'string' ? manifest.answers : ''
     sources.push({
       name,
-      title: typeof manifest.title === 'string' && manifest.title.length > 0 ? manifest.title : name,
+      title,
       version: typeof manifest.version === 'string' ? manifest.version : null,
       directory,
       entry,
+      icon: semanticIcon(name, title, answers),
       ...(isObject(manifest.acceptance_evidence)
         ? { acceptanceEvidence: manifest.acceptance_evidence }
         : {}),
@@ -475,12 +538,17 @@ export function readWorkflowSources(
  * overrides all of it and puts everything in one group.
  */
 export function groupWorkflows(sources: readonly WorkflowSource[], groupLabel?: string): WorkflowGroupConfig[] {
+  // The manifest title is the human caption; the workflow name is only the id.
   const items = sources.map(source => ({
     workflow: source.name,
-    label: source.label ?? source.name,
+    label: source.label ?? (source.title.length > 0 ? source.title : source.name),
+    ...(source.icon === undefined ? {} : { icon: source.icon }),
   }))
   if (groupLabel !== undefined && groupLabel.length > 0) return [{ label: groupLabel, items }]
-  type Group = { label: LocalizedLabel; items: { workflow: string; label: LocalizedLabel }[] }
+  type Group = {
+    label: LocalizedLabel
+    items: { workflow: string; label: LocalizedLabel; icon?: WorkflowIcon }[]
+  }
   const groups = new Map<string, Group>()
   sources.forEach((source, index) => {
     const item = items[index]!
@@ -552,6 +620,7 @@ function materializeAppFunction(spec: AppFunction, build: string): WorkflowSourc
     directory: destination,
     entry: 'workflow.py',
     label: spec.label,
+    icon: spec.icon,
     group: spec.group,
   }
 }
@@ -630,6 +699,11 @@ export function discoverPublishSelection(workspace: string): {
   return { workflows, functions }
 }
 
+/** The default window and installer title for a base executable. */
+export function defaultAppTitle(base: 'drawing' | 'mining'): string {
+  return `${base === 'mining' ? 'Mining' : 'Drawing'} 工作台`
+}
+
 /** The `iam-app.json` record, separated from the copying so it can be tested. */
 export function buildAppConfig(
   sources: readonly WorkflowSource[],
@@ -637,7 +711,7 @@ export function buildAppConfig(
 ): AppConfig {
   return {
     schemaVersion: APP_SCHEMA_VERSION,
-    title: options.title ?? `${options.base === 'mining' ? 'Mining' : 'Drawing'} 工作台`,
+    title: options.title ?? defaultAppTitle(options.base),
     workflows: 'workflows',
     workspace: 'workspace',
     python: options.python,
@@ -651,8 +725,287 @@ export function buildAppConfig(
   }
 }
 
-function copyDirectory(source: string, destination: string): void {
-  cpSync(source, destination, { recursive: true })
+type CopyFilter = (relativePath: string, isDirectory: boolean) => boolean
+
+/** Skip the bytecode cache every Python package may carry; it is regenerated on demand. */
+export const skipPythonBytecode: CopyFilter = (relativePath, isDirectory) => {
+  const name = relativePath.split('/').pop() ?? ''
+  return isDirectory ? name === '__pycache__' : name.endsWith('.pyc')
+}
+
+function copyDirectory(source: string, destination: string, skip?: CopyFilter): void {
+  mkdirSync(destination, { recursive: true })
+  const visit = (from: string, to: string, relativePath: string): void => {
+    for (const entry of readdirSync(from, { withFileTypes: true })) {
+      const path = relativePath === '' ? entry.name : `${relativePath}/${entry.name}`
+      if (skip !== undefined && skip(path, entry.isDirectory())) continue
+      const sourcePath = join(from, entry.name)
+      const targetPath = join(to, entry.name)
+      if (entry.isDirectory()) {
+        mkdirSync(targetPath, { recursive: true })
+        visit(sourcePath, targetPath, path)
+      }
+      else if (entry.isFile()) {
+        cpSync(sourcePath, targetPath)
+      }
+      else if (entry.isSymbolicLink()) {
+        cpSync(sourcePath, targetPath, { recursive: true })
+      }
+    }
+  }
+  visit(source, destination, '')
+}
+
+/**
+ * Parts of a portable CPython install that no workflow runs: interpreter test
+ * suites and stub modules, GUI/IDLE/turtle tooling, docs, headers and the venv
+ * bootstrap.  The standard library and any third-party packages stay whole.
+ */
+export const skipPythonRuntimeExtras: CopyFilter = (relativePath, isDirectory) => {
+  const parts = relativePath.split('/')
+  const name = parts[parts.length - 1] ?? ''
+  if (isDirectory) {
+    if (name === '__pycache__') return true
+    const parent = parts.length >= 2 ? parts[parts.length - 2] ?? '' : ''
+    if (parent.startsWith('python3.')) {
+      return name === 'test' || name === 'tests' || name === 'idlelib' || name === 'tkinter'
+        || name === 'turtledemo' || name === 'ensurepip' || name === 'lib2to3'
+        || name === 'pydoc_data' || name === 'venv' || name.startsWith('config-')
+    }
+    if (parts.length === 1) {
+      return name === 'Doc' || name === 'Tools' || name === 'Include' || name === 'Scripts'
+    }
+    return false
+  }
+  if (name.toLowerCase().endsWith('.pdb')) return true
+  if (parts.includes('lib-dynload')) {
+    return name.startsWith('_test') || name.startsWith('_ctypes_test') || name.startsWith('xxlimited')
+  }
+  return false
+}
+
+/**
+ * DLLs the native host or a view loads by name at runtime instead of through
+ * its PE import table: the Vulkan device module, the drawing grip module and
+ * the two C bindings the `iam` Python package loads with ctypes.
+ */
+const RUNTIME_DYNAMIC_DLLS = ['IAXVulkan.dll', 'IAXGripPoints.dll', 'IamC.dll', 'IamPlotC.dll']
+
+interface PeSection
+{
+  readonly va: number
+  readonly raw: number
+  readonly rawSize: number
+}
+
+/**
+ * Read the DLL names a PE image imports, or null when the file is not a PE this
+ * parser understands.  Only the import name table is read; the publisher uses
+ * it to walk the dependency closure of the executables it ships.
+ * @param file - PE image path (exe, dll or pyd).
+ * @returns Lower-cased imported DLL names, or null when unreadable/not PE.
+ */
+export function readPeImportedDlls(file: string): string[] | null {
+  let buffer: Buffer
+  try {
+    buffer = readFileSync(file)
+  }
+  catch {
+    return null
+  }
+  if (buffer.length < 64 || buffer[0] !== 0x4d || buffer[1] !== 0x5a) return null
+  const peOffset = buffer.readUInt32LE(0x3c)
+  if (peOffset + 24 > buffer.length || buffer.readUInt32LE(peOffset) !== 0x00004550) return null
+  const coff = peOffset + 4
+  const sectionCount = buffer.readUInt16LE(coff + 2)
+  const optionalSize = buffer.readUInt16LE(coff + 16)
+  const optional = coff + 20
+  if (optional + optionalSize > buffer.length || optionalSize < 96) return null
+  const magic = buffer.readUInt16LE(optional)
+  let directories: number
+  let countOffset: number
+  if (magic === 0x10b) {
+    directories = optional + 96
+    countOffset = optional + 92
+  }
+  else if (magic === 0x20b) {
+    if (optionalSize < 112) return null
+    directories = optional + 112
+    countOffset = optional + 108
+  }
+  else {
+    return null
+  }
+  const directoryCount = buffer.readUInt32LE(countOffset)
+  if (directoryCount < 2 || directories + 16 > buffer.length) return null
+  const sections: PeSection[] = []
+  const sectionTable = optional + optionalSize
+  for (let index = 0; index < sectionCount; index += 1) {
+    const at = sectionTable + index * 40
+    if (at + 40 > buffer.length) break
+    sections.push({
+      va: buffer.readUInt32LE(at + 12),
+      rawSize: buffer.readUInt32LE(at + 16),
+      raw: buffer.readUInt32LE(at + 20),
+    })
+  }
+  const offsetOf = (rva: number): number | undefined => {
+    for (const section of sections) {
+      if (rva >= section.va && rva - section.va < section.rawSize) {
+        return section.raw + (rva - section.va)
+      }
+    }
+    return undefined
+  }
+  // Data directory index 1 is the import table (index 0 is exports).
+  const importRva = buffer.readUInt32LE(directories + 8)
+  if (importRva === 0) return []
+  const table = offsetOf(importRva)
+  if (table === undefined) return []
+  const names = new Set<string>()
+  for (let index = 0; index < 4096; index += 1) {
+    const at = table + index * 20
+    if (at + 20 > buffer.length) break
+    const originalFirstThunk = buffer.readUInt32LE(at)
+    const timeDateStamp = buffer.readUInt32LE(at + 4)
+    const forwarderChain = buffer.readUInt32LE(at + 8)
+    const nameRva = buffer.readUInt32LE(at + 12)
+    const firstThunk = buffer.readUInt32LE(at + 16)
+    if (originalFirstThunk === 0 && timeDateStamp === 0 && forwarderChain === 0
+      && nameRva === 0 && firstThunk === 0) break
+    if (nameRva === 0) continue
+    const start = offsetOf(nameRva)
+    if (start === undefined) continue
+    let end = start
+    while (end < buffer.length && buffer[end] !== 0 && end - start < 260) end += 1
+    const name = buffer.subarray(start, end).toString('ascii').trim()
+    if (name.length > 0) names.add(name.toLowerCase())
+  }
+  return [...names]
+}
+
+/**
+ * The DLLs beside `nativeDirectory` the shipped executables need.
+ *
+ * Walks the PE import closure of every shipped executable, the dynamic modules
+ * the host loads by name, and any external roots (the `iam_algorithms` native
+ * extension when a workflow uses it).  An import name that is not present in
+ * `nativeDirectory` is supplied by the OS or another runtime (Windows system
+ * DLLs, the Python runtime) and is skipped.  When a shipped executable cannot
+ * be parsed as PE, the closure cannot be trusted and every DLL is kept.
+ * @returns Actual file names in `nativeDirectory` to copy.
+ */
+export function nativeDllClosure(
+  nativeDirectory: string,
+  shippedExecutables: readonly string[],
+  extraRootDlls: readonly string[] = RUNTIME_DYNAMIC_DLLS,
+  externalRoots: readonly string[] = [],
+): string[] {
+  const files = readdirSync(nativeDirectory, { withFileTypes: true })
+    .filter(entry => entry.isFile())
+    .map(entry => entry.name)
+  const byLower = new Map(files.map(name => [name.toLowerCase(), name]))
+  const allDlls = files.filter(name => name.toLowerCase().endsWith('.dll')).sort()
+  const resolveName = (name: string): string | undefined => {
+    const lower = name.toLowerCase()
+    return byLower.get(lower) ?? (lower.includes('.') ? undefined : byLower.get(`${lower}.dll`))
+  }
+  const roots = new Map<string, readonly string[]>()
+  for (const executable of shippedExecutables) {
+    const imported = readPeImportedDlls(join(nativeDirectory, executable))
+    if (imported === null) return allDlls
+    roots.set(executable, imported)
+  }
+  const pending: string[] = []
+  const seen = new Set<string>()
+  const include = (name: string): void => {
+    const lower = name.toLowerCase()
+    if (!byLower.has(lower) || seen.has(lower)) return
+    seen.add(lower)
+    pending.push(lower)
+  }
+  for (const imports of roots.values()) {
+    for (const name of imports) {
+      const resolved = resolveName(name)
+      if (resolved !== undefined) include(resolved)
+    }
+  }
+  for (const root of extraRootDlls) {
+    const resolved = resolveName(root)
+    if (resolved !== undefined) include(resolved)
+  }
+  for (const external of externalRoots) {
+    if (!existsSync(external)) continue
+    const imported = readPeImportedDlls(external)
+    // A non-PE extension (an ELF .so on Linux) cannot be narrowed safely.
+    if (imported === null) return allDlls
+    for (const name of imported) {
+      const resolved = resolveName(name)
+      if (resolved !== undefined) include(resolved)
+    }
+  }
+  while (pending.length > 0) {
+    const lower = pending.shift()
+    if (lower === undefined) break
+    const actual = byLower.get(lower)
+    if (actual === undefined) continue
+    const imported = readPeImportedDlls(join(nativeDirectory, actual))
+    if (imported === null) continue
+    for (const name of imported) {
+      const resolved = resolveName(name)
+      if (resolved !== undefined) include(resolved)
+    }
+  }
+  return [...seen].map(lower => byLower.get(lower) ?? lower).sort()
+}
+
+/**
+ * Whether a workflow folder (its entry program or a helper beside it) imports
+ * the native algorithm bindings.  Only those DLLs are the heavy part of the
+ * native runtime; a workflow that never mentions `iam_algorithms` does not need
+ * them shipped.
+ */
+export function workflowUsesIamAlgorithms(directory: string): boolean {
+  const pending = [directory]
+  while (pending.length > 0) {
+    const current = pending.pop()
+    if (current === undefined) break
+    const entries = (() => {
+      try {
+        return readdirSync(current, { withFileTypes: true })
+      }
+      catch {
+        return []
+      }
+    })()
+    for (const entry of entries) {
+      if (entry.isDirectory()) {
+        if (entry.name !== '__pycache__' && entry.name !== '.git') pending.push(join(current, entry.name))
+      }
+      else if (entry.isFile() && /\.pyw?$/i.test(entry.name)) {
+        try {
+          if (/\biam_algorithms\b/.test(readFileSync(join(current, entry.name), 'utf8'))) return true
+        }
+        catch (_error) {
+          // An unreadable helper is not evidence either way.
+        }
+      }
+    }
+  }
+  return false
+}
+
+/**
+ * Copy the resource tree the native chrome reads.  `resource/fonts` is the
+ * browser build's ~60 MiB CJK fallback staging set; the desktop readers take
+ * CJK glyphs from the system and only need icons and textures.
+ */
+function copyRuntimeResource(source: string, destination: string): void {
+  mkdirSync(destination, { recursive: true })
+  for (const entry of readdirSync(source, { withFileTypes: true })) {
+    if (entry.isDirectory() && entry.name.toLowerCase() === 'fonts') continue
+    cpSync(join(source, entry.name), join(destination, entry.name), { recursive: true })
+  }
 }
 
 /** Whether a relative path leaves the directory it was taken from. */
@@ -875,6 +1228,28 @@ function publishLocked(options: PublishOptions, workspace: string): PublishResul
       throw new PublishRefusalError(`the output directory is not empty: ${output} (pass force to replace it)`)
     }
   }
+  const wantsInstaller = options.installer ?? (process.platform === 'win32')
+  if (wantsInstaller && process.platform !== 'win32') {
+    throw new PublishUnavailableError('generating an installer is only supported on Windows')
+  }
+  let makensis: string | undefined
+  if (wantsInstaller) {
+    try {
+      makensis = options.makensis ?? findMakeNsis(process.env)
+    }
+    catch (error) {
+      throw new PublishUnavailableError(error instanceof Error ? error.message : String(error))
+    }
+    if (makensis === undefined) {
+      throw new PublishUnavailableError(
+        'generating the Windows installer needs the NSIS compiler (makensis.exe); '
+        + 'install NSIS, set IAM_MAKENSIS, or give the publisher row config.makensis',
+      )
+    }
+    requireFile(makensis, 'the NSIS compiler')
+  }
+  const identity = installerIdentity(options.title ?? defaultAppTitle(options.base), output)
+  const title = identity.title
 
   // BUILDING IS NOT PUBLISHING.  The folder is assembled beside its target and
   // renamed into place only after every copy succeeded; a failure half way
@@ -883,10 +1258,13 @@ function publishLocked(options: PublishOptions, workspace: string): PublishResul
   // the old target is moved aside first, because rename does not replace).
   mkdirSync(dirname(output), { recursive: true })
   const staging = mkdtempSync(join(dirname(output), `.${basename(output)}.publish-`))
+  let installerTemp: string | undefined
+  let installerFinal: string | undefined
   try {
     const build = staging
     cpSync(executablePath, join(build, executableName))
     cpSync(otherExecutablePath, join(build, otherExecutableName))
+    const shippedExecutables = [executableName, otherExecutableName]
     // An app function runs a native tool that must travel with it: the base
     // executable already looks beside itself for the importers, and the render
     // function does the same.
@@ -896,24 +1274,41 @@ function publishLocked(options: PublishOptions, workspace: string): PublishResul
         const toolPath = join(options.nativeDirectory, executable)
         requireFile(toolPath, `the ${spec.id} tool (${executable})`)
         cpSync(toolPath, join(build, executable))
+        if (!shippedExecutables.includes(executable)) shippedExecutables.push(executable)
       }
     }
-    for (const entry of readdirSync(options.nativeDirectory, { withFileTypes: true })) {
-      if (entry.isFile() && entry.name.toLowerCase().endsWith('.dll')) {
-        cpSync(join(options.nativeDirectory, entry.name), join(build, entry.name))
+    // Ship only the DLL closure the selected executables and dynamic modules
+    // need; the development build directory carries many more libraries (PDF,
+    // Civil/Architecture, import providers, test helpers) that this app never
+    // loads.  iam_algorithms' native extension is heavy, so its closure is
+    // included only when a selected workflow actually references it.
+    const algorithmsInUse = sources.some(source => workflowUsesIamAlgorithms(source.directory))
+    const externalRoots: string[] = []
+    if (algorithmsInUse) {
+      const packageDirectory = join(options.algorithmsRoot, 'iam_algorithms')
+      if (existsSync(packageDirectory)) {
+        for (const entry of readdirSync(packageDirectory)) {
+          if (/^_native.*\.(?:pyd|so|dylib)$/i.test(entry)) {
+            externalRoots.push(join(packageDirectory, entry))
+          }
+        }
       }
+    }
+    for (const dll of nativeDllClosure(options.nativeDirectory, shippedExecutables,
+      RUNTIME_DYNAMIC_DLLS, externalRoots)) {
+      cpSync(join(options.nativeDirectory, dll), join(build, dll))
     }
     if (options.fontsDirectory !== undefined && existsSync(options.fontsDirectory)) {
       copyDirectory(options.fontsDirectory, join(build, 'Fonts'))
     }
     if (options.resourceDirectory !== undefined && existsSync(options.resourceDirectory)) {
-      copyDirectory(options.resourceDirectory, join(build, 'resource'))
+      copyRuntimeResource(options.resourceDirectory, join(build, 'resource'))
     }
 
     mkdirSync(join(build, 'workflows'), { recursive: true })
     for (const source of sources) {
       const destination = join(build, 'workflows', source.name)
-      copyDirectory(source.directory, destination)
+      copyDirectory(source.directory, destination, skipPythonBytecode)
       // The lock lives outside the workflow directory; carry it so a field
       // reader can see the catalog/algorithm/ABI/schema versions it was frozen
       // with, even though the runtime verifies the manifest and entry hashes.
@@ -926,16 +1321,18 @@ function publishLocked(options: PublishOptions, workspace: string): PublishResul
     mkdirSync(join(build, 'python', 'vendor'), { recursive: true })
     cpSync(options.bridgePath, join(build, 'python', 'bridge.py'))
     copyDirectory(join(options.algorithmsRoot, 'iam_algorithms'),
-      join(build, 'python', 'vendor', 'iam_algorithms'))
-    copyDirectory(join(options.iamRoot, 'iam'), join(build, 'python', 'vendor', 'iam'))
-    copyDirectory(options.pythonDirectory, join(build, 'python-runtime'))
+      join(build, 'python', 'vendor', 'iam_algorithms'), skipPythonBytecode)
+    copyDirectory(join(options.iamRoot, 'iam'), join(build, 'python', 'vendor', 'iam'),
+      skipPythonBytecode)
+    copyDirectory(options.pythonDirectory, join(build, 'python-runtime'),
+      skipPythonRuntimeExtras)
     mkdirSync(join(build, 'workspace'), { recursive: true })
 
     const python = ['python-runtime', ...layout].join('/')
     const config = buildAppConfig(publishedSources, {
       base: options.base,
       python,
-      ...(options.title === undefined ? {} : { title: options.title }),
+      title,
       ...(options.tabLabel === undefined ? {} : { tabLabel: options.tabLabel }),
       ...(options.groupLabel === undefined ? {} : { groupLabel: options.groupLabel }),
     })
@@ -959,10 +1356,29 @@ function publishLocked(options: PublishOptions, workspace: string): PublishResul
     }
     writeFileSync(join(build, 'publish.json'), `${JSON.stringify(receipt, null, 2)}\n`)
 
+    if (wantsInstaller && makensis !== undefined) {
+      installerFinal = `${output}-setup.exe`
+      installerTemp = join(dirname(output), `.${basename(output)}.setup-${process.pid}-${Date.now()}.exe`)
+      compileInstaller({
+        title: identity.title,
+        directoryName: identity.directoryName,
+        appId: identity.appId,
+        baseExecutable: executableName,
+        associations: appInstallerAssociations(identity.appId),
+        payloadDirectory: staging,
+        installerPath: installerTemp,
+      }, makensis, process.env)
+    }
     replaceOutput(staging, output)
+    if (installerTemp !== undefined && installerFinal !== undefined) {
+      rmSync(installerFinal, { force: true })
+      renameSync(installerTemp, installerFinal)
+      installerTemp = undefined
+    }
   }
   catch (error) {
     rmSync(staging, { recursive: true, force: true })
+    if (installerTemp !== undefined) rmSync(installerTemp, { force: true })
     throw error
   }
 
@@ -974,6 +1390,7 @@ function publishLocked(options: PublishOptions, workspace: string): PublishResul
     workflows: sources,
     ...(functions.length === 0 ? {} : { functions: functions.map(spec => spec.id) }),
     ...(zipPath === undefined ? {} : { zipPath }),
+    ...(installerFinal === undefined ? {} : { installerPath: installerFinal }),
   }
 }
 
@@ -1040,6 +1457,7 @@ export function resolvePublishSources(
       + 'or give the publisher row config.python',
     )
   }
+  const makensis = findMakeNsis(environment, config.makensis)
   return {
     nativeDirectory,
     pythonDirectory,
@@ -1051,6 +1469,7 @@ export function resolvePublishSources(
     fontsDirectory: config.fonts ?? environment.IAM_FONTS_DIR ?? environment.ACAD ?? join(iax, 'Fonts'),
     resourceDirectory: config.resource ?? environment.IAX_RESOURCE
       ?? (existsSync(join(nativeDirectory, 'resource')) ? join(nativeDirectory, 'resource') : join(iax, 'resource')),
+    ...(makensis === undefined ? {} : { makensis }),
   }
 }
 

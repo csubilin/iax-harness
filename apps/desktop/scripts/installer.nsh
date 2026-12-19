@@ -1,6 +1,7 @@
 !include "LogicLib.nsh"
 !include "${__FILEDIR__}\restart-banner.nsh"
 !include "FileFunc.nsh"
+!include "${__FILEDIR__}\..\installer\file-associations.nsh"
 !define INSTALLER_SOURCE_DIR "${__FILEDIR__}\..\installer"
 !define /ifndef INSTALLER_BUILD_DIR "${__FILEDIR__}\..\.desktop-build\targets\win-x64\installer-ui"
 
@@ -96,6 +97,7 @@ ManifestDPIAware true
 !macro customUnInstall
   Call un.BeginCleanup
   Call un.CleanRegistration
+  Call un.CleanFileAssociations
   Call un.CleanData
 !macroend
 
@@ -261,6 +263,7 @@ ManifestDPIAware true
   ${EndIf}
   ; Standard uninstall-entry metadata read by inventory tools; the upstream template records it only under its private key.
   WriteRegStr SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" InstallLocation "$INSTDIR"
+  !insertmacro dshRegisterFileAssociations
   ${If} $0 == 1
     SetErrors
   ${Else}

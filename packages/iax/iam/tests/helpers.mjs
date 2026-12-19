@@ -14,7 +14,7 @@ export const sharedRoot = join(iaxRoot, 'views')
 export const require = createRequire(import.meta.url)
 
 /** Packages that the IAX group owns directly rather than the IAM group. */
-const SHARED_PACKAGES = new Set(['brand', 'capability-forge', 'app-publisher', 'algorithm-catalog'])
+const SHARED_PACKAGES = new Set(['brand', 'capability-forge', 'app-publisher', 'frozen-functions', 'algorithm-catalog'])
 
 /** The directory one package lives in: shared packages are beside IAM. */
 export function packageRoot(packageName) {
@@ -40,7 +40,7 @@ export const VIEW_PACKAGES = ['views']
  * `lib/address.js`, so `loadHost` below -- which imports those four by name --
  * cannot load one.
  */
-export const TOOL_PACKAGES = ['algorithm-bridge', 'algorithm-runtime', 'capability-forge', 'app-publisher', 'mining-repository', 'render', 'import']
+export const TOOL_PACKAGES = ['algorithm-bridge', 'algorithm-runtime', 'capability-forge', 'app-publisher', 'frozen-functions', 'mining-repository', 'render', 'import']
 
 /**
  * Locate the TypeScript compiler, the same way `scripts/build.mjs` does.
@@ -217,9 +217,13 @@ function emitClientGraph(source, root, scratch, emitted) {
 export function loadClientModule(packageName, entry) {
   const local = join(pluginRoot, packageName)
   // The shared framework's client sources moved to the shared package; a
-  // package's own client sources (mining-show, the show card) stay here. A name
-  // that exists in both -- locales.ts -- is read from the copy the caller names.
-  const root = packageName === 'shared' || !existsSync(join(local, entry)) ? sharedRoot : local
+  // package's own client sources (mining-show, the show card) stay here. A
+  // package that lives directly under packages/iax/ is resolved beside the IAM
+  // group, the same split packageRoot makes.
+  const sharedPackage = packageName === 'shared' || SHARED_PACKAGES.has(packageName)
+  const root = sharedPackage
+    ? (packageName === 'shared' ? sharedRoot : join(iaxRoot, packageName))
+    : !existsSync(join(local, entry)) ? sharedRoot : local
   const scratch = mkdtemp('iam-client-')
   const name = emitClientGraph(join(root, entry), root, scratch, new Set())
   return import(pathToFileURL(join(scratch, name)).href)

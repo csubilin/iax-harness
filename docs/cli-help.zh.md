@@ -139,6 +139,9 @@ Optional
   --tab <label>             Ribbon tab label. Default 能力.
   --group <label>           One ribbon group with this label instead of domain prefixes.
   --zip                     Also write <out>.zip.
+  --no-installer            Skip <out>-setup.exe (Windows builds one by default).
+  --makensis <exe>          NSIS compiler for the installer. Default IAM_MAKENSIS, NSISDIR,
+                            PATH, a standard NSIS install, or electron-builder's cache.
   --force                   Replace a non-empty output folder.
 
 The Python directory must be portable and must already contain the packages the

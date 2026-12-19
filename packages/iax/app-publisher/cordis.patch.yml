@@ -17,6 +17,7 @@
 #     algorithms: /path/to/IAX/IAM/Host/Python           # else $IAM_PYTHON_PACKAGE_DIR
 #     iam: /path/to/Mining/Host/python               # else $IAM_MINING_PYTHON_DIR
 #     python: /path/to/portable-python               # else $IAX_APP_PYTHON_DIR / $IAM_BRIDGE_PYTHON
+#     makensis: /path/to/makensis.exe                # else $IAM_MAKENSIS / NSISDIR / PATH / NSIS / electron-builder cache
 #     workspace: /path/to/workspace                  # last resort; the session asks first
 - insert:
     - id: iax-app-publisher

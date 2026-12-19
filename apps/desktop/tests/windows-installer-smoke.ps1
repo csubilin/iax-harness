@@ -16,6 +16,33 @@ $results = [Collections.Generic.List[string]]::new()
 $expected = Get-Content (Join-Path $PSScriptRoot 'expected/windows-installer.json') -Raw | ConvertFrom-Json
 $resource = Get-Content (Join-Path $PSScriptRoot "../installer/locales/$Language.json") -Encoding UTF8 -Raw | ConvertFrom-Json
 $localizedCopy = @{ $Language = $resource.strings }
+$fileAssociations = @(
+    @('IAX.Drawing', 'IaxDrawing.exe', @('.iaxp')),
+    @('IAX.Mining', 'IamMining.exe', @('.iam', '.iamh')),
+    @('IAX.Pdf', 'IaxPdf.exe', @('.pdf')),
+    @('IAX.Civil', 'IacCivil.exe', @('.iac', '.iach')),
+    @('IAX.Architecture', 'IaaArchitecture.exe', @('.iaa', '.iaah'))
+)
+function Get-RegistryDefault([string]$RegistryPath) {
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($RegistryPath)
+    try { if ($null -eq $key) { return $null }; return $key.GetValue('') }
+    finally { if ($key) { $key.Dispose() } }
+}
+function Assert-InstalledFileAssociations([string]$Directory) {
+    $classes = "Software\DSHUninstallTests\$RegistryKey\Classes"
+    foreach ($entry in $fileAssociations) {
+        $progId = $entry[0]
+        $exe = Join-Path $Directory ('resources\iax-native\win-x64\' + $entry[1])
+        $icon = Get-RegistryDefault ($classes + '\' + $progId + '\DefaultIcon')
+        if ($icon -ne ('"' + $exe + '",0')) { throw "DefaultIcon for ${progId} is $icon" }
+        $command = Get-RegistryDefault ($classes + '\' + $progId + '\shell\open\command')
+        if ($command -ne ('"' + $exe + '" "%1"')) { throw "Open command for ${progId} is $command" }
+        foreach ($extension in $entry[2]) {
+            $type = Get-RegistryDefault ($classes + '\' + $extension)
+            if ($type -ne $progId) { throw "Association for $extension is $type" }
+        }
+    }
+}
 function Wait-Control([Diagnostics.Process]$Process, [string]$Text, [switch]$Dialog) {
     $timer = [Diagnostics.Stopwatch]::StartNew()
     do {
@@ -152,6 +179,8 @@ try {
     Click-Control $process $copy.INSTALLER_INSTALL
     Finish-Setup $process $false light $bounds
     if (-not (Test-Path -LiteralPath $appPath) -or (Test-Path -LiteralPath (Join-Path $installPath 'launched.txt'))) { throw 'Unchecked launch behavior failed' }
+    Assert-InstalledFileAssociations $installPath
+    $results.Add('registers-viewer-file-associations')
     $results.Add('enter-validates-current-path-and-unchecked-launch')
     $results.Add('completion-preserves-window-position')
     $results.Add('welcome-ready-before-first-show')

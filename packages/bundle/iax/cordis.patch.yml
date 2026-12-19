@@ -23,6 +23,9 @@
     - id: iax-app-publisher
       name: '@deepseek-ai/iax-app-publisher'
 
+    - id: iax-frozen-functions
+      name: '@deepseek-ai/iax-frozen-functions'
+
     - id: iax-algorithm-insights
       name: '@deepseek-ai/dsh-algorithm-insights'
 

@@ -1,5 +1,5 @@
 ---
-description: "IAX 共享插件：视图宿主、侧栏品牌、能力工坊、发布器，以及各领域桥接共用的目录库。"
+description: "IAX 共享插件：视图宿主、侧栏品牌、能力工坊、发布器、固化功能库，以及各领域桥接共用的目录库。"
 kind: "package-group"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-group"
 
 ## 概述
 
-IAX 总目录。平台级共享包直接放在 `iax/` 下；三个领域组分别位于 `iax/iam/`（矿山与图件工具、视图、算法桥接与仓库）、`iax/iac/`（土木工具、算法桥接与视图）和 `iax/iaa/`（建筑工具、算法桥接与视图）。共享 `views` 包负责路由表、事件存储、面向模型的视图工具、原生桥接和 `.iaxp` 二维窗格；各领域包只提供一个描述符，并只 vendor 自己的 wasm 页面。`brand`、`capability-forge` 与 `app-publisher` 服务所有领域，`algorithm-catalog` 是土木与建筑桥接用来暴露各自 Python 算法包目录的共享库。
+IAX 总目录。平台级共享包直接放在 `iax/` 下；三个领域组分别位于 `iax/iam/`（矿山与图件工具、视图、算法桥接与仓库）、`iax/iac/`（土木工具、算法桥接与视图）和 `iax/iaa/`（建筑工具、算法桥接与视图）。共享 `views` 包负责路由表、事件存储、面向模型的视图工具、原生桥接和 `.iaxp` 二维窗格；各领域包只提供一个描述符，并只 vendor 自己的 wasm 页面。`brand`、`capability-forge`、`app-publisher` 与 `frozen-functions` 服务所有领域，`algorithm-catalog` 是土木与建筑桥接用来暴露各自 Python 算法包目录的共享库。
 
 ## 目录
 
@@ -26,6 +26,7 @@ IAX 总目录。平台级共享包直接放在 `iax/` 下；三个领域组分�
 | `品牌` | 平台在侧栏单占位品牌槽中的图标与名称。 |
 | `能力工坊` | 面向工作流能力的候选发现、脚手架、资料提炼、校验、冻结与审计。 |
 | `发布器` | 把选中的冻结能力连同基础可执行文件复制成一个可移植应用。 |
+| `固化功能` | 把冻结流程发布为公有或工作区私有的 Harness 固化功能，支持离线罗列与运行，并显示在会话对话框上方。 |
 | `算法目录` | 库：按领域的 Python 算法包提供检索、描述与运行工具；不注册任何 row。 |
 | [`IAM`](iam/README.md) | 矿山与图件领域组。 |
 | [`IAC`](iac/README.zh.md) | 土木领域组。 |
@@ -37,7 +38,7 @@ IAX 总目录。平台级共享包直接放在 `iax/` 下；三个领域组分�
 - [矿山插件](iam/README.md) 贡献 `.iam`/`.iamh` 领域。
 - [土木插件](iac/README.zh.md) 贡献 `.iac`/`.iach` 领域。
 - [建筑插件](iaa/README.zh.md) 贡献 `.iaa`/`.iaah` 领域。
-- [共享平台组合包](../bundle/iax/README.zh.md) 在任一领域旁边一次性安装 `brand`、`capability-forge` 与 `app-publisher`。
+- [共享平台组合包](../bundle/iax/README.zh.md) 在任一领域旁边一次性安装 `brand`、`capability-forge`、`app-publisher` 与 `frozen-functions`。
 
 <a id="dev-note"></a>
 ## 开发备注

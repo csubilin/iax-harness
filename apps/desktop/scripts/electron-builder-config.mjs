@@ -2,9 +2,10 @@ import { readInstallerLocales, renderInstallerStrings } from './installer-locale
 import { officePackageDirectories } from '../../../scripts/libreoffice-packages.mjs'
 import { sharedTextureAddonNames, verifySharedTextureAddons } from './verify-shared-texture.mjs'
 import { X509Certificate } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { cpSync, readFileSync, rmSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
-import { join, relative, sep } from 'node:path'
+import { createRequire } from 'node:module'
+import { dirname, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -53,6 +54,7 @@ export function createElectronBuilderConfig(
   hostArch = process.arch,
   preparedRuntime = undefined,
 ) {
+  const require = createRequire(import.meta.url)
   const appId = resolveDesktopAppId(env)
   const targetPlatform = env.DSH_DESKTOP_TARGET_PLATFORM
   const resolvedPlatform = targetPlatform ?? hostPlatform
@@ -279,7 +281,20 @@ export function createElectronBuilderConfig(
       const patterns = office.map(directory => `**/${relative(buildPaths.dsh, directory).split(sep).join('/')}/**/*`)
       const existing = context.packager.config.asarUnpack ?? []
       context.packager.config.asarUnpack = [...(typeof existing === 'string' ? [existing] : existing), ...patterns]
-      if (packagesWindows) windowsCode = await prepareWindowsAsarUnpack(context, buildPaths.dsh)
+      if (packagesWindows) {
+        windowsCode = await prepareWindowsAsarUnpack(context, buildPaths.dsh)
+        // The IAX app publisher compiles per-app installers from inside the installed app.
+        const { getMakeNsisPath } = require('app-builder-lib/out/toolsets/windows.js')
+        const compiler = await getMakeNsisPath()
+        const bundle = compiler.env?.NSISDIR ?? dirname(dirname(compiler.path))
+        const nsisDirectory = join(buildPaths.root, 'installer-tools', 'nsis')
+        rmSync(nsisDirectory, { recursive: true, force: true })
+        cpSync(bundle, nsisDirectory, { recursive: true })
+        context.packager.config.extraResources = [
+          ...(context.packager.config.extraResources ?? []),
+          { from: nsisDirectory, to: 'nsis' },
+        ]
+      }
       if (windowsSigner !== undefined) {
         primaryRuntimeDestination = join(context.appOutDir, 'resources', 'runtime', 'primary-runtime')
         dshDestination = join(context.appOutDir, 'resources', 'app.asar.unpacked', 'dsh')

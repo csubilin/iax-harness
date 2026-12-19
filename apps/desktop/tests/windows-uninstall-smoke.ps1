@@ -29,6 +29,50 @@ $setup = $null
 $held = $null
 $originalHome = [Environment]::GetEnvironmentVariable('DSH_HOME', 'Process')
 $strings = (Get-Content (Join-Path $PSScriptRoot "../installer/locales/$Language.json") -Encoding UTF8 -Raw | ConvertFrom-Json).strings
+$fileAssociations = @(
+    @('IAX.Drawing', 'IaxDrawing.exe', @('.iaxp')),
+    @('IAX.Mining', 'IamMining.exe', @('.iam', '.iamh')),
+    @('IAX.Pdf', 'IaxPdf.exe', @('.pdf')),
+    @('IAX.Civil', 'IacCivil.exe', @('.iac', '.iach')),
+    @('IAX.Architecture', 'IaaArchitecture.exe', @('.iaa', '.iaah'))
+)
+function Get-RegistryDefault([string]$RegistryPath) {
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($RegistryPath)
+    try { if ($null -eq $key) { return $null }; return $key.GetValue('') }
+    finally { if ($key) { $key.Dispose() } }
+}
+function Set-AssociationTarget([string]$Directory) {
+    $classes = "Software\DSHUninstallTests\$RegistryKey\Classes"
+    foreach ($entry in $fileAssociations) {
+        $exe = '"' + (Join-Path $Directory ('resources\iax-native\win-x64\' + $entry[1])) + '"'
+        foreach ($target in @(@('\DefaultIcon', ($exe + ',0')), @('\shell\open\command', ($exe + ' "%1"')))) {
+            $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($classes + '\' + $entry[0] + $target[0], $true)
+            if ($null -eq $key) { throw "Missing association fixture for $($entry[0])" }
+            try { $key.SetValue('', $target[1]) } finally { $key.Dispose() }
+        }
+    }
+}
+function Assert-FileAssociations([string]$Directory) {
+    $classes = "Software\DSHUninstallTests\$RegistryKey\Classes"
+    foreach ($entry in $fileAssociations) {
+        $progId = $entry[0]
+        $exe = Join-Path $Directory ('resources\iax-native\win-x64\' + $entry[1])
+        if ((Get-RegistryDefault ($classes + '\' + $progId + '\DefaultIcon')) -ne ('"' + $exe + '",0')) { throw "DefaultIcon for ${progId} is wrong" }
+        if ((Get-RegistryDefault ($classes + '\' + $progId + '\shell\open\command')) -ne ('"' + $exe + '" "%1"')) { throw "Open command for ${progId} is wrong" }
+        foreach ($extension in $entry[2]) {
+            if ((Get-RegistryDefault ($classes + '\' + $extension)) -ne $progId) { throw "Association for $extension is missing" }
+        }
+    }
+}
+function Assert-NoFileAssociations {
+    $classes = "Software\DSHUninstallTests\$RegistryKey\Classes"
+    foreach ($entry in $fileAssociations) {
+        if ($null -ne (Get-RegistryDefault ($classes + '\' + $entry[0]))) { throw "Association ProgID remained: $($entry[0])" }
+        foreach ($extension in $entry[2]) {
+            if ($null -ne (Get-RegistryDefault ($classes + '\' + $extension))) { throw "Association extension remained: $extension" }
+        }
+    }
+}
 function Wait-Text([string]$Text) {
     $timer = [Diagnostics.Stopwatch]::StartNew()
     do {
@@ -113,6 +157,7 @@ try {
         }
         $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($protocolKey + '\shell\open\command')
         try { $key.SetValue('', '"' + (Join-Path $integrationRoot ($ProductName + '.exe')) + '" "%1"') } finally { $key.Dispose() }
+        if ($foreign) { Set-AssociationTarget $externalPath } else { Assert-FileAssociations $installPath }
         $launchUninstaller = $uninstaller
         $arguments = '_?=' + $installPath
         if ($mode -in @('silent', 'missing-location', 'missing-location-short', 'missing-location-foreign', 'unowned', 'owned-retained', 'home-inside', 'home-slash', 'home-tilde', 'home-slash-inside', 'registration-error', 'main-locked', 'auxiliary-locked', 'unsafe-root')) { $arguments = '/S ' + $arguments }
@@ -239,6 +284,11 @@ try {
         if ($mode -notin @('registration-error', 'save-report') -and ($path.Contains($commandDirectory) -ne $pathRetained -or -not $path.Contains('C:\Windows'))) { throw "PATH cleanup failed: $mode" }
         if ($mode -eq 'owned-retained' -and $path -ne ($commandDirectory + ';C:\Windows')) { throw 'Owned cleanup removed a pre-existing manual PATH entry' }
         if ((Test-Path -LiteralPath ('HKCU:\' + $protocolKey)) -ne ($foreign -or $mode -eq 'upgrade')) { throw "Protocol cleanup failed: $mode" }
+        if ($foreign -or $mode -eq 'upgrade') {
+            Assert-FileAssociations $(if ($foreign) { $externalPath } else { $installPath })
+        } else {
+            Assert-NoFileAssociations
+        }
         if ($missingLocation -and ((Test-Path -LiteralPath $desktopLink) -or (Test-Path -LiteralPath $startLink) -or (Test-Path -LiteralPath $arpKey))) { throw 'Missing location left an A shortcut or uninstall entry' }
         Write-Output "passed: $mode"
     }
@@ -246,6 +296,7 @@ try {
     $setup = Start-Process $Installer -ArgumentList ('/S /D=' + $installPath) -PassThru -WindowStyle Hidden
     Wait-InstallerProcess $setup
     $setup.Dispose(); $setup = $null
+    Assert-FileAssociations $installPath
     Copy-Item -LiteralPath (Join-Path $installPath ('Uninstall ' + $ProductName + '.exe')) -Destination $uninstaller -Force
     $oldCommand = Join-Path $installPath 'resources\runtime\cli\bin'
     $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($ownerKey)
@@ -262,6 +313,7 @@ try {
     $setup = Start-Process $Installer -ArgumentList ('/S /D=' + $newPath) -PassThru -WindowStyle Hidden
     Wait-InstallerProcess $setup
     $setup.Dispose(); $setup = $null
+    Assert-FileAssociations $newPath
     if ((Get-ItemProperty ('HKCU:\' + $ownerKey)).Directory) { throw 'Relocation retained old command owner' }
     if ((Get-ItemProperty ('HKCU:\' + $environmentKey)).Path -ne 'C:\Windows') { throw 'Relocation retained old command PATH' }
     if (Test-Path -LiteralPath ('HKCU:\' + $protocolKey)) { throw 'Relocation retained old protocol' }
@@ -334,6 +386,7 @@ try {
     if ($entry.InstallLocation.TrimEnd('\') -ne $newPath) { throw 'Directory-only removal deleted B registration' }
     if ((Get-ItemProperty ('HKCU:\' + $environmentKey)).Path -ne 'C:\Windows') { throw 'A PATH entry survived partial takeover' }
     if ((Get-Item ('HKCU:\' + $protocolKey + '\shell\open\command')).GetValue('') -ne $newProtocol) { throw 'Directory-only removal changed B protocol' }
+    Assert-FileAssociations $newPath
     if ([IO.File]::ReadAllText($replacementData) -ne 'replacement installation data') { throw 'Directory-only removal changed shared user data' }
     foreach ($link in $replacementLinks.Keys) {
         if ([Convert]::ToBase64String([IO.File]::ReadAllBytes($link)) -ne $replacementLinks[$link]) { throw 'Directory-only removal changed replacement shortcut' }
@@ -349,6 +402,7 @@ try {
     foreach ($key in @($arpKey, ('HKCU:\Software\' + $RegistryKey), ('HKCU:\' + $protocolKey))) {
         if (Test-Path -LiteralPath $key) { throw "B uninstall retained registration: $key" }
     }
+    Assert-NoFileAssociations
     foreach ($link in $replacementLinks.Keys) {
         if (Test-Path -LiteralPath $link) { throw "B uninstall retained shortcut: $link" }
     }

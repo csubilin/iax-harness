@@ -16,7 +16,8 @@
 // sequentially in-file.
 import type { ChildProcess } from 'node:child_process'
 import { spawn } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
+import { once } from 'node:events'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { createRequire, SourceMap } from 'node:module'
@@ -224,6 +225,116 @@ const notReady = UI_PLUGIN_DIRS.filter((dir) => {
 if (notReady.length > 0) console.warn(`[smoke-real] skipped — client bundles not ready: ${notReady.join(', ')}`)
 
 describe('dsh web keyless CLI smoke', () => {
+  it('publishes and runs IAX frozen functions in the shipped Web composition without a model', async () => {
+    requireDist()
+    const root = mkdtempSync(join(tmpdir(), 'dsh-iax-functions-web-'))
+    const home = join(root, 'home')
+    const workspace = join(root, 'workspace')
+    const workflows = join(workspace, '.iax', 'workflows')
+    const program = 'def run(label, log=None):\n    return {"label": label}\n'
+    const python = process.env.IAM_BRIDGE_PYTHON || process.env.IAX_PYTHON || (process.platform === 'win32' ? 'python' : 'python3')
+    const manifest = (name: string, title: string) => ({
+      name, title, status: 'active', answers: 'Returns the supplied label.',
+      source_sha256: createHash('sha256').update(program).digest('hex'),
+      inputs: { required: [{ name: 'label', kind: 'text', means: 'Label to return.', refused_when: 'Empty label.' }], optional: [] },
+    })
+    const writeWorkflow = (directory: string, name: string, title: string): void => {
+      mkdirSync(directory, { recursive: true })
+      writeFileSync(join(directory, 'manifest.json'), JSON.stringify(manifest(name, title)))
+      writeFileSync(join(directory, 'workflow.py'), program)
+    }
+    const publicDirectory = join(home, 'iax', 'functions', 'public-demo')
+    writeWorkflow(publicDirectory, 'public-demo', 'Public demo')
+    writeFileSync(join(publicDirectory, 'function.json'), JSON.stringify({
+      ...manifest('public-demo', 'Public demo'), schema: 'iax.frozen-function/1', scope: 'public', frozenParameters: {},
+      offline: { aiFree: true, offlineCapable: true, defectsWithoutLlm: [], manualInputs: ['label'] },
+    }))
+    writeWorkflow(join(workflows, 'private-demo'), 'private-demo', 'Private demo')
+    const tsxLoader = pathToFileURL(createRequire(join(REPO_ROOT, 'package.json')).resolve('tsx')).href
+    const child = spawn(process.execPath, ['--import', tsxLoader, join(REPO_ROOT, 'apps/cli/src/bin.ts'),
+      '--profile', 'web', '--patch', join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml'), '--no-open', '--port', '0'], {
+      cwd: root,
+      env: { ...process.env, DEEPSEEK_API_KEY: '', DSH_HOME: home, DSH_AGENTS_HOME: join(root, 'agents'),
+        IAX_FUNCTIONS_DIR: join(home, 'iax', 'functions'), IAM_BRIDGE_PYTHON: python, IAX_ALLOW_UNSAFE_PROGRAMS: '1',
+        TSX_TSCONFIG_PATH: join(REPO_ROOT, 'tsconfig.json') },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    let browser: Browser | undefined
+    try {
+      const url = await waitForReadyLine(child)
+      browser = await chromium.launch({ headless: true })
+      const page = await newEnglishPage(browser)
+      const errors: string[] = []
+      page.on('pageerror', error => errors.push(error.message))
+      page.on('requestfailed', request => errors.push(`${new URL(request.url()).pathname}: ${request.failure()?.errorText}`))
+      page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()) })
+      page.on('framenavigated', (frame) => { if (frame === page.mainFrame()) errors.push(`navigated: ${new URL(frame.url()).pathname}`) })
+      await page.route('**/*', route => new URL(route.request().url()).origin === new URL(url).origin
+        ? route.continue() : route.abort())
+      await page.goto(url)
+      const welcome = page.getByRole('dialog', { name: 'Preview Notice' })
+      await welcome.getByRole('button', { name: 'Continue', exact: true }).click({ timeout: 20_000 })
+      await welcome.waitFor({ state: 'hidden' })
+      const signIn = page.getByRole('dialog', { name: 'Get started', exact: true })
+      const keySetup = page.getByRole('dialog', { name: 'Add an API key to get started', exact: true })
+      await signIn.or(keySetup).first().waitFor()
+      if (await signIn.isVisible()) await signIn.getByRole('button', { name: 'Close', exact: true }).click()
+      else await keySetup.getByRole('button', { name: 'Configure later', exact: true }).click()
+      const dock = page.getByTestId('frozen-function-dock')
+      const run = async (title: string, label: string): Promise<void> => {
+        await dock.getByRole('button', { name: new RegExp(title) }).click({ timeout: 20_000 })
+        const dialog = page.getByRole('dialog', { name: title })
+        await dialog.getByRole('textbox', { name: /label/ }).fill(label)
+        const [response] = await Promise.all([
+          page.waitForResponse(response => new URL(response.url()).pathname === '/iax-functions/run', { timeout: 10_000 }),
+          dialog.getByRole('button', { name: 'Run', exact: true }).click({ timeout: 10_000 }),
+        ]).catch(async (error: unknown) => {
+          const state = await page.locator('[data-conversation-content]').evaluateAll(elements =>
+            elements.map(element => [element.getAttribute('data-conversation-session'), element.getAttribute('data-content-phase')]))
+          throw new Error(`${String(error)}\n${(await dialog.allTextContents()).join('\n')}\n${JSON.stringify(state)}\n${errors.join('\n')}`)
+        })
+        const result = await response.json()
+        expect(result, JSON.stringify(result)).toMatchObject({ ok: true })
+        await dialog.getByText('Local run completed', { exact: true }).waitFor({ timeout: 15_000 })
+        expect(await dialog.getByTestId('frozen-function-result').textContent()).toContain(label)
+        await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+        await dialog.waitFor({ state: 'hidden' })
+      }
+      await run('Public demo', 'public entry without a model')
+      const conversation = page.locator('[data-conversation-content]')
+      const previousSession = await conversation.getAttribute('data-conversation-session')
+      const addWorkspace = page.getByRole('button', { name: 'Add workspace', exact: true })
+      await addWorkspace.click()
+      const directory = page.getByRole('dialog', { name: 'Select Workspace Directory' })
+      await directory.getByRole('button', { name: 'Edit path' }).click()
+      await directory.getByRole('textbox', { name: 'Edit path' }).fill(workspace)
+      await directory.getByRole('textbox', { name: 'Edit path' }).press('Enter')
+      await directory.getByRole('button', { name: 'Open', exact: true }).click()
+      await expect.poll(async () => await conversation.getAttribute('data-conversation-session')).not.toBe(previousSession)
+      const [sources] = await Promise.all([
+        page.waitForResponse(response => new URL(response.url()).pathname === '/iax-functions/workflows'),
+        dock.getByRole('button', { name: 'Publish', exact: true }).click(),
+      ])
+      const available = await sources.json()
+      expect(available, JSON.stringify(available)).toMatchObject({ workflows: [{ name: 'private-demo' }] })
+      const publisher = page.getByRole('dialog', { name: 'Publish a frozen function' })
+      await publisher.getByRole('combobox', { name: 'Frozen workflow' }).selectOption('private-demo')
+      await publisher.getByRole('button', { name: 'Publish', exact: true }).click()
+      await publisher.getByText('Frozen function published', { exact: true }).waitFor()
+      await publisher.getByRole('button', { name: 'Close', exact: true }).click()
+      await run('Private demo', 'offline with a workspace')
+    } finally {
+      try { await browser?.close() } finally {
+        if (child.exitCode === null && child.signalCode === null) {
+          const exited = once(child, 'close')
+          child.kill()
+          await exited
+        }
+        rmSync(root, { recursive: true, force: true, maxRetries: 5 })
+      }
+    }
+  })
+
   it('serves a usable app from three immutable plugin batches', async () => {
     requireDist()
     const sessionsDir = mkdtempSync(join(tmpdir(), 'dsh-web-keyless-'))
