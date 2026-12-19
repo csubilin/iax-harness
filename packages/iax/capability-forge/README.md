@@ -2,17 +2,19 @@
 
 ## Summary
 
-A host-only tool package that discovers recent successful runs, scaffolds a capability package, validates its manifest and stages, freezes a recorded run into a named workflow, and audits programs, locks, artifacts and figures. It never executes a capability; execution stays with the algorithm bridge's workflow runner. A capability is a directory of data, so a second capability costs no install. The package is platform-wide, though the workflow format it freezes is the IAM one.
+A host-only tool package that discovers recent successful runs, scaffolds a capability package, distils reference materials into a report specification, validates its manifest and stages, freezes a recorded run into a named workflow, and audits programs, locks, artifacts and figures. It never executes a capability; execution stays with the algorithm bridge's workflow runner. A capability is a directory of data, so a second capability costs no install. The package is platform-wide, though the workflow format it freezes is the IAM one.
 
 ## 概览
 
-**插件是工坊，能力是数据。** 工坊提供「发现 / 生成 / 校验 / 冻结 / 审计」五个动词， **不执行**任何用户能力——执行永远走 `iam_workflow_run`。每固化一个能力只多一个目录， 不装包、不重启。
+**插件是工坊，能力是数据。** 工坊提供「发现 / 生成 / 提炼 / 校验 / 冻结 / 审计」 六个动词，**不执行**任何用户能力——执行永远走 `iam_workflow_run`。每固化一个能力只多一个目录，不装包、不重启。
 
 这句话是本包的第一条边界，也是它为什么存在：把每个能力做成插件，固化第二个能力 就要再构建、再装包、再重启、再加一行 profile；那不是固化能力，是给能力发身份证。 而把「怎么固化」做成插件、把能力留成数据，平台拿到的则是同一套容器和版本管理， 外加零成本的第二、第三个能力。
 
 另一半边界同样重要：**工坊不拥有运行时。** 运行要沙箱、要 `needs_input` 追问链路， 这些已经在 AlgorithmBridge 里；工坊再实现一套，就等于同一件事有两个事实源。 因此本包的工具里没有任何一个能启动一个 workflow。
 
 **能力从最近成功的事务里来。** 一个值得固化的候选通常有明确的输入、具体的操作 过程和用户认可的成果；`capability_candidates` 把工作区里最近的运行按程序哈希汇总， 给出最新一次 run、产物和是否已冻结。它只提出证据，**不替用户做决定**：结果是否 被认可、下次是否还会问，要由人回答，然后才 `capability_freeze --confirmed`。 候选优先读 `<工作区>/.iax/runs/index.jsonl`；索引缺失、或有 run 目录不在索引里时， 回退扫描并重建索引，所以旧工作区与手工放进去的运行不会被漏掉。
+
+**资料也是证据。** 用户在设计说明、汇报 PPT、DWG 图件里给出的模板、要求与约束， 由 `capability_distill` 变成带来源的 report spec；冻结时它随能力进入流程目录， 下一次会话读规范，而不是重新翻一遍对话。详见下文「从资料到规范」。
 
 **固化后的能力允许只跑一部分。** 冻结不是把整条流水线每次重跑：manifest 的 `steps[].id` 是可选步骤名，`steps` 输入选择跑哪几步，`resume` 让已认可的上一次 结果顶替被跳过的先决步骤；先决输出缺失时工作流拒绝并点名，而不是静默补跑。 `run.steps` 把 requested / executed / skipped 写进结果，部分执行不会被读成整条完成。
 
@@ -21,9 +23,9 @@ A host-only tool package that discovers recent successful runs, scaffolds a capa
 ```
 CapabilityForge/
   host/index.ts           name / inject = ['tools'] / apply(ctx, config)
-  host/tools.ts           五个 RawToolDefinition
+  host/tools.ts           六个 RawToolDefinition
   host/python.ts          spawn python/capability.py，解析 stdout 的一个 JSON 对象
-  python/capability.py    本体：scaffold / validate / freeze / audit，可独立运行
+  python/capability.py    本体：scaffold / distill / validate / freeze / audit，可独立运行
   templates/              manifest.json / workflow.py / SKILL.md /
                           report-spec.default.json / figure-spec.default.json
   schemas/                result / report-spec / figure，draft 2020-12
@@ -42,26 +44,28 @@ CapabilityForge/
 
 **Harness 的 skill 名只接受 `[a-z0-9]+(-[a-z0-9]+)*`。** 能力地址可以是中文、大写或 下划线，但那个字符串不能直接当 SKILL 的 frontmatter `name`，否则 skill-filesystem 会以 “invalid skill name” 忽略整份文件。工坊保留人名可读的部分：技能目录仍是 `.agents/skills/<能力名>/`，`description` 与正文用原标题；frontmatter `name` 换成 稳定的 ASCII 地址——已经是合法小写名的原样使用，需要规范化的加短哈希 （例如 `矿体-model` → `capability-xxxxxxxx`，`Orebody_Model` → `orebody-model-xxxxxxxx`）。两层地址不同，但不会互相撞，也不会被 harness 丢掉。
 
-## 五个工具
+## 六个工具
 
 | 工具 | 做什么 | 不做什么 |
 |---|---|---|
 | `capability_candidates` | 按程序哈希汇总最近成功事务，提出固化候选 | 不冻结、不执行；要用户确认 |
 | `capability_scaffold` | 按阶段生成 workflow 目录（`status: draft`）、技能与 spec 默认值 | 不执行能力；执行走 `iam_workflow_run` |
-| `capability_validate` | 一条规则一条 finding 地检查契约；相对路径按 workspace 解析 | 不写文件、不执行能力 |
-| `capability_freeze` | **调用** AlgorithmBridge 的冻结，写 lock 与能力调用 SKILL，最后将 `status` 置为 `active` | 不执行能力；冻结逻辑只有一份 |
-| `capability_audit` | 比对程序哈希、lock、产物与图 | 不运行、不修复、不重冻结 |
+| `capability_distill` | 把用户展示的资料变成带来源与哈希的 report spec，默认按规则合并 | 不读资料、不编规则、不冻结、不执行 |
+| `capability_validate` | 一条规则一条 finding 地检查契约与已声明的 report spec；相对路径按 workspace 解析 | 不写文件、不执行能力 |
+| `capability_freeze` | **调用** AlgorithmBridge 的冻结，写 lock 与能力调用 SKILL，携带工作区规范，最后将 `status` 置为 `active` | 不执行能力；冻结逻辑只有一份 |
+| `capability_audit` | 比对程序哈希、lock、产物、图与冻结规范 | 不运行、不修复、不重冻结 |
 
 `execute` 返回**值本身**，`output.render` 把它变成人读的文本。失败的边界照 AlgorithmBridge 的成法：**契约不成立是值**（`{ok:false, findings}` / `{ok:false, refused}`）， **答案给不出来是抛错**（找不到 Python、找不到 bridge、子进程非 0/1 退出）。 把拒绝包装成异常，会让模型失去可以据以改正的信息。
 
 workspace 的取法是三个来源：调用参数 > `ctx.workingDirectory.ensure(session)` > row 的 `config.workspace`。`workingDirectory` 是**可选接缝，不是加载闸门**： 写进静态 `inject` 会让整个插件在不挂会话目录的 headless/acp profile 里装不上。
 
-命令行同样有五个子命令，可独立运行（V0 的出口）：
+命令行同样有六个子命令，可独立运行（V0 的出口）：
 
 ```bash
 python .../capability.py candidates --workspace <W> [--limit N] [--include-frozen]
 python packages/iax/capability-forge/python/capability.py scaffold --name <name> \
     [--domain <d>] [--stages model,report] --workspace <W> [--force]
+python .../capability.py distill --name <name> --spec <file|-> --workspace <W> [--replace]
 python .../capability.py validate --path <workflow-dir|manifest.json> \
     [--workspace <W>] [--strict]
 python .../capability.py freeze --name <n> --run run-... --manifest <file|-> \
@@ -110,6 +114,59 @@ capability_candidates
 
 这一步是“减少 token”的第一半：不重新生成程序、不重新解释过程，只复用已经跑过的 那次事务。
 
+## 从资料到规范：归纳出的规则必须可追溯
+
+用户在一项工作里会不断给 harness 看过往资料：设计说明书、汇报 PPT、DWG 图件、 以前的报告。这些资料里真正要留下的是**模板、要求与约束**——下一次做同类成果时 必须遵守的形状和口径。`capability_distill` 就是那一步：模型先读资料，再把规则 写成 report spec；工坊负责让每一条规则都能追溯、能合并、能随能力走。
+
+**工坊不读资料，模型读。** PPT/DOCX 走 `office`，DWG 走 `import_drawing` / `describe_drawing`（先转成 `.iaxp`），图纸与报告走 `describe`。工坊不猜一份 PPT 的标题字号， 也不替模型总结一段设计说明；它只验证模型写下的规则有没有来源、来源的字节是否 与哈希一致。
+
+`capability_distill` 写 `<W>/.iax/specs/<name>.report.json`，内容就是 report-spec：
+
+```jsonc
+{
+  "schema": "iax.report-spec/1",
+  "version": 3,
+  "style": {}, "outline": {}, "format": {}, "legend": {},
+  "materials": [
+    { "id": "design", "path": "docs/设计说明.docx", "sha256": "...",
+      "kind": "design-spec", "role": "requirement" },
+    { "id": "review", "path": "docs/汇报.pptx", "sha256": "...",
+      "kind": "presentation", "role": "template" }
+  ],
+  "rules": [
+    { "scope": "format", "path": "volume.display",
+      "value": { "unit": "Mm3", "decimals": 2 },
+      "source": "设计说明书 4.2 节", "source_ref": "design", "kind": "hard" },
+    { "scope": "outline", "path": "sections[].order",
+      "value": ["概述", "数据", "方法", "成果", "验收", "遗留问题", "交付"],
+      "source": "汇报 PPT 目录页", "source_ref": "review", "kind": "soft" }
+  ]
+}
+```
+
+- **`materials[]` 是证据，不是随包输入。** 路径按 workspace 解析并归一化成相对路径， `sha256` 由工具计算。资料本身不随能力发布；随能力走的是规则，来源字段 说明规则是从哪一页、哪一节来的。
+- **`source` 必填，`source_ref` 可选。** 来自对话的规则用 `source` 写清时间或轮次； 来自材料的规则再写 `source_ref` 指向 `materials[].id`。引用一个未声明的 id 是 error，不是 warning——一条查不到来源的规则，下一次没人敢改。
+- **hard 是约束，soft 是偏好。** 同一 `(scope, path)` 上两条 hard 规则值不同是 error， 要求先解决冲突，不允许“最后一条赢”。阈值与可执行条件仍属于 manifest 的 `acceptance_checks`；report spec 只放版式、章节、单位和口径。
+- **默认增量合并。** 新规则可以通过 `source_ref` 引用已登记的资料。资料 ID 绑定文件路径和哈希，新文件或新修订使用新 ID。相同 `(scope, path)` 的硬规则有不同值时，工具列出双方来源和值并拒绝写入。软规则可以更新同一位置的偏好，各规范区保留本次未提交的字段。合并成功后版本号加一。用户确认修订后，用 `--replace`（工具 `merge: false`）提交完整的新版本和全部来源。
+- **`TODO:` 仍是占位。** 规则来源或值里还有占位就拒绝；把“还不知道”写进规范， 和写进 manifest 一样危险。
+
+`capability_validate` 会检查 manifest 声明的 report spec：schema、四个 section、 非空规则、每条规则的来源/类型/值、`materials` 的哈希形状，以及 hard 规则冲突。 `capability_freeze` 在调用 bridge 前用同一组检查把门：规范不成立就拒绝冻结，因为 冻结一个不成立的规范等于让之后每一次运行都绕开用户提出的要求。
+
+### 校验 DOCX 的章节顺序
+
+在负责交付 DOCX 的流程里给章节顺序规则加 `check`，并让流程在 `report.artifacts` 中返回一个对应角色的成品文件。已有流程加入检查后需要重新冻结，运行器会读取冻结时固定的规范。[运行结果与检查范围](../iam/algorithm-bridge/README.md#验收断言在运行时执行)
+
+```json
+{
+  "scope": "outline",
+  "path": "sections[].order",
+  "value": ["概述", "数据", "成果", "验收"],
+  "source": "设计说明书 4.2 节",
+  "kind": "hard",
+  "check": { "kind": "docx_heading_order", "artifact_role": "report" }
+}
+```
+
 ## 步骤可选择：固化不等于每次全跑
 
 manifest 的 `steps[]` 除了给人读的 `does/refuses`，还可以带：
@@ -154,7 +211,7 @@ resume result; select it too or pass --resume with a result that ran it
 
 技能与 specs 用**不带阶段**的名字：一份报告描述的是这个领域的全部阶段。这里的 `.agents/skills/<name>/SKILL.md` 是**工坊技能**：讲什么时候该固化、先问什么、什么时候 拒绝；它不描述某一个已冻结能力的调用方式。
 
-**冻结还会生成这个能力的调用说明。** `capability_freeze` 写 `.agents/skills/<capability>/SKILL.md`（例如 `orebody-model`），内容取自**冻结后的 manifest 与 lock**：输入名/类型/选项、步骤 id、部分执行规则、结果路径与归因。它让下一 个会话直接知道“调 `iam_workflow_run`，参数是什么”，而不是重新读一遍 manifest 或重写 程序。技能不复述验收阈值，只指向 manifest 的 `acceptance` / `acceptance_checks`。 如果该路径上已有一份**不是工坊生成**的 SKILL（frontmatter 没有 `generated_by: "iam-capability-forge"`），冻结不会覆盖它，返回的 `skill.written` 为 `false` 并说明原因；重新冻结只会刷新工坊自己生成的版本。返回里的 `skill` 形如 `{path, written, reason?}`；`written:false` 不阻止能力生效：已有的用户技能原样保留， 只有该路径根本没有文件时 audit 才报缺失。
+**冻结还会生成这个能力的调用说明。** `capability_freeze` 写 `.agents/skills/<capability>/SKILL.md`（例如 `orebody-model`），内容取自**冻结后的 manifest 与 lock**：输入名/类型/选项、步骤 id、部分执行规则、结果路径与归因，以及一个 `## 规范 / Specifications` 小节，列出随能力冻结的 report/figure spec 路径与版本，要求下一次交付前先读。它让下一 个会话直接知道“调 `iam_workflow_run`，参数是什么、报告要满足哪些规范”，而不是重新读一遍 manifest、重翻资料或重写程序。技能不复述验收阈值，只指向 manifest 的 `acceptance` / `acceptance_checks`。 如果该路径上已有一份**不是工坊生成**的 SKILL（frontmatter 没有 `generated_by: "iam-capability-forge"`），冻结不会覆盖它，返回的 `skill.written` 为 `false` 并说明原因；重新冻结只会刷新工坊自己生成的版本。返回里的 `skill` 形如 `{path, written, reason?}`；`written:false` 不阻止能力生效：已有的用户技能原样保留， 只有该路径根本没有文件时 audit 才报缺失。
 
 **每个阶段是不同的契约，不是同一份 manifest 改个名。** `name` 是 `<name>-<stage>`，`title` / `answers` 按阶段给出，`inputs.required` 也按阶段： ingest 是 `source` / `format`，model 是 `input` / `mode`，report 是 `result` / `format`。三份 manifest 因此哈希互不相同；测试按这一条断言，而不是只数目录。 每个阶段的 path 输入都带 `why_not_inferred` 与具体理由，所以 `iam_workflow_run` 在开跑前就会追问缺的文件，而不是让骨架在运行中才失败。 生成的 manifest 一律带 `status: "draft"`（见下面的“草稿与生效”）。
 
@@ -188,6 +245,12 @@ resume result; select it too or pass --resume with a result that ran it
 | `workflow.sha` | `manifest.source_sha256` 存在 ⇒ 等于 `workflow.py` 的哈希 |
 | `workflow.run` | `workflow.py` 存在且能编译 |
 | `deliverable` | 存在时必须有 `primary` |
+| `specs.report.schema/section/version` | 声明的 report spec 是 `iax.report-spec/1`，四个 section 是对象，版本非空 |
+| `specs.report.rules` | 规则非空；每条有 `scope/path/value/source/kind`；至少一条 hard 才没有 warning |
+| `specs.report.source` | `source` 非空且不是占位；`source_ref`（若有）指向 `materials[]` 里已有的 id |
+| `specs.report.materials` | 每个材料有唯一 id、`kind/role` 在受控词表内、`sha256` 是 64 位小写十六进制；文件在时哈希必须一致 |
+| `specs.report.conflict` | 同一 `(scope, path)` 上两条 hard 规则值不同 |
+| `specs.report.placeholder` | 规则来源或值里仍有 `TODO:` 占位 |
 
 `--strict` 把 warning 升为 error；error 数 > 0 ⇒ 退出码 1。
 
@@ -204,6 +267,8 @@ resume result; select it too or pass --resume with a result that ran it
 lock 里的 `catalog` / `algorithm` / `abi` 从 `iam_algorithms.Library()` 读； **读不到就写 `null` 并在返回里说明**，不编一个版本。`schemas` 是每份 schema 的 sha256 前 16 位；`specs` 是冻结时各 spec 的 `version`，供 audit 发现规范漂移。 存在但读不出（或没有 `version`）的 spec 不会被悄悄略过：它们记进 `lock.specs_error` 并在返回的 `note` 里逐条点名。
 
 **manifest 的 `specs.*.default` 文件随冻结进入流程目录。** bridge 从 run 记录写 `workflow.py` 与 `manifest.json`，不搬运别的文件；工坊在移动草稿前按相对路径读出这些 文件，bridge 成功后写进冻结目录，再写 lock。这样 §5.5 的“流程内 default”与工作区 `.iax/specs` 覆盖是两条真实存在的线，而不是一条命名约定。
+
+**工作区里提炼出的规范也随冻结进入流程目录，不需要 manifest 先声明。** `capability_distill` 写的是 `.iax/specs/<domain>.report.json`；冻结按 `_spec_names` 找到它 （`orebody-model` 也找 `orebody.*`），把文件复制成 `<能力名>.report.json`，再把 `specs.report.default` 写进冻结后的 manifest。lock 的 `spec_files` 记录每个冻结规范的 路径与 sha256，audit 因此能发现冻结后的规范被改过。版本化重冻结时，若调用方把 manifest 复制到工作区别处，声明的 default 会先按 manifest 所在目录找，找不到再回落到**现有 能力目录**——重冻结不会因为 manifest 换了位置而丢掉上一版的规范。资料文件本身 不复制；它们是来源记录，不是运行输入。
 
 **草稿不是历史。** `scaffold` 已经写好了同名 workflow 目录，所以第一次 freeze 会遇到 「目标已存在」。bridge 的保护针对的是**已冻结**的能力（同名演进只能升版本）；一个 没有 `source_sha256` 的目录从未冻结过，工坊把它整目录移到一边（失败则原样移回）， 冻结成功后再放进 `versions/<时间戳>/`。移动的临时名字是 `.draft-<name>-<时间戳>`； 能力目录扫描**跳过点目录**，所以这个中间状态不会被列成能力。manifest 里**有** `source_sha256` 的目录不走这条路，继续由 bridge 的版本规则把关。返回里带 `replaced_scaffold: true`，这不是静默覆盖。
 
@@ -239,6 +304,7 @@ manifest 里若出现 `workflow_version` / `name` / `entry` / `provenance` / `so
 | `figures.json` 的 `source.sha256` ≠ 对应产物 | error：旧图配新模型 |
 | `specs/*.json` 缺失，或 `version` 与 lock 不一致 | warning |
 | `manifest.specs.*.default` 的文件不在流程目录内 | error：冻结时搬进来的默认规范丢了，或不许逃出目录 |
+| 冻结目录里的规范 sha256 与 `lock.spec_files` 不一致 | error：规范在冻结后被改过，能力携带的规则已不是冻结时的规则 |
 | 已冻结能力缺少 `.agents/skills/<name>/SKILL.md` | warning：能力可运行，但调用说明不在 |
 | 工坊生成的 SKILL 的 `capability_version` ≠ manifest | warning：调用说明落后于当前版本 |
 | `kind == manual` 的图没有 `by` / `date` | warning（D8：允许，但要点名） |
@@ -254,7 +320,7 @@ manifest 里若出现 `workflow_version` / `name` / `entry` / `provenance` / `so
 - `templates/manifest.json`：五节齐全，`name` 与 `status: "draft"` 由 scaffold 按阶段 填入，人读字段（`title` / `answers` / `means` / `refused_when` / `does` / `acceptance`） 一律是 `TODO:` 开头的占位；`inputs.required[]` 放一个 `path` 与一个 `enum`， 三个步骤带 `id` / `label` / `requires` / `produces`，`inputs.optional[]` 放保留的 `steps` 与 `resume`，`acceptance` / `acceptance_checks` 各四条且 id 对齐；`comment` 写清每一节 为什么存在。**模板里没有绝对路径、具体矿名或阈值数字。** 每个阶段的 `answers` 与 `inputs.required` 在 scaffold 时替换，所以三份 manifest 的哈希不同。
 - `templates/workflow.py`：可独立运行——`argparse`、读输入、按 `result.schema` 写 `result.json`、`WorkflowError` 表示拒绝、`--help` 能跑；步骤表从**旁边的 manifest** 读取（不是代码里再抄一份），只执行选中的步骤，先决输出缺失时拒绝。输入名也从 manifest 读取：ingest 的 `source/format`、model 的 `input/mode`、report 的 `result/format` 都是声明名，结果里的 `inputs`/`parameters` 用同一组名字，不写死 `input`/`mode`。**必填输入没给就拒绝并点名，不编默认值**——旧骨架在没有 `format` 时落到 `"default"`，而 ingest 的 choices 里根本没有 `default`。平台包在步骤实现 内导入，这样在没有原生构建的环境里 `--help` 与 `py_compile` 仍然成立。
 - `templates/SKILL.md`：YAML frontmatter + 不超过 80 行，只讲判断（何时固化、先问什么、 何时拒绝），不复述 manifest、不写阈值。
-- `templates/report-spec.default.json`：`style / outline / format / legend` 与四条规则， 每条带 `scope/path/value/source/kind`。
+- `templates/report-spec.default.json`：`style / outline / format / legend` 与四条规则， 每条带 `scope/path/value/source/kind`。schema 另允许 `materials[]` 与规则的 `source_ref`， 由 `capability_distill` 在用户资料到达时写入；模板本身不假装有一份资料。
 - `templates/figure-spec.default.json`：图实例的形状；图从 `artifacts` 派生并带 sha256。
 
 模板本身必须**可校验，并因为占位而被正确拒绝**。这两半是一件事：模板里每个人读字段 都以 `TODO:` 开头（旧模板的整句也仍被认作占位，已有文件无需迁移），所以原样跑 `capability_validate` 得到一个 `manifest.placeholder` 的 error——这正是“还没填”的 诚实结论；把占位替换成真实内容后，必须是 0 error。测试两边都跑。早期验收写成 “模板必须 0 error”，那是把占位误当成了可用内容。
@@ -275,7 +341,7 @@ node packages/iax/iam/tests/run.mjs
 node --test packages/iax/iam/tests/capability-forge.test.mjs
 ```
 
-测试把五个定义挂在一个假 `ctx` 上并**调用**它们（`execute` 与 `render` 两半）， 所以验的是 profile 真正加载的那份 `lib/` 产物。需要原生构建的只有 freeze 的版本归因； 没有构建时 lock 写 `null` 并带 `versions_error`，测试按这个事实断言，而不是跳过。
+测试把六个定义挂在一个假 `ctx` 上并**调用**它们（`execute` 与 `render` 两半）， 所以验的是 profile 真正加载的那份 `lib/` 产物。需要原生构建的只有 freeze 的版本归因； 没有构建时 lock 写 `null` 并带 `versions_error`，测试按这个事实断言，而不是跳过。
 
 ## Model Experience
 
@@ -283,11 +349,11 @@ node --test packages/iax/iam/tests/capability-forge.test.mjs
 
 #### What the model sees
 
-`capability_candidates`、`capability_scaffold`、`capability_validate`、`capability_freeze` 与 `capability_audit` 的参数和结果：候选运行、生成的目录、逐条校验结论、冻结锁与审计差异。
+`capability_candidates`、`capability_scaffold`、`capability_distill`、 `capability_validate`、`capability_freeze` 与 `capability_audit` 的参数和结果：候选运行、 生成的目录、提炼出的规范与来源、逐条校验结论、冻结锁与审计差异。
 
 #### Token effect
 
-五个工具 schema 与调用结果留在当前会话；能力目录本身是工作区数据，不进入请求前缀。
+六个工具 schema 与调用结果留在当前会话；能力目录与规范本身是工作区数据，不进入 请求前缀。冻结后的规范由能力 SKILL 指向，下一次会话读规范而不是重读资料。
 
 #### KV Cache effect
 
@@ -297,4 +363,7 @@ node --test packages/iax/iam/tests/capability-forge.test.mjs
 
 - **不执行能力。** 这是设计，不是缺功能。见第一段。步骤选择因此也是工作流层的 契约：工坊校验 `steps`/`resume` 的形状，真正的选择由 `iam_workflow_run` 把参数 传给冻结后的 workflow；没有声明 `steps` 的能力仍然整条执行。
 - **没有 JSON Schema 校验器依赖。** 三份 schema 是契约和数据；工坊只执行表中列出的 结构性规则，不假装自己是一份完整的 JSON Schema 实现。
+- **工坊不自动读资料。** PPT、DOCX、DWG 的读取与归纳由模型用 `office`、 `import_drawing`、`describe_drawing` 完成；`capability_distill` 只把模型写出的规则 变成可追溯、可合并的规范。一个未被模型读进上下文的资料，不会因为放在工作区里 就自动变成规则。
+- **只有 report spec 按规则校验。** DWG 图件的版式模板由 figure spec 随能力携带， 但它是“一张图的形状”，不是可逐条检查的规则集；图件相关的约束可写进 report spec 的 `legend`/`format` 规则，或在 `figure` 的实例里体现。
+- **资料不随能力打包。** `materials[]` 记录路径与哈希，是来源证据；能力换到另一台 机器后原资料可能不存在，规则仍然可读。蒸馏时资料必须在 workspace 内且哈希可算， 冻结与校验阶段找不到原资料只发 warning。
 - **`lib/` 不随 git 提交**（与兄弟包一致；`.gitignore` 已覆盖）。`npm pack` 的 `prepack` 会构建，`postpack` 清理。

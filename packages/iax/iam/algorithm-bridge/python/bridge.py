@@ -37,8 +37,11 @@ import sys
 import tempfile
 import threading
 import time
+import zipfile
+import zlib
 from datetime import datetime
 from pathlib import Path
+from xml.etree import ElementTree
 
 if os.name == "nt":
     from ctypes import wintypes
@@ -2553,6 +2556,163 @@ def _attach_acceptance(result, manifest):
     return result
 
 
+MAX_REPORT_SPEC_BYTES = 8 * 1024 * 1024
+MAX_DOCX_XML_BYTES = 8 * 1024 * 1024
+MAX_DOCX_BYTES = 64 * 1024 * 1024
+
+
+def _frozen_report_spec(manifest, directory):
+    """Read the report specification from the bytes identified by its freeze."""
+    specs = manifest.get("specs")
+    declaration = specs.get("report") if isinstance(specs, dict) else None
+    if not isinstance(declaration, dict) or "sha256" not in declaration:
+        return None
+    default = declaration.get("default")
+    digest = declaration["sha256"]
+    if (not _stated(default) or Path(default).is_absolute() or not isinstance(digest, str)
+            or re.fullmatch(r"[0-9a-f]{64}", digest) is None):
+        raise RuntimeError("the frozen report specification needs a relative path and SHA-256")
+    root = Path(directory).resolve()
+    path = (root / default).resolve()
+    if not path.is_relative_to(root) or not path.is_file():
+        raise RuntimeError("the frozen report specification is missing from the workflow: %s" % default)
+    try:
+        with path.open("rb") as stream:
+            content = stream.read(MAX_REPORT_SPEC_BYTES + 1)
+        if len(content) > MAX_REPORT_SPEC_BYTES:
+            raise RuntimeError("the frozen report specification exceeds 8 MiB: %s" % default)
+        if hashlib.sha256(content).hexdigest() != digest:
+            raise RuntimeError("the frozen report specification changed: %s. Re-freeze to adopt edits."
+                               % default)
+        document = json.loads(content)
+    except (OSError, ValueError) as error:
+        raise RuntimeError("could not read the frozen report specification %s: %s"
+                           % (default, error)) from error
+    if (not isinstance(document, dict) or document.get("schema") != "iax.report-spec/1"
+            or document.get("version") != declaration.get("version")
+            or not isinstance(document.get("rules"), list)):
+        raise RuntimeError("the frozen report specification has an invalid schema, version or rules")
+    return document
+
+
+def _docx_xml(archive, name):
+    with archive.open(name) as stream:
+        xml = stream.read(MAX_DOCX_XML_BYTES + 1)
+    if len(xml) > MAX_DOCX_XML_BYTES:
+        raise ValueError("%s exceeds 8 MiB" % name)
+    return ElementTree.fromstring(xml)
+
+
+def _docx_headings(path):
+    """Read first-level headings from main-body DOCX paragraphs and their styles."""
+    with path.open("rb") as file:
+        if os.fstat(file.fileno()).st_size > MAX_DOCX_BYTES:
+            raise ValueError("DOCX exceeds 64 MiB")
+        with zipfile.ZipFile(file) as archive:
+            document = _docx_xml(archive, "word/document.xml")
+            styles = _docx_xml(archive, "word/styles.xml") if "word/styles.xml" in archive.NameToInfo else None
+    for namespace in ("http://schemas.openxmlformats.org/wordprocessingml/2006/main",
+                      "http://purl.oclc.org/ooxml/wordprocessingml/main"):
+        w = {"w": namespace}
+        body = document.find("w:body", w)
+        if body is not None:
+            break
+    else:
+        raise ValueError("word/document.xml has no WordprocessingML body")
+    qualified = "{%s}" % namespace
+    value = qualified + "val"
+    heading_styles = {"Heading1"}
+    if styles is not None:
+        for style in styles.findall("w:style", w):
+            if style.get(qualified + "type") != "paragraph":
+                continue
+            outline = style.find("w:pPr/w:outlineLvl", w)
+            identifier = style.get(qualified + "styleId")
+            if outline is not None and identifier:
+                if outline.get(value) == "0":
+                    heading_styles.add(identifier)
+                else:
+                    heading_styles.discard(identifier)
+    headings = []
+    for paragraph in body.findall("w:p", w):
+        level = paragraph.find("w:pPr/w:outlineLvl", w)
+        style = paragraph.find("w:pPr/w:pStyle", w)
+        if level is not None:
+            is_heading = level.get(value) == "0"
+        else:
+            is_heading = style is not None and style.get(value) in heading_styles
+        if is_heading:
+            headings.append(" ".join("".join(node.text or "" for node in
+                                             paragraph.findall(".//w:t", w)).split()))
+    return headings
+
+
+def _check_docx_delivery(report, rule, workspace):
+    """Match the required order against the file declared by its artifact role."""
+    check = rule["check"]
+    expected = rule.get("value")
+    role = check.get("artifact_role") if isinstance(check, dict) else None
+    if (not isinstance(check, dict) or set(check) != {"kind", "artifact_role"}
+            or check["kind"] != "docx_heading_order" or not _stated(role)
+            or rule.get("kind") != "hard" or rule.get("scope") != "outline"
+            or rule.get("path") != "sections[].order" or not isinstance(expected, list)
+            or not expected or not all(_stated(heading) for heading in expected)):
+        return {"artifact_role": role, "pass": False, "measured": "invalid DOCX heading check"}
+
+    verdict = {"artifact_role": role, "pass": False}
+    try:
+        artifacts = report.get("artifacts") if isinstance(report, dict) else None
+        if not isinstance(artifacts, list):
+            artifacts = []
+        candidates = [item for item in artifacts if isinstance(item, dict) and item.get("role") == role]
+        if len(candidates) != 1:
+            raise ValueError("expected one artifact with role %r, found %d" % (role, len(candidates)))
+        candidate = candidates[0].get("path")
+        if not workspace:
+            raise ValueError("a DOCX delivery check requires a workspace")
+        if not _stated(candidate):
+            raise ValueError("artifact role %r needs a file path" % role)
+        root = Path(workspace).resolve()
+        path = (root / candidate).resolve()
+        if not path.is_relative_to(root) or path.suffix.lower() != ".docx" or not path.is_file():
+            raise ValueError("artifact role %r must name an existing DOCX in the workspace" % role)
+        verdict["path"] = path.relative_to(root).as_posix()
+        actual = _docx_headings(path)
+    except (ValueError, OSError, KeyError, RuntimeError, EOFError, zipfile.BadZipFile,
+            ElementTree.ParseError, zlib.error) as error:
+        verdict["measured"] = str(error)
+        return verdict
+
+    if actual == [" ".join(heading.split()) for heading in expected]:
+        verdict.update({"pass": True, "measured": "%d headings match" % len(actual)})
+    else:
+        for index in range(max(len(expected), len(actual))):
+            wanted = expected[index] if index < len(expected) else None
+            found = actual[index] if index < len(actual) else None
+            if wanted is None or found != " ".join(wanted.split()):
+                verdict["measured"] = "heading %d: expected %.160r, found %.160r" % (
+                    index + 1, wanted, found)
+                break
+    return verdict
+
+
+def _attach_delivery(result, manifest, report_spec, workspace):
+    """Keep failed files available for inspection and refuse their delivery."""
+    result = _attach_acceptance(result, manifest)
+    if report_spec is None or not isinstance(result, dict) or result.get("ok") is not True:
+        return result
+    rules = [rule for rule in report_spec["rules"] if isinstance(rule, dict) and "check" in rule]
+    if not rules:
+        return result
+    checks = [_check_docx_delivery(result.get("report"), rule, workspace) for rule in rules]
+    passed = all(check["pass"] for check in checks) and result.get("acceptance", {}).get("passed", True)
+    result["delivery"] = {"passed": passed, "checks": checks,
+                          "specification": manifest["specs"]["report"]}
+    if not passed:
+        result.update({"ok": False, "refused": "delivery checks failed; inspect the report as a draft"})
+    return result
+
+
 def verb_workflow_run(options):
     """Run a frozen workflow by name.
     This is what "固化" means concretely: the program that was written and
@@ -2589,6 +2749,10 @@ def verb_workflow_run(options):
                            % options.name}
 
     manifest = manifest_of(entry)
+    try:
+        report_spec = _frozen_report_spec(manifest, entry["directory"])
+    except RuntimeError as error:
+        return {"ok": False, "workflow": options.name, "refused": str(error)}
     expected_source = manifest.get("source_sha256")
     if isinstance(expected_source, str) and expected_source:
         try:
@@ -2630,10 +2794,10 @@ def verb_workflow_run(options):
                 "questions": input_questions(declarations, missing),
                 "refused": "missing required inputs: %s" % ", ".join(missing)}
     if entry["provenance"] == "workspace" or options.isolate:
-        return _attach_acceptance(
+        return _attach_delivery(
             run_isolated(entry, supplied, options.timeout_seconds, options.workspace,
                          trusted=bool(options.isolate and options.trusted_package)),
-            manifest)
+            manifest, report_spec, options.workspace)
 
     directory = Path(entry["directory"])
     sys.path.insert(0, str(directory))
@@ -2655,8 +2819,8 @@ def verb_workflow_run(options):
         # A workflow's refusal is an ANSWER about the data, not a failure of the
         # tool call, so it comes back as a value the model can read and act on.
         return {"ok": False, "refused": str(refusal), "workflow": options.name}
-    return _attach_acceptance(
-        {"ok": True, "workflow": options.name, "report": report}, manifest)
+    return _attach_delivery(
+        {"ok": True, "workflow": options.name, "report": report}, manifest, report_spec, options.workspace)
 
 
 # --------------------------------------------------------------------------

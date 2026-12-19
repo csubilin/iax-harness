@@ -1,6 +1,6 @@
 ---
 name: "{{skill_name}}"
-description: "判断何时把「{{domain}}」的一次性程序固化成能力，以及何时拒绝固化。 / Decide when a one-off {{domain}} program should become a frozen capability, and when to refuse."
+description: "判断何时把「{{domain}}」的一次性程序固化成能力、如何从参考资料提炼要求，以及何时拒绝固化。 / Decide when a one-off {{domain}} program should become a frozen capability, how to distil reference materials, and when to refuse."
 ---
 
 # 何时固化 / When to freeze
@@ -27,6 +27,17 @@ Ask what cannot be read. Read frames, counts and material names when present; as
 
 问的时候带上真实候选：用描述工具列出字段名、单位、值类型，让人从真实选项里选，而不是对着一个 id 猜。
 Ask with real candidates: list field names, units and value types with the describe tools so the user chooses from actual options, not from an id.
+
+# 从资料提炼 / Learn from materials
+
+用户展示过往资料（设计说明书、汇报 PPT、DWG 图件）时，先读它们，再把规则写进能力；不要凭印象复述。
+When the user shows prior materials (design documents, decks, DWG drawings), read them first and write their rules into the capability; never restate an impression.
+
+用 office / `import_drawing` / `describe_drawing` 读；每条规则带 `source`（材料 id + 页码/章节），资料路径交给 `capability_distill` 计算哈希并写进 report spec。
+Read with office / `import_drawing` / `describe_drawing`; give every rule a `source` (material id + page/section) and let `capability_distill` hash the paths into the report spec.
+
+硬规则是能检查的约束，软规则是偏好；资料互相矛盾时把两处都报给用户，不要自行取舍。阈值进 `acceptance_checks`，版式与口径进 report spec。
+Hard rules are checkable constraints; soft rules are preferences. When materials disagree, show both to the user; never choose silently. Thresholds go to `acceptance_checks`; layout and conventions go to the report spec.
 
 # 只跑需要的步骤 / Run only the steps you need
 

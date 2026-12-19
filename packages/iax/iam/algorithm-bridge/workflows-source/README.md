@@ -66,7 +66,7 @@ profile，所以没有东西需要一个 row 去命名。
   `Examples/ByProductOre/` 原样工作。
 - manifest 除 `title`/`answers`/`inputs`/`steps`/`acceptance` 外，还接受：`version`（semver，
   同名演进靠它）、`status`（`draft`/`active`；缺省 active）、`supersedes`、`requires_catalog`（所需算法目录版本）、`derived`（由数据推出的量）、
-  `consumes`/`produces`（上游/下游契约与产物）、`specs`（随流程发布、工作区可覆盖的规范）、
+  `consumes`/`produces`（上游/下游契约与产物）、`specs`（随流程发布、工作区可覆盖的规范；`capability_freeze` 会把工作区里从资料提炼的 report spec 自动带进流程目录）、
   `acceptance_checks`（与 `acceptance` 等长、id 顺序一致的可执行断言）、`acceptance_params`、
   `known_limits`、`deliverable`（`primary` 必填），以及只给人读的 `comment`。
 - **不认识的字段会被拒绝**（`bridge.py` 的 `EXTENSION_FIELDS`）。拼错 `acceptance_checks`

@@ -596,6 +596,13 @@ export function workflowRunTool(config: BridgePluginConfig, probe?: WorkspacePro
       'the inputs it requires. A workflow refuses rather than guesses -- a refusal comes back as ' +
       'a normal result naming what was wrong with the request. A `draft` workflow is refused: ' +
       'it is a scaffold; fill it in and freeze it before it is addressable.\n\n' +
+      'A FROZEN CAPABILITY MAY CARRY A REPORT SPECIFICATION in its own directory. The ' +
+      'capability\'s SKILL.md lists the `specs` files and says to read them before delivering; ' +
+      'read that specification before writing the report or drawing the figures. The workflow ' +
+      'result is the source of the numbers; the spec is the source of the form and the ' +
+      'conventions the user required. When a workflow returns delivery.passed: false, ' +
+      'treat its files as drafts. Use delivery.checks and acceptance.checks to find ' +
+      'what needs correction before delivery.\n\n' +
       'A REFUSAL NAMING A MISSING INPUT IS A QUESTION, NOT A DEAD END. Workflows refuse what the ' +
       'project cannot answer -- which metal to report, whether a grade column holds a fraction or ' +
       'a percent -- because guessing there produces a wrong number that looks right. Take the ' +

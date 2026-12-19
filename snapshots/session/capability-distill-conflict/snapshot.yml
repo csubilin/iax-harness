@@ -1,0 +1,10 @@
+version: 1
+scenario: capability-distill-conflict
+profile: headless
+composition: capability-distill-conflict
+recording: authored
+header:
+  class: capability-distill-conflict
+  pin: true
+workspace:
+  final: true

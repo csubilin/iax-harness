@@ -151,6 +151,21 @@ function renderScaffold(_args: unknown, value: unknown): TextBlock[] {
   return [{ type: 'text', text: lines.join('\n') || JSON.stringify(value, null, 2) }]
 }
 
+function renderDistill(_args: unknown, value: unknown): TextBlock[] {
+  const record = (value ?? {}) as Record<string, unknown>
+  if (typeof record.refused === 'string' || record.ok === false) return renderFindings(_args, value)
+  const rules = (record.rules ?? {}) as Record<string, unknown>
+  const materials = Array.isArray(record.materials) ? record.materials as unknown[] : []
+  const lines = [
+    `distilled: ${String(record.path ?? '')} (version ${String(record.version ?? 'null')})`,
+    `rules: ${String(rules.hard ?? 0)} hard / ${String(rules.total ?? 0)} total  ` +
+      `materials: ${materials.length}`,
+  ]
+  if (record.merged === true) lines.push('merged into the existing spec')
+  if (materials.length > 0) lines.push(`sources: ${materials.map(String).join(', ')}`)
+  return [{ type: 'text', text: lines.join('\n') }]
+}
+
 function renderFreeze(_args: unknown, value: unknown): TextBlock[] {
   const record = (value ?? {}) as Record<string, unknown>
   if (typeof record.refused === 'string') return [{ type: 'text', text: `refused: ${record.refused}` }]
@@ -217,7 +232,9 @@ export function capabilityScaffoldTool(
       'Creates a capability package from the forge\'s templates: one workflow directory per ' +
       'stage, a skill, and the report/figure spec defaults. The workflow template carries ' +
       'selectable step ids and the reserved steps/resume inputs, so a later call can run only ' +
-      'the steps it needs. The manifest starts as status "draft": iam_workflow_list shows it, ' +
+      'the steps it needs. Distill the reference materials the user showed into the report ' +
+      'spec with capability_distill before freezing; freeze carries that spec into the ' +
+      'package. The manifest starts as status "draft": iam_workflow_list shows it, ' +
       'but iam_workflow_run refuses it until capability_freeze has frozen it. It does NOT run ' +
       'the capability and does NOT freeze it; execution is ' +
       'iam_workflow_run and freezing is capability_freeze. Refuses when a target already exists ' +
@@ -259,6 +276,97 @@ export function capabilityScaffoldTool(
   }
 }
 
+/**
+ * Registers a tool that saves a report spec only after its sources and rules agree.
+ * @param config Forge subprocess and workspace configuration.
+ * @param probe Resolves the caller's session workspace when available.
+ * @returns The distillation tool definition.
+ */
+export function capabilityDistillTool(
+  config: CapabilityPluginConfig,
+  probe?: WorkspaceProbe,
+): RawToolDefinition {
+  return {
+    name: 'capability_distill',
+    description:
+      'Turns the reference materials a user showed (design documents, presentations, ' +
+      'drawings) into a versioned report spec of rules, and records each material with ' +
+      'the sha256 of the bytes it was read from. Every rule carries a source: the ' +
+      'material id plus the page, section or sheet, or the conversation and date. Hard ' +
+      'rules are checkable constraints, soft rules are preferences; two hard rules on ' +
+      'one path with different values are refused as a conflict. It does NOT read the ' +
+      'materials or invent rules -- you read them with the Office/import/describe tools ' +
+      'and supply the rules. In a merge, cite saved materials by id and give each new ' +
+      'file or revision a new id. A conflicting hard rule leaves the saved spec intact. ' +
+      'Use merge: false with the full spec after the user approves the revision. It ' +
+      'writes <workspace>/.iax/specs/<name>.report.json and does NOT freeze or execute; ' +
+      'freeze carries the spec into the capability package and execution is ' +
+      'iam_workflow_run. A rule whose threshold is executable belongs in ' +
+      'acceptance_checks. To check the DOCX chapter order at delivery, add check ' +
+      '{kind: "docx_heading_order", artifact_role: "report"} to a hard outline rule ' +
+      'with path sections[].order and the expected list of first-level headings.',
+    parameters: {
+      type: 'object',
+      properties: {
+        name: {
+          type: 'string',
+          pattern: NAME_PATTERN,
+          description: 'The domain part of the capability name, e.g. orebody or 矿体. ' +
+            'The spec file is <name>.report.json and a staged capability finds it by ' +
+            'its stage-less name.',
+        },
+        spec: {
+          // ONE OF, NOT A TYPE ARRAY, for the same Harness reason freeze states.
+          oneOf: [
+            { type: 'object' },
+            { type: 'string' },
+          ],
+          description: 'The report spec object, or a spec JSON path inside the workspace. ' +
+            'It needs schema "iax.report-spec/1", an integer version, the style/outline/' +
+            'format/legend sections, a non-empty rules list, and a materials list whose ' +
+            'paths are workspace-relative. Omit each material sha256 and the tool fills ' +
+            'it; provide one and it must match.',
+        },
+        merge: {
+          type: 'boolean',
+          default: true,
+          description: 'Merge into an existing spec (default) or replace it.',
+        },
+        workspace: { type: 'string', description: WORKSPACE_DESCRIPTION },
+      },
+      required: ['name', 'spec'],
+      additionalProperties: false,
+    },
+    output: { schema: objectSchema, render: renderDistill },
+    presentCall: args => ({ card: 'generic', title: `Distill requirements: ${(args as { name?: string })?.name ?? ''}` }),
+    async execute(args, exec) {
+      const record = (args ?? {}) as Record<string, unknown>
+      const spec = record.spec
+      const specIsObject = spec !== null && typeof spec === 'object' && !Array.isArray(spec)
+      const specIsPath = typeof spec === 'string' && spec.length > 0
+      if (!specIsObject && !specIsPath) {
+        throw new Error('"spec" must be an object or a non-empty file path')
+      }
+      const workspace = await workspaceOf(args, config, probe, exec)
+      if (workspace === undefined) {
+        throw new Error('capability_distill needs a workspace; name one or run in a session directory')
+      }
+      const arguments_ = [
+        '--name', requireString(args, 'name'),
+        '--spec', specIsObject ? '-' : spec as string,
+        '--workspace', workspace,
+      ]
+      if (optionalBoolean(args, 'merge') === false) arguments_.push('--replace')
+      const outcome = await callCapability('distill', arguments_, {
+        ...config,
+        signal: exec.signal,
+        stdin: specIsObject ? JSON.stringify(spec) : undefined,
+      })
+      return outcome.value
+    },
+  }
+}
+
 export function capabilityValidateTool(
   config: CapabilityPluginConfig,
   probe?: WorkspaceProbe,
@@ -270,6 +378,7 @@ export function capabilityValidateTool(
       'one finding per rule: the five core sections, the controlled input kinds, template ' +
       'placeholders, step ids and their backward-only requirements, the steps/resume selection ' +
       'contract, alignment of acceptance with acceptance_checks, scheme/version/spec references, ' +
+      'the declared report spec\'s rules, sources, materials and hard-rule conflicts, ' +
       'and the program\'s hash and syntax. It does NOT run the capability or write anything; ' +
       'execution is iam_workflow_run. A relative `path` is resolved against the workspace and ' +
       'must stay inside it; a refusal names the absolute path it actually checked. strict turns ' +
@@ -319,8 +428,11 @@ export function capabilityFreezeTool(
       'first, so a partial-run selection cannot be frozen into an ambiguous shape. When the ' +
       'manifest declares acceptance_checks, they are evaluated against the recorded result and ' +
       'freezing is refused unless every one passes; the result and its hash are recorded in the ' +
-      'manifest and lock. It does NOT execute the capability; execution is iam_workflow_run. ' +
-      'confirmed must be true only after the run and its acceptance rules were reviewed by the user.',
+      'manifest and lock. A report spec in the workspace is carried into the frozen package ' +
+      'even when the manifest does not declare it, and its hash is recorded in the lock, so ' +
+      'the next run reads the same learned requirements. It does NOT execute the capability; ' +
+      'execution is iam_workflow_run. confirmed must be true only after the run, the distilled ' +
+      'spec and its acceptance rules were reviewed by the user.',
     parameters: {
       type: 'object',
       properties: {

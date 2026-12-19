@@ -1,0 +1,12 @@
+- id: tool-bash
+  disabled: true
+
+- id: tool-pwsh
+  disabled: true
+
+- id: working-directory-context
+  disabled: true
+
+- insert:
+    - id: iax-capability-forge
+      name: ../../../packages/iax/capability-forge/host/index.ts

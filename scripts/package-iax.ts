@@ -49,6 +49,8 @@ function requireNativeViewers(): void {
   const required = [
     join(native, 'IaxDrawing.exe'),
     join(native, 'IamMining.exe'),
+    // The PDF viewer iax-views launches for native browse.
+    join(native, 'IaxPdf.exe'),
     // iam_render_document resolves this one from the same directory.
     join(native, 'IamNativeHeadlessMining.exe'),
     // The import and drawing-query tools resolve their executables here.

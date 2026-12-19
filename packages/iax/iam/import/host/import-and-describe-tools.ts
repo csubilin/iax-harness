@@ -296,6 +296,43 @@ const FOREGROUND_ARM: Record<string, unknown> = {
   },
 }
 
+/** Native --3d-* flags for the export_pdf `threeD` model groups. */
+function pdf3dArguments(value: unknown): string[] {
+  if (value === undefined || value === null) return []
+  if (!Array.isArray(value))
+    throw new Error('export_pdf: "threeD" must be an array of model groups')
+  const args: string[] = []
+  for (const [index, item] of value.entries()) {
+    const label = `export_pdf: threeD[${index}]`
+    if (typeof item !== 'object' || item === null || Array.isArray(item))
+      throw new Error(`${label} must be an object`)
+    const group = item as Record<string, unknown>
+    if (typeof group.source !== 'string' || group.source.length === 0)
+      throw new Error(`${label}.source must be a non-empty string`)
+    if (!Array.isArray(group.models) || group.models.length === 0 ||
+        group.models.some(model => typeof model !== 'string' || model.length === 0))
+      throw new Error(`${label}.models must be a non-empty list of model ids or names`)
+    if (group.kind !== undefined && (typeof group.kind !== 'string' || group.kind.length === 0))
+      throw new Error(`${label}.kind must be a non-empty string when given`)
+    if (group.page !== undefined && (!Number.isInteger(group.page) || (group.page as number) < 1))
+      throw new Error(`${label}.page must be a positive integer page number`)
+    if (group.rect !== undefined) {
+      if (!Array.isArray(group.rect) || group.rect.length !== 4 ||
+          group.rect.some(number => typeof number !== 'number' || !Number.isFinite(number)) ||
+          (group.rect[0] as number) < 0 || (group.rect[1] as number) < 0 ||
+          (group.rect[2] as number) <= 0 || (group.rect[3] as number) <= 0)
+        throw new Error(`${label}.rect must be [x, y, width, height] in millimetres with positive size`)
+    }
+    args.push('--3d-source', group.source)
+    if (group.kind !== undefined) args.push('--3d-kind', group.kind as string)
+    for (const model of group.models as string[]) args.push('--3d-model', model)
+    if (group.page !== undefined) args.push('--3d-page', String(group.page))
+    if (group.rect !== undefined)
+      args.push('--3d-rect', (group.rect as number[]).map(String).join(','))
+  }
+  return args
+}
+
 /** A PDF export that reached a conclusion. There is no report: a PDF is not read back. */
 const EXPORT_OUTPUT_SCHEMA: Record<string, unknown> = {
   type: 'object',
@@ -721,6 +758,14 @@ export function createPdfExportTool(config: ImportPluginConfig): RawToolDefiniti
     description:
       'Draw a .iaxp drawing onto an A3 landscape PDF sheet fitted to its extents, in a separate process. ' +
       'The product is named after the source unless `out` says otherwise, and an existing file is replaced. ' +
+      'Optionally embed selected 3D models from native IAX 3D data as interactive PRC 3D annotations: pass `threeD` groups, ' +
+      'each naming a .iam/.iamh (Mining), .iaa/.iaah (Architecture), or .iac/.iach (Civil) source and one or more model ' +
+      'ids or names from it. A Mining model is an element id or exact element name (or a geometry/surface id), as returned ' +
+      'by iam_mine_describe; an Architecture/Civil model is a resource id, optionally qualified by `kind` (Architecture: wall, ' +
+      'opening, slab, roof, stair, railing, space, zone, structural_member, column_grid, grid_assembly, curtain_wall; ' +
+      'Civil: tin, grid, route, pipe_network, site, catchment, pressure_network, control_network). Each group becomes one ' +
+      'interactive 3D view, appended as a new A3 page by default or placed on an existing `page` with an optional `rect` in ' +
+      'millimetres from the top-left. The PDF 3D preview renders these models interactively. ' +
       'Answer with the result\'s `link` line copied verbatim. Import a DWG, DXF or PDF first with import_drawing; ' +
       'use describe_drawing to inspect what the sheet will contain.',
     parameters: {
@@ -730,6 +775,41 @@ export function createPdfExportTool(config: ImportPluginConfig): RawToolDefiniti
       properties: {
         source: { type: 'string', description: 'Absolute path to the .iaxp drawing.' },
         out: { type: 'string', description: 'Where to write the .pdf, absolute. Omit it and the product keeps the source\'s directory and stem.' },
+        threeD: {
+          type: 'array',
+          description:
+            'Optional 3D model groups to embed as interactive PRC 3D annotations. Each group selects one or more models from ' +
+            'one native 3D file and becomes one 3D view.',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['source', 'models'],
+            properties: {
+              source: {
+                type: 'string',
+                description: 'Absolute path to a native 3D file: .iam/.iamh (Mining), .iaa/.iaah (Architecture), or .iac/.iach (Civil).',
+              },
+              kind: {
+                type: 'string',
+                description: 'Optional Architecture or Civil resource kind when the model id is not unique across kinds. Mining ignores kind.',
+              },
+              models: {
+                type: 'array',
+                items: { type: 'string' },
+                description: 'Model selectors: a Mining element id or exact element name (or a geometry id), or an Architecture/Civil resource id.',
+              },
+              page: {
+                type: 'integer',
+                description: '1-based existing PDF page to overlay on; omit to append a new page.',
+              },
+              rect: {
+                type: 'array',
+                items: { type: 'number' },
+                description: 'Optional [x, y, width, height] in millimetres from the page top-left; defaults to a 10 mm inset.',
+              },
+            },
+          },
+        },
       },
     },
     output: {
@@ -759,12 +839,13 @@ export function createPdfExportTool(config: ImportPluginConfig): RawToolDefiniti
       const source = requireString(record, 'source', 'export_pdf')
       const out = productPath(record, '.pdf')
       if (out === undefined) throw new Error('export_pdf: source must name a file')
+      const modelArguments = pdf3dArguments(record.threeD)
       // Resolved per call for the same reason the importers are: a build that
       // finishes while the Harness is up is found without a restart.
       const executablePath = resolveImportExecutablePath('drawing', config.toolsDir)
       const outcome: NativeToolProcessOutcome = await runNativeToolProcess({
         executablePath,
-        commandArguments: ['--export-pdf', source, '--out', out],
+        commandArguments: ['--export-pdf', source, '--out', out, ...modelArguments],
         conversionOutputPath: out,
         overwrite: true,
         timeoutMs,

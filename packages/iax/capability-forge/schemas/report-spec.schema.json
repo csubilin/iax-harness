@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "iax.report-spec/1",
   "title": "IAX report specification",
-  "description": "Style, outline and format as DATA. Each rule carries the source it came from and whether it is hard (assertable) or soft (a preference). Two hard rules on one path with different values are a conflict the reader must resolve, never a silent last-one-wins.",
+  "description": "Style, outline and format as DATA. Each rule carries the source it came from and whether it is hard (assertable) or soft (a preference). Two hard rules on one path with different values are a conflict the reader must resolve, never a silent last-one-wins. Materials record the reference files the rules were distilled from, each with the hash of the bytes that were read.",
   "type": "object",
   "required": ["schema", "version", "style", "outline", "format", "legend", "rules"],
   "properties": {
@@ -10,6 +10,31 @@
     "version": {
       "description": "The spec's own version; every generated report names it.",
       "type": ["integer", "string"]
+    },
+    "materials": {
+      "type": "array",
+      "description": "The reference materials this spec was distilled from. A material is evidence, not a packaged input; the capability carries the rules, and these records say where each rule came from.",
+      "items": {
+        "type": "object",
+        "required": ["id", "path", "sha256", "kind", "role"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "A workspace-relative path. capability_distill normalizes it and hashes the file."
+          },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "kind": {
+            "enum": ["design-spec", "presentation", "drawing", "report", "other"]
+          },
+          "role": {
+            "enum": ["template", "requirement", "constraint", "reference"]
+          },
+          "title": { "type": "string", "minLength": 1 }
+        },
+        "additionalProperties": false
+      }
     },
     "style": {
       "type": "object",
@@ -58,11 +83,26 @@
           "source": {
             "type": "string",
             "minLength": 1,
-            "description": "Where this rule came from (a sample, a conversation with a date). A rule with no source is one nobody will dare change."
+            "description": "Where this rule came from (a material and the place inside it, or a conversation with a date). A rule with no source is one nobody will dare change."
+          },
+          "source_ref": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The id of a material this rule was read from. Omitted when the source is a conversation; when present it must name an entry in materials."
           },
           "kind": {
             "enum": ["hard", "soft"],
             "description": "hard can become an assertion; soft is a preference."
+          },
+          "check": {
+            "type": "object",
+            "description": "Verify a hard outline.sections[].order rule against the DOCX artifact with this role.",
+            "required": ["kind", "artifact_role"],
+            "properties": {
+              "kind": { "const": "docx_heading_order" },
+              "artifact_role": { "type": "string", "minLength": 1 }
+            },
+            "additionalProperties": false
           }
         },
         "additionalProperties": false

@@ -300,6 +300,10 @@ const cwd = await ctx.workingDirectory.ensure(exec.agent, exec.signal)
    `acceptance_checks` 曾经能冻结成功，而那条断言从未存在——"验收通过"于是成了一句没人测过的话。
    `specs.*.default` 是相对流程目录的文件；bridge 只写 `workflow.py` 与
    `manifest.json`，`capability_freeze` 会把这些默认规范一起搬进冻结目录。
+   工作区里从用户资料提炼出的 `.iax/specs/<domain>.report.json` 即使 manifest
+   没有声明也会被搬进冻结目录并写成 `specs.report.default`；lock 的
+   `spec_files` 记录它的 sha256，生成的调用 SKILL 指向它，所以下一次运行读的是
+   同一条要求。
    **带 `acceptance_checks` 的 manifest 必须附一份结果才能冻结。** bridge 在写任何
    文件之前，用与运行时相同的受限求值器执行每条断言；任一失败即拒绝并点名 check id。
    结果默认取 `result.json`（先看运行目录，再看这次 run 记录里最新的
@@ -347,6 +351,12 @@ active。状态不由冻结层替调用方猜。
 推导式、属性/下标读取，以及 `all/any/len/sorted/set/sum/min/max/abs/bool/int/float/str/isinstance`
 这些名字；属性调用、导入和 `__` 名字被拒绝。检查失败是 verdict，不是工具错误——
 工作流已经跑完，失败的是验收。同一条断言也是冻结的门控：见上面第 2 步。
+
+工坊冻结报告规范时，manifest 的 `specs.report` 记录相对路径、版本和 SHA-256。运行器在启动工作流之前读取相应文件，校验哈希和版本。缺失、损坏或修改后的规范会拒绝启动，需要修复文件或重新冻结。
+
+显式配置 [DOCX 章节检查](../../capability-forge/README.md#校验-docx-的章节顺序) 的工作流，每次运行需返回恰好一个指定角色的工作区内 DOCX。运行器按顺序读取正文直属段落中的一级标题，识别内置 `Heading1` 样式以及在段落或段落样式中显式设置的大纲级别 0，并折叠标题中的空白。DOCX 上限为 64 MiB，正文和样式 XML 各限 8 MiB。
+
+启用 DOCX 检查时，结果顶层的 `delivery` 给出冻结规范、逐项结果与总判定。成品检查或 `acceptance_checks` 失败都会返回 `ok: false` 和 `delivery.passed: false`，并保留工作流报告与文件供排查。工作流可用独立的报告阶段执行这类检查。其他流程继续在 `acceptance` 查看 JSON 断言的结果。
 
 ## 推不出来的参数：问，不要猜
 

@@ -2,6 +2,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import {
   capabilityAuditTool,
   capabilityCandidatesTool,
+  capabilityDistillTool,
   capabilityFreezeTool,
   capabilityScaffoldTool,
   capabilityValidateTool,
@@ -53,6 +54,7 @@ export function apply(ctx: Context, config: CapabilityPluginConfig = {}): void {
   const definitions: RawToolDefinition[] = [
     capabilityCandidatesTool(config, currentWorkspace),
     capabilityScaffoldTool(config, currentWorkspace),
+    capabilityDistillTool(config, currentWorkspace),
     capabilityValidateTool(config, currentWorkspace),
     capabilityFreezeTool(config, currentWorkspace),
     capabilityAuditTool(config, currentWorkspace),

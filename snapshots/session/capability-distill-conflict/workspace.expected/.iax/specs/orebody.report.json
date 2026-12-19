@@ -1,0 +1,27 @@
+{
+  "schema": "iax.report-spec/1",
+  "version": 1,
+  "style": {},
+  "outline": {},
+  "format": {},
+  "legend": {},
+  "materials": [
+    {
+      "id": "design",
+      "path": "design.txt",
+      "kind": "design-spec",
+      "role": "requirement",
+      "sha256": "e603b90c356027a12813c5d7a7b14393f4d21e6ac18f3e9e23ec9c90e2410155"
+    }
+  ],
+  "rules": [
+    {
+      "scope": "format",
+      "path": "volume.unit",
+      "value": "m3",
+      "source": "Design section 4.2",
+      "source_ref": "design",
+      "kind": "hard"
+    }
+  ]
+}

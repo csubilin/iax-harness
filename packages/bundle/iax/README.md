@@ -35,7 +35,7 @@ The shipped `web` profile template lists this bundle beside `@deepseek-ai/iax-vi
 
 ### What you get
 
-The inserted rows: `iax-brand` (sidebar mark and name), `iax-capability-forge` (the five `capability_*` tools), `iax-app-publisher` (`iam_app_publish` and the `dsh app publish` command), and `iax-algorithm-insights` plus its Client row (the reporter, the outbox, the `algorithm_report` tool, the three commands, the General → Data settings row, and the tool-card report action). The forge's Python half and the publisher's source trees are named by the packaged Desktop through environment variables; a source checkout falls back to the sibling IAX build. The reporter is local-only until a deployment names an endpoint; the Desktop app can set that endpoint and its write-only token from **Application → Shared Insights Host…**.
+The inserted rows: `iax-brand` (sidebar mark and name), `iax-capability-forge` (the six `capability_*` tools), `iax-app-publisher` (`iam_app_publish` and the `dsh app publish` command), and `iax-algorithm-insights` plus its Client row (the reporter, the outbox, the `algorithm_report` tool, the three commands, the General → Data settings row, and the tool-card report action). The forge's Python half and the publisher's source trees are named by the packaged Desktop through environment variables; a source checkout falls back to the sibling IAX build. The reporter is local-only until a deployment names an endpoint; the Desktop app can set that endpoint and its write-only token from **Application → Shared Insights Host…**.
 
 -----
 

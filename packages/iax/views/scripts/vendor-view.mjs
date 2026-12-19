@@ -12,6 +12,7 @@ const SOURCE =
 // their own pages beside their own descriptors.
 const VIEWS = ['IaxDrawingView', 'IaxPdfView']
 const SUFFIXES = ['.html', '.js', '.wasm', '.data']
+const PDF_MODEL_FILES = ['pdf_model_worker.js', 'IaxPdfModelWorker.js', 'IaxPdfModelWorker.wasm']
 
 // Emscripten embeds the build machine's absolute .data path as a cache key and a
 // run-dependency name; the loader resolves the data file relative to the page.
@@ -27,20 +28,17 @@ mkdirSync(target, { recursive: true })
 
 let copied = 0
 let bytes = 0
-for (const view of VIEWS) {
-  for (const suffix of SUFFIXES) {
-    const file = view + suffix
-    const from = join(SOURCE, file)
-    if (!existsSync(from)) {
-      process.stderr.write(`vendor-views: missing ${from}\n`)
-      process.exit(1)
-    }
-    const body = readFileSync(from)
-    if (suffix === '.js') writeFileSync(join(target, file), portable(file, body))
-    else copyFileSync(from, join(target, file))
-    copied += 1
-    bytes += statSync(from).size
+for (const file of [...VIEWS.flatMap(view => SUFFIXES.map(suffix => view + suffix)), ...PDF_MODEL_FILES]) {
+  const from = join(SOURCE, file)
+  if (!existsSync(from)) {
+    process.stderr.write(`vendor-views: missing ${from}\n`)
+    process.exit(1)
   }
+  const body = readFileSync(from)
+  if (file.endsWith('.js')) writeFileSync(join(target, file), portable(file, body))
+  else copyFileSync(from, join(target, file))
+  copied += 1
+  bytes += statSync(from).size
 }
 const pdfjsFrom = join(SOURCE, 'pdfjs')
 const pdfjsTo = join(target, 'pdfjs')

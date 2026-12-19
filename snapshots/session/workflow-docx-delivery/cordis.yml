@@ -1,0 +1,14 @@
+- id: tool-bash
+  disabled: true
+
+- id: tool-pwsh
+  disabled: true
+
+- id: working-directory-context
+  disabled: true
+
+- insert:
+    - id: iam-algorithm-runtime
+      name: ../../../packages/iax/iam/algorithm-runtime/src/index.js
+      config:
+        allowUnsafeExecution: true

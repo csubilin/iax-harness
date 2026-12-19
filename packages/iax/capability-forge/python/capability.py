@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""The CapabilityForge's Python half: candidates, scaffold, validate, freeze, audit.
+"""The CapabilityForge's Python half: candidates, scaffold, distill, validate,
+freeze, audit.
 
 A WORKSHOP, NOT A RUNNER.  This program writes, checks and records capability
 packages; it never executes one.  Execution stays with `iam_workflow_run` in the
@@ -12,6 +13,12 @@ declare step ids and their backward-only requirements, plus the reserved
 `steps` and `resume` inputs; the workflow then runs only the selected steps and
 refuses when a skipped prerequisite's output is neither selected nor carried by
 a resume result.  The forge validates that contract; it does not implement it.
+
+DISTILLING IS NOT FREEZING.  `distill` turns reference materials the user
+showed -- design documents, presentations, drawings -- into a versioned report
+spec of rules, with every rule citing its material and every material hashed.
+`freeze` then carries that spec into the capability package so the next session
+reads the same requirements instead of re-reading the conversation.
 
 Every subcommand prints exactly one JSON object to stdout (ASCII-escaped, so a
 Windows console with a non-UTF-8 code page cannot mangle it) and its human
@@ -30,6 +37,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import copy
 import hashlib
 import json
 import os
@@ -37,6 +45,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from datetime import datetime
 from pathlib import Path
@@ -76,6 +85,12 @@ STAGES = ("ingest", "model", "report")
 # and "resource-id" two different declarations of one thing; the validator can
 # only enforce a closed set, so the set is closed.
 INPUT_KINDS = ("path", "resource-id", "enum", "number", "list", "material-label", "boolean", "text")
+REPORT_SPEC_SCHEMA = "iax.report-spec/1"
+SPEC_RULE_SCOPES = ("style", "outline", "format", "legend")
+SPEC_RULE_KINDS = ("hard", "soft")
+MATERIAL_KINDS = ("design-spec", "presentation", "drawing", "report", "other")
+MATERIAL_ROLES = ("template", "requirement", "constraint", "reference")
+MATERIAL_SHA256 = re.compile(r"[0-9a-f]{64}")
 RESERVED_MANIFEST_KEYS = ("workflow_version", "name", "entry", "provenance",
                           "source_sha256", "confirmed_from_run", "acceptance_evidence")
 LOCK_TIMEOUT_SECONDS = 60.0
@@ -84,26 +99,25 @@ LOCK_STALE_SECONDS = 3600.0
 
 def _lock_started(lock):
     try:
+        modified = lock.stat().st_mtime
+    except OSError:
+        return None
+    # Opening a live owner's file can prevent its removal on Windows.
+    if time.time() - modified <= LOCK_STALE_SECONDS:
+        return modified
+    try:
         owner = json.loads((lock / "owner.json").read_text(encoding="utf-8"))
         started = owner.get("started") if isinstance(owner, dict) else None
         if isinstance(started, (int, float)):
             return float(started)
     except (OSError, ValueError):
         pass
-    try:
-        return lock.stat().st_mtime
-    except OSError:
-        return None
+    return modified
 
 
 @contextlib.contextmanager
 def workspace_lock(workspace, purpose, timeout=LOCK_TIMEOUT_SECONDS):
-    """The same lock the bridge and the publisher use, around a forge freeze.
-
-    The forge calls the bridge with --lock-held inside this section; the bridge
-    uses the same directory as its own direct-freeze lock, so two sessions cannot
-    interleave the target draft, lock file, skill and active marker.
-    """
+    """Serialize spec updates and freezes with bridge freezes and app publication."""
     root = Path(workspace).resolve()
     locks = (root / ".iax" / "locks").resolve()
     if not locks.is_relative_to(root):
@@ -531,7 +545,8 @@ def _validate_placeholders(manifest, add):
             check("manifest.acceptance[%d]" % position, rule)
 
 
-def validate_manifest(manifest, workflow, base_dir, strict=False, spec_root=None):
+def validate_manifest(manifest, workflow, base_dir, strict=False, spec_root=None,
+                      spec_fallback_root=None):
     """One rule, one finding.
 
     THE ORDER IS THE TABLE IN THE REQUIREMENTS, because a caller correcting a
@@ -701,13 +716,21 @@ def validate_manifest(manifest, workflow, base_dir, strict=False, spec_root=None
                 elif Path(default).is_absolute():
                     add(_finding("specs.*.default", "error", where,
                                  "default must be relative to the workflow directory"))
-                elif not _inside(spec_base, spec_base / default):
-                    add(_finding("specs.*.default", "error", where,
-                                 "default escapes the workflow directory"))
-                elif not (spec_base / default).is_file():
-                    add(_finding("specs.*.default", "error", where,
-                                 "default names a file that does not exist: %s"
-                                 % (spec_base / default)))
+                else:
+                    candidate = (spec_base / default).resolve()
+                    fallback = None
+                    if spec_fallback_root is not None:
+                        fallback = (Path(spec_fallback_root) / default).resolve()
+                    if not _inside(spec_base, candidate) and not (
+                            fallback is not None
+                            and _inside(spec_fallback_root, fallback)):
+                        add(_finding("specs.*.default", "error", where,
+                                     "default escapes the workflow directory"))
+                    elif not candidate.is_file() and not (
+                            fallback is not None and fallback.is_file()):
+                        add(_finding("specs.*.default", "error", where,
+                                     "default names a file that does not exist: %s"
+                                     % candidate))
 
     workflow_file = Path(workflow) if workflow is not None else None
     if manifest.get("source_sha256") is not None:
@@ -747,6 +770,295 @@ def validate_manifest(manifest, workflow, base_dir, strict=False, spec_root=None
                          "no named deliverable cannot say what it produced"))
 
     return _upgrade(findings, strict)
+
+
+def _contains_placeholder(value):
+    """True when any string inside a rule value is still a template placeholder."""
+    if isinstance(value, str):
+        return _is_placeholder(value)
+    if isinstance(value, list):
+        return any(_contains_placeholder(item) for item in value)
+    if isinstance(value, dict):
+        return any(_contains_placeholder(item) for item in value.values())
+    return False
+
+
+def validate_report_spec(document, workspace=None, where="specs.report",
+                         require_materials=False, known_material_ids=()):
+    """Check sections, source references, material hashes, and hard-rule agreement.
+
+    An incremental submission can cite material ids from the validated saved spec.
+    """
+    findings = []
+    add = findings.append
+    if not isinstance(document, dict):
+        add(_finding("specs.report.object", "error", where,
+                     "a report spec must be a JSON object"))
+        return findings
+
+    if document.get("schema") != REPORT_SPEC_SCHEMA:
+        add(_finding("specs.report.schema", "error", "%s.schema" % where,
+                     'schema must be "%s"; got %r'
+                     % (REPORT_SPEC_SCHEMA, document.get("schema"))))
+    version = document.get("version")
+    if isinstance(version, bool) or not isinstance(version, (int, str)) or version == "":
+        add(_finding("specs.report.version", "error", "%s.version" % where,
+                     "version must be a non-empty integer or string; a spec with no "
+                     "version cannot be attributed"))
+    for section in SPEC_RULE_SCOPES:
+        if not isinstance(document.get(section), dict):
+            add(_finding("specs.report.section", "error", "%s.%s" % (where, section),
+                         "%s must be an object; a rule names its scope" % section))
+
+    materials = document.get("materials")
+    material_ids = set()
+    if materials is not None:
+        if not isinstance(materials, list):
+            add(_finding("specs.report.materials", "error", "%s.materials" % where,
+                         "materials must be a list of the reference files that were read"))
+            materials = []
+        else:
+            for position, material in enumerate(materials, 1):
+                item_where = "%s.materials[%d]" % (where, position)
+                if not isinstance(material, dict):
+                    add(_finding("specs.report.materials", "error", item_where,
+                                 "each material must be an object"))
+                    continue
+                identifier = material.get("id")
+                if not _nonempty_string(identifier):
+                    add(_finding("specs.report.materials", "error", "%s.id" % item_where,
+                                 "a material needs a non-empty id; rules cite it"))
+                elif identifier in material_ids:
+                    add(_finding("specs.report.materials", "error", "%s.id" % item_where,
+                                 "material id %r is repeated; a source would be "
+                                 "ambiguous" % identifier))
+                else:
+                    material_ids.add(identifier)
+                for field in ("path", "sha256", "kind", "role"):
+                    if not _nonempty_string(material.get(field)):
+                        add(_finding("specs.report.materials", "error",
+                                     "%s.%s" % (item_where, field),
+                                     "a material needs a non-empty %s" % field))
+                kind = material.get("kind")
+                if _nonempty_string(kind) and kind not in MATERIAL_KINDS:
+                    add(_finding("specs.report.materials", "error",
+                                 "%s.kind" % item_where,
+                                 "kind %r is not one of %s"
+                                 % (kind, ", ".join(MATERIAL_KINDS))))
+                role = material.get("role")
+                if _nonempty_string(role) and role not in MATERIAL_ROLES:
+                    add(_finding("specs.report.materials", "error",
+                                 "%s.role" % item_where,
+                                 "role %r is not one of %s"
+                                 % (role, ", ".join(MATERIAL_ROLES))))
+                digest = material.get("sha256")
+                if _nonempty_string(digest) and not MATERIAL_SHA256.fullmatch(digest):
+                    add(_finding("specs.report.materials", "error",
+                                 "%s.sha256" % item_where,
+                                 "sha256 must be 64 lowercase hexadecimal characters"))
+                path_value = material.get("path")
+                if workspace is not None and _nonempty_string(path_value):
+                    source = Path(path_value)
+                    resolved = source if source.is_absolute() else Path(workspace) / source
+                    if not _inside(workspace, resolved):
+                        add(_finding("specs.report.materials", "error",
+                                     "%s.path" % item_where,
+                                     "material path escapes the workspace: %s"
+                                     % path_value))
+                    elif resolved.is_file():
+                        actual = _sha256(resolved)
+                        if _nonempty_string(digest) and actual != digest:
+                            add(_finding("specs.report.materials", "error",
+                                         "%s.sha256" % item_where,
+                                         "the recorded sha256 is not the file's; the "
+                                         "rule would cite bytes that were not read"))
+                    elif require_materials:
+                        add(_finding("specs.report.materials", "error",
+                                     "%s.path" % item_where,
+                                     "there is no material at %s" % resolved))
+                    else:
+                        add(_finding("specs.report.materials", "warning",
+                                     "%s.path" % item_where,
+                                     "the material is not present, so its hash cannot "
+                                     "be re-verified: %s" % resolved))
+
+    rules = document.get("rules")
+    if not isinstance(rules, list) or not rules:
+        add(_finding("specs.report.rules", "error", "%s.rules" % where,
+                     "rules must be a non-empty list; a spec that learned no rule "
+                     "would let the next run reproduce the old mistake"))
+        rules = []
+    hard_rules = 0
+    hard_values = {}
+    for position, rule in enumerate(rules, 1):
+        item_where = "%s.rules[%d]" % (where, position)
+        if not isinstance(rule, dict):
+            add(_finding("specs.report.rule", "error", item_where,
+                         "each rule must be an object"))
+            continue
+        for field in ("scope", "path", "source", "kind"):
+            if not _nonempty_string(rule.get(field)):
+                add(_finding("specs.report.rule", "error", "%s.%s" % (item_where, field),
+                             "a rule needs a non-empty %s" % field))
+        if "value" not in rule:
+            add(_finding("specs.report.rule", "error", "%s.value" % item_where,
+                         "a rule needs a value; a preference with no value cannot be "
+                         "applied or checked"))
+        scope = rule.get("scope")
+        if _nonempty_string(scope) and scope not in SPEC_RULE_SCOPES:
+            add(_finding("specs.report.rule", "error", "%s.scope" % item_where,
+                         "scope %r is not one of %s"
+                         % (scope, ", ".join(SPEC_RULE_SCOPES))))
+        kind = rule.get("kind")
+        if _nonempty_string(kind) and kind not in SPEC_RULE_KINDS:
+            add(_finding("specs.report.rule", "error", "%s.kind" % item_where,
+                         "kind %r must be hard or soft" % (kind,)))
+        source = rule.get("source")
+        if _nonempty_string(source) and _is_placeholder(source):
+            add(_finding("specs.report.placeholder", "error", "%s.source" % item_where,
+                         "source is still a placeholder; name the material and the "
+                         "place inside it, or say which conversation it came from"))
+        if _contains_placeholder(rule.get("value")):
+            add(_finding("specs.report.placeholder", "error", "%s.value" % item_where,
+                         "value is still a placeholder; fill the real requirement"))
+        if "check" in rule:
+            check = rule["check"]
+            headings = rule.get("value")
+            if (not isinstance(check, dict) or set(check) != {"kind", "artifact_role"}
+                    or check["kind"] != "docx_heading_order"
+                    or not _nonempty_string(check["artifact_role"]) or kind != "hard"
+                    or scope != "outline" or rule.get("path") != "sections[].order"
+                    or not isinstance(headings, list) or not headings
+                    or not all(_nonempty_string(heading) for heading in headings)):
+                add(_finding("specs.report.check", "error", "%s.check" % item_where,
+                             "docx_heading_order requires an artifact_role and a hard "
+                             "outline.sections[].order rule with a list of heading texts"))
+        reference = rule.get("source_ref")
+        if reference is not None:
+            if not _nonempty_string(reference):
+                add(_finding("specs.report.source", "error",
+                             "%s.source_ref" % item_where,
+                             "source_ref must be a material id when present"))
+            elif reference not in material_ids and reference not in known_material_ids:
+                add(_finding("specs.report.source", "error",
+                             "%s.source_ref" % item_where,
+                             "source_ref %r does not name a declared material; a rule "
+                             "must cite a source the spec carries" % reference))
+        if kind == "hard":
+            hard_rules += 1
+            path = rule.get("path")
+            if not _nonempty_string(scope) or not _nonempty_string(path):
+                continue
+            key = (scope, path)
+            value_key = json.dumps(rule.get("value"), sort_keys=True, ensure_ascii=False)
+            previous_value, previous_source = hard_values.setdefault(key, (value_key, source))
+            if previous_value != value_key:
+                add(_finding("specs.report.conflict", "error",
+                             "%s.value" % item_where,
+                             "hard rules for %s.%s disagree (%r says %s, %r says %s). "
+                             "Review both sources and choose a value before replacing the spec."
+                             % (scope, path, previous_source, previous_value, source, value_key)))
+    if rules and hard_rules == 0:
+        add(_finding("specs.report.rules", "warning", "%s.rules" % where,
+                     "no hard rule: every rule is a preference, so nothing can be "
+                     "enforced"))
+    return findings
+
+
+def _prepare_report_spec(document, workspace):
+    """Resolve each material to a workspace-relative path and its real hash.
+
+    THE HASH IS COMPUTED, NOT BELIEVED.  A stated hash that differs from the file
+    is a finding rather than a value to overwrite silently: that hash is the
+    evidence the rule was distilled from those exact bytes.  A path outside the
+    workspace is refused for the same reason every other path here is -- a
+    capability may not cite something the user did not place in their workspace.
+    """
+    prepared = copy.deepcopy(document)
+    findings = []
+    materials = prepared.get("materials") if isinstance(prepared, dict) else None
+    if not isinstance(materials, list):
+        return prepared, findings
+    for position, material in enumerate(materials, 1):
+        if not isinstance(material, dict):
+            continue
+        value = material.get("path")
+        if not _nonempty_string(value):
+            continue
+        source = Path(value)
+        resolved = source if source.is_absolute() else workspace / source
+        item_where = "specs.report.materials[%d]" % position
+        if not _inside(workspace, resolved):
+            findings.append(_finding("specs.report.materials", "error",
+                                     "%s.path" % item_where,
+                                     "material path escapes the workspace: %s" % value))
+            continue
+        if not resolved.is_file():
+            findings.append(_finding("specs.report.materials", "error",
+                                     "%s.path" % item_where,
+                                     "there is no material at %s" % resolved))
+            continue
+        actual = _sha256(resolved)
+        stated = material.get("sha256")
+        if _nonempty_string(stated) and stated != actual:
+            findings.append(_finding("specs.report.materials", "error",
+                                     "%s.sha256" % item_where,
+                                     "the stated sha256 is not the file's; the rule "
+                                     "would cite bytes that were not read"))
+        material["sha256"] = actual
+        material["path"] = resolved.relative_to(workspace).as_posix()
+    return prepared, findings
+
+
+def _merge_report_spec(existing, addition):
+    """Merge validated specs and retain competing hard rules for validation."""
+    merged = copy.deepcopy(existing)
+    for section in SPEC_RULE_SCOPES:
+        merged[section].update(addition[section])
+
+    materials = {material["id"]: material for material in existing.get("materials") or []}
+    findings = []
+    for position, material in enumerate(addition.get("materials") or [], 1):
+        identifier = material["id"]
+        previous = materials.get(identifier)
+        if previous and (previous["path"], previous["sha256"]) != (
+                material["path"], material["sha256"]):
+            findings.append(_finding("specs.report.materials", "error",
+                                     "specs.report.materials[%d].id" % position,
+                                     "material id %r already cites %r (%s). Use a new id for "
+                                     "%r (%s)." % (identifier, previous["path"], previous["sha256"],
+                                                  material["path"], material["sha256"])))
+            continue
+        materials[identifier] = material
+    if materials:
+        merged["materials"] = list(materials.values())
+    else:
+        merged.pop("materials", None)
+
+    rules = {}
+    for rule in existing["rules"] + addition["rules"]:
+        if rule["kind"] == "hard":
+            key = ("hard", json.dumps(rule, sort_keys=True, ensure_ascii=False))
+        else:
+            key = ("soft", rule["scope"], rule["path"])
+        rules[key] = rule
+    merged["rules"] = list(rules.values())
+    return merged, findings
+
+
+def _write_distilled_spec(path, document):
+    """Publish a complete version in one replacement, including on Windows."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n", dir=path.parent,
+                                     prefix=".%s." % path.name, delete=False) as handle:
+        temporary = Path(handle.name)
+        try:
+            json.dump(document, handle, ensure_ascii=False, indent=2)
+            handle.write("\n")
+            handle.close()
+            os.replace(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
 
 
 def _upgrade(findings, strict):
@@ -940,10 +1252,62 @@ def resolve_validate_path(path, workspace=None):
     return resolved
 
 
+def _workspace_beside(directory):
+    """The workspace a workflow directory sits in, when it sits in one.
+
+    `capability_validate` may be handed a workflow inside `<workspace>/.iax/
+    workflows`; that workspace is what a relative material path in a report spec
+    is resolved against.  A fixture somewhere else has no workspace, and the
+    material files are then checked only structurally by the caller.
+    """
+    directory = Path(directory).resolve()
+    if directory.parent.name == "workflows" and directory.parent.parent.name == ".iax":
+        return directory.parent.parent.parent
+    return None
+
+
+def _declared_report_spec(manifest, base_dir, fallback_dir=None):
+    """The report spec a manifest declares, read without guessing its path.
+
+    `fallback_dir` is the existing package a re-freeze replaces.  A manifest
+    copied from that package names its spec relative to the package, not to
+    wherever the caller put the manifest; without the fallback a versioned
+    re-freeze would lose the spec it is supposed to carry forward.
+    """
+    specs = manifest.get("specs") if isinstance(manifest, dict) else None
+    declaration = specs.get("report") if isinstance(specs, dict) else None
+    default = declaration.get("default") if isinstance(declaration, dict) else None
+    if not isinstance(default, str) or not default:
+        return None
+    candidates = [(Path(base_dir) / default).resolve()]
+    if fallback_dir is not None:
+        candidates.append((Path(fallback_dir) / default).resolve())
+    for path in candidates:
+        if path.is_relative_to(Path(base_dir).resolve()):
+            root = Path(base_dir)
+        elif fallback_dir is not None:
+            root = Path(fallback_dir)
+        else:
+            continue
+        if not _inside(root, path) or not path.is_file():
+            continue
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+    return None
+
+
 def command_validate(options):
     target = resolve_validate_path(options.path, options.workspace)
     manifest, workflow, directory = _workflow_of(target)
-    findings = validate_manifest(manifest, workflow, directory, options.strict)
+    findings = validate_manifest(manifest, workflow, directory)
+    declared = _declared_report_spec(manifest, directory)
+    if isinstance(declared, dict):
+        boundary = workspace_of(options.workspace) if options.workspace \
+            else _workspace_beside(directory)
+        findings += validate_report_spec(declared, boundary, "manifest.specs.report")
+    findings = _upgrade(findings, options.strict)
     errors = _errors(findings)
     sys.stderr.write("capability-forge: %d error(s), %d warning(s)\n"
                      % (len(errors), len(findings) - len(errors)))
@@ -951,6 +1315,92 @@ def command_validate(options):
         sys.stderr.write("  %s %s: %s\n"
                          % (finding["severity"], finding["where"], finding["message"]))
     return {"ok": not errors, "findings": findings}, (1 if errors else 0)
+
+
+# --------------------------------------------------------------------------
+# distill
+# --------------------------------------------------------------------------
+
+def command_distill(options):
+    """Save a versioned report spec with verified hashes for supplied materials.
+
+    A conflicting incremental submission leaves the saved version available.
+    """
+    name = options.name
+    if not CAPABILITY_NAME.fullmatch(name):
+        raise RuntimeError("name must match %s" % CAPABILITY_NAME.pattern)
+    workspace = workspace_of(options.workspace)
+    if options.spec == "-":
+        try:
+            document = json.loads(sys.stdin.read())
+        except ValueError as error:
+            raise RuntimeError("--spec - is not JSON: %s" % error) from error
+    else:
+        spec_path = Path(options.spec)
+        if not spec_path.is_absolute():
+            spec_path = workspace / spec_path
+        _check_inside(workspace, spec_path, "the spec")
+        document = _read_json(spec_path, "the spec")
+    if not isinstance(document, dict):
+        raise RuntimeError("the spec must be a JSON object")
+
+    target = workspace / ".iax" / "specs" / ("%s.report.json" % name)
+    _check_inside(workspace, target, "the report spec")
+    existing = None
+    known_material_ids = set()
+    if target.is_file() and options.merge:
+        existing = _read_json(target, "the existing report spec")
+        if not isinstance(existing, dict):
+            raise RuntimeError("the existing report spec at %s is not a JSON object" % target)
+        existing_findings = validate_report_spec(existing, workspace, "specs.report")
+        if _errors(existing_findings):
+            return {"ok": False, "findings": existing_findings,
+                    "refused": "the existing report spec does not hold; repair it or "
+                               "pass --replace to write a new one"}, 1
+        existing_version = existing.get("version")
+        if isinstance(existing_version, bool) or not isinstance(existing_version, int):
+            return {"ok": False, "findings": existing_findings,
+                    "refused": "the existing report spec version is not an integer; "
+                               "pass --replace to write a new version"}, 1
+        known_material_ids = {material["id"] for material in existing.get("materials") or []}
+
+    prepared, findings = _prepare_report_spec(document, workspace)
+    findings += validate_report_spec(prepared, workspace, "specs.report",
+                                     require_materials=True, known_material_ids=known_material_ids)
+    if _errors(findings):
+        return {"ok": False, "findings": findings,
+                "refused": "the distilled spec does not hold; fix the findings and "
+                           "call capability_distill again"}, 1
+
+    merge_findings = []
+    merged = existing is not None
+    if merged:
+        document, merge_findings = _merge_report_spec(existing, prepared)
+        document["version"] = existing_version + 1
+    else:
+        version = prepared.get("version")
+        if isinstance(version, bool) or not isinstance(version, int) or version < 1:
+            return {"ok": False,
+                    "refused": "a new report spec needs an integer version of at "
+                               "least 1"}, 1
+        document = prepared
+
+    findings = merge_findings + validate_report_spec(document, workspace, "specs.report")
+    if _errors(findings):
+        return {"ok": False, "findings": findings,
+                "refused": "the merged spec does not hold; fix the findings and "
+                           "call capability_distill again"}, 1
+    _write_distilled_spec(target, document)
+    rules = document.get("rules") or []
+    return {"ok": True,
+            "path": target.relative_to(workspace).as_posix(),
+            "version": document.get("version"),
+            "merged": merged,
+            "rules": {"hard": sum(1 for rule in rules if rule.get("kind") == "hard"),
+                      "total": len(rules)},
+            "materials": [material.get("id")
+                          for material in document.get("materials") or []
+                          if isinstance(material, dict)]}, 0
 
 
 # --------------------------------------------------------------------------
@@ -1038,22 +1488,31 @@ def _spec_versions(workspace, name):
     return found, unreadable
 
 
-def _spec_defaults(manifest, spec_root, workspace):
+def _spec_defaults(manifest, spec_root, workspace, fallback_root=None):
     """The bytes of every `specs.*.default` file, keyed by its relative path.
 
     READ BEFORE THE TARGET MOVES.  Freezing a scaffold moves the whole directory
     aside; a spec that lives beside the manifest would be unreadable afterwards.
     The bridge copies workflow.py and manifest.json from the RUN, so the forge is
     the only half that can carry these files into the frozen directory.
+
+    `fallback_root` is the existing package on a re-freeze.  A manifest that was
+    copied out of that package names its spec relative to the package; reading
+    only beside the manifest would either lose the spec or refuse the re-freeze.
     """
     specs = manifest.get("specs")
     if not isinstance(specs, dict):
         return {}
     entry = manifest.get("entry", "workflow.py")
-    protected = {(Path(spec_root) / "manifest.json").resolve(),
-                 (Path(spec_root) / "workflow.py").resolve()}
-    if isinstance(entry, str) and entry:
-        protected.add((Path(spec_root) / entry).resolve())
+    roots = [Path(spec_root)]
+    if fallback_root is not None:
+        roots.append(Path(fallback_root))
+    protected = set()
+    for root in roots:
+        protected.add((root / "manifest.json").resolve())
+        protected.add((root / "workflow.py").resolve())
+        if isinstance(entry, str) and entry:
+            protected.add((root / entry).resolve())
     files = {}
     for key, declaration in specs.items():
         if not isinstance(declaration, dict):
@@ -1067,6 +1526,10 @@ def _spec_defaults(manifest, spec_root, workspace):
                 "the spec default %r writes into versions/, which is reserved for "
                 "frozen history" % relative)
         source = (Path(spec_root) / relative).resolve()
+        if not source.is_file() and fallback_root is not None:
+            fallback = (Path(fallback_root) / relative).resolve()
+            if fallback.is_file():
+                source = fallback
         if source in protected:
             raise RuntimeError(
                 "the spec default %r names the manifest or program; copying it after "
@@ -1077,6 +1540,53 @@ def _spec_defaults(manifest, spec_root, workspace):
         except OSError as error:
             raise RuntimeError("could not read the spec default %r at %s: %s"
                                % (key, source, error)) from error
+    return files
+
+
+def _spec_version_value(value):
+    """A comparable spec version, or None when it is not one we can order."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str):
+        match = SEMVER.fullmatch(value)
+        if match:
+            return tuple(int(part) for part in match.groups())
+    return None
+
+
+def _spec_version_newer(left, right):
+    """True only when two versions of the same shape can be ordered."""
+    if isinstance(left, int) and isinstance(right, int):
+        return left > right
+    if isinstance(left, tuple) and isinstance(right, tuple):
+        return left > right
+    return False
+
+
+def _workspace_spec_files(workspace, name):
+    """Readable workspace specs by kind, with bytes and hashes.
+
+    THE WORKSPACE SPEC IS THE ONE THE MODEL DISTILLED.  Scaffold writes a
+    default at `<name>.report.json` and a stage-less capability finds it through
+    `_spec_names`; freeze carries these files into the package so a capability
+    doesn't depend on the machine that happened to hold `.iax/specs`.
+    """
+    files = {}
+    for kind in ("report", "figure", "legend"):
+        path = _spec_path(workspace, name, kind)
+        if not path.is_file():
+            continue
+        try:
+            contents = path.read_bytes()
+            document = json.loads(contents.decode("utf-8"))
+        except (OSError, ValueError, UnicodeDecodeError):
+            continue
+        if not isinstance(document, dict):
+            continue
+        files[kind] = {"path": path, "document": document, "contents": contents,
+                       "sha256": hashlib.sha256(contents).hexdigest()}
     return files
 
 
@@ -1129,6 +1639,7 @@ def _capability_skill(manifest, lock):
     required = [item for item in inputs.get("required") or [] if isinstance(item, dict)]
     optional = [item for item in inputs.get("optional") or [] if isinstance(item, dict)]
     steps = [step for step in manifest.get("steps") or [] if isinstance(step, dict)]
+    specs = manifest.get("specs") if isinstance(manifest.get("specs"), dict) else {}
 
     def input_line(item):
         def clause(value):
@@ -1151,7 +1662,8 @@ def _capability_skill(manifest, lock):
         "---",
         "name: %s" % json.dumps(_skill_name(name), ensure_ascii=False),
         "description: %s" % json.dumps(
-            "%s — 已冻结能力的调用说明 / how to call a frozen capability." % title,
+            "%s — 已冻结能力的调用说明与随包规范 / how to call a frozen capability and "
+            "the specifications it carries." % title,
             ensure_ascii=False),
         'generated_by: "iam-capability-forge"',
         "capability_version: %s" % json.dumps(version),
@@ -1211,6 +1723,35 @@ def _capability_skill(manifest, lock):
         "For a partial run, `arguments.steps` selects steps; a skipped prerequisite's "
         "products must come from `arguments.resume`, or the run refuses and names the "
         "missing step.",
+        "",
+        "## 规范 / Specifications",
+        "",
+        "交付前先读这些随能力冻结的规范；它们来自用户提供的参考资料，硬规则是约束，软规则是偏好。",
+        "Read these specifications frozen with the capability; they were distilled from the "
+        "user's reference materials. Hard rules are constraints, soft rules are preferences.",
+        "",
+    ])
+    if specs:
+        for kind, declaration in specs.items():
+            if not isinstance(declaration, dict):
+                continue
+            default = declaration.get("default")
+            if not isinstance(default, str) or not default:
+                continue
+            line = "- `%s`: `.iax/workflows/%s/%s`" % (kind, name, default)
+            if "version" in declaration:
+                line += "（version `%s`）" % declaration["version"]
+            lines.append(line)
+    else:
+        lines.append("- none / 无：按 manifest 的 `acceptance` 交付。 / No specification "
+                     "travels with this capability; deliver by the manifest's acceptance.")
+    lines.extend([
+        "",
+        "材料之间冲突时先问用户，不要自行取舍；规范与 manifest 的 `acceptance_checks` 冲突时，"
+        "以可执行断言为准并重新固化。",
+        "When materials disagree, ask the user instead of choosing silently; when a spec "
+        "conflicts with `acceptance_checks`, the executable assertion wins and the "
+        "capability should be re-frozen.",
         "",
         "## 结果 / Result",
         "",
@@ -1315,7 +1856,8 @@ def command_freeze(options):
     # package, which is the manifest's directory (or the scaffold the caller is
     # freezing over, for a manifest passed on stdin).
     spec_root = target if options.manifest == "-" else manifest_path.parent
-    findings = validate_manifest(manifest, program, run_directory, spec_root=spec_root)
+    findings = validate_manifest(manifest, program, run_directory, spec_root=spec_root,
+                                 spec_fallback_root=target)
     errors = _errors(findings)
     if errors:
         sys.stderr.write("capability-forge: refusing to freeze a contract that does not "
@@ -1324,7 +1866,78 @@ def command_freeze(options):
                 "refused": "freezing a contract that does not hold would freeze the "
                            "mistake into the contract"}, 1
 
-    spec_files = _spec_defaults(manifest, spec_root, workspace)
+    # READ AND VALIDATE THE SPEC FILES BEFORE THE TARGET MOVES.  `_spec_defaults`
+    # also owns the guard that a default may not overwrite the manifest, the
+    # program or frozen history; it runs before the content checks so that
+    # mistake keeps its own refusal.
+    spec_defaults = _spec_defaults(manifest, spec_root, workspace, target)
+
+    declared_specs = manifest.get("specs") if isinstance(manifest.get("specs"), dict) else {}
+    workspace_specs = _workspace_spec_files(workspace, name)
+
+    # THE LIVE WORKSPACE SPEC WINS WHEN IT IS NEWER.  Re-freezing an older
+    # manifest must not silently restore the rules from before the last
+    # distillation: `capability_distill` bumps the workspace version every time,
+    # and a newer version is the evidence that the user taught the capability
+    # more.  A declared spec with the same or a higher version still wins, so a
+    # deliberate package default is not replaced by a stale scaffold copy.
+    carried_specs = {}
+    for kind, entry in workspace_specs.items():
+        declaration = declared_specs.get(kind)
+        if isinstance(declaration, dict):
+            declared_version = _spec_version_value(declaration.get("version"))
+            workspace_version = _spec_version_value(entry["document"].get("version"))
+            # A DECLARATION WITHOUT A VERSION WINS.  It names a file the author
+            # chose, and the workspace may hold an unrelated scaffold default.
+            # Only a versioned declaration can be shown to be older than the
+            # live spec, which is the re-freeze case this rule exists for.
+            if declared_version is None:
+                continue
+            if workspace_version is None \
+                    or not _spec_version_newer(workspace_version, declared_version):
+                continue
+        carried_specs[kind] = {
+            "default": "%s.%s.json" % (name, kind),
+            "contents": entry["contents"],
+            "version": entry["document"].get("version"),
+        }
+    for kind in carried_specs:
+        declaration = declared_specs.get(kind)
+        default = declaration.get("default") if isinstance(declaration, dict) else None
+        if isinstance(default, str):
+            spec_defaults.pop(default, None)
+
+    # THE LEARNED RULES ARE PART OF THE CONTRACT.  A report spec distilled from
+    # the user's materials is validated before the bridge is called; freezing a
+    # malformed one would let every later run ignore the very requirements the
+    # capability exists to meet.  A missing material is a warning here (the
+    # package may be frozen on another machine); it was an error at distill time.
+    report_spec = None
+    report_where = "workspace specs.report"
+    if "report" in carried_specs:
+        report_spec = workspace_specs["report"]["document"]
+    else:
+        declaration = declared_specs.get("report")
+        default = declaration.get("default") if isinstance(declaration, dict) else None
+        report_bytes = spec_defaults.get(default) if isinstance(default, str) else None
+        if report_bytes is not None:
+            report_where = "manifest.specs.report"
+            try:
+                report_spec = json.loads(report_bytes)
+            except ValueError as error:
+                raise RuntimeError("could not read the report specification %s: %s"
+                                   % (default, error)) from error
+    spec_findings = []
+    if "report" in carried_specs or report_where == "manifest.specs.report":
+        spec_findings += validate_report_spec(report_spec, workspace, report_where)
+    spec_errors = _errors(spec_findings)
+    if spec_errors:
+        sys.stderr.write("capability-forge: refusing to freeze a report spec that does "
+                         "not hold (%d error(s))\n" % len(spec_errors))
+        return {"ok": False, "findings": spec_findings,
+                "refused": "the reference materials were distilled into a spec that "
+                           "does not hold; repair it before freezing, or the capability "
+                           "would ignore the requirements it was made for"}, 1
 
     ignored = [key for key in RESERVED_MANIFEST_KEYS if key in manifest]
     # THE FREEZE IS NOT PUBLICATION YET.  The bridge is told `draft` so the
@@ -1402,7 +2015,7 @@ def command_freeze(options):
     # THE RUN RECORD CARRIES THE PROGRAM, NOT THE PACKAGE.  Put the manifest's
     # spec defaults into the frozen directory before the lock (and the active
     # marker) makes it addressable.
-    for relative, contents in spec_files.items():
+    for relative, contents in spec_defaults.items():
         destination = (target / relative).resolve()
         if not _inside(target, destination):
             raise RuntimeError("the spec default %r escapes the workflow directory"
@@ -1416,8 +2029,52 @@ def command_freeze(options):
                 "could not be written at %s (%s). iam_workflow_run refuses it until "
                 "the package is complete." % (relative, destination, error)) from error
 
+    # A DISTILLED SPEC TRAVELS WITH THE CAPABILITY.  The manifest is not required
+    # to declare it: the model writes the spec into the workspace during
+    # distillation, and this step both copies the bytes and records the
+    # declaration, so the next session (or another machine) reads the same rules.
+    for kind, entry in carried_specs.items():
+        destination = (target / entry["default"]).resolve()
+        if not _inside(target, destination):
+            raise RuntimeError("the carried spec %r escapes the workflow directory"
+                               % entry["default"])
+        # A re-freeze leaves the previous package's files in place (the bridge
+        # archives a copy under versions/ but does not remove them), so the old
+        # spec with this name is expected here.  Overwriting it is the point:
+        # the newer workspace version is what this freeze is adopting.
+        try:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(entry["contents"])
+        except OSError as error:
+            raise RuntimeError(
+                "the workflow is frozen but remains a draft: the distilled spec %r "
+                "could not be written at %s (%s)." % (entry["default"], destination,
+                                                       error)) from error
+
     manifest_path = workspace / ".iax" / "workflows" / name / "manifest.json"
     frozen_manifest = _read_json(manifest_path, "the frozen manifest")
+    frozen_specs = frozen_manifest.get("specs")
+    frozen_specs = frozen_specs if isinstance(frozen_specs, dict) else {}
+    for kind, entry in carried_specs.items():
+        frozen_specs[kind] = {"default": entry["default"],
+                              "version": entry["version"]}
+    if frozen_specs:
+        frozen_manifest["specs"] = frozen_specs
+    frozen_spec_files = {}
+    for kind, declaration in frozen_specs.items():
+        if not isinstance(declaration, dict):
+            continue
+        default = declaration.get("default")
+        if not isinstance(default, str) or not default:
+            continue
+        frozen_path = (target / default).resolve()
+        if not _inside(target, frozen_path) or not frozen_path.is_file():
+            continue
+        frozen_spec_files[kind] = {"path": default,
+                                   "sha256": _sha256(frozen_path)}
+        if kind == "report" and isinstance(report_spec, dict):
+            declaration["version"] = report_spec["version"]
+            declaration["sha256"] = frozen_spec_files[kind]["sha256"]
     versions, versions_error = _algorithm_versions()
     specs, unreadable_specs = _spec_versions(workspace, name)
     lock = {
@@ -1432,6 +2089,7 @@ def command_freeze(options):
         "schemas": {path.name.split(".")[0]: _sha256_16(path)
                     for path in sorted(SCHEMAS.glob("*.schema.json"))},
         "specs": specs,
+        "spec_files": frozen_spec_files,
         "frozen_at": datetime.now().astimezone().isoformat(timespec="seconds"),
     }
     if frozen_manifest.get("acceptance_evidence"):
@@ -1914,6 +2572,30 @@ def command_audit(options):
                                                  "recorded %r"
                                                  % (spec.get("version"), version)))
                         entry["findings"] += 1
+            frozen_specs = lock.get("spec_files")
+            if frozen_specs is not None and not isinstance(frozen_specs, dict):
+                findings.append(_finding("audit.lock", "error", name,
+                                         "lock.spec_files must be an object; the freeze "
+                                         "record is malformed"))
+                entry["findings"] += 1
+            elif isinstance(frozen_specs, dict):
+                for kind, record in frozen_specs.items():
+                    if not isinstance(record, dict):
+                        continue
+                    relative = record.get("path")
+                    digest = record.get("sha256")
+                    if not isinstance(relative, str) or not relative:
+                        continue
+                    frozen_path = (directory / relative).resolve()
+                    if not _inside(directory, frozen_path) or not frozen_path.is_file():
+                        continue
+                    if isinstance(digest, str) and _sha256(frozen_path) != digest:
+                        findings.append(_finding(
+                            "audit.specs", "error", "%s.%s" % (name, kind),
+                            "the frozen spec has changed since the freeze; the rules "
+                            "the capability was frozen with are no longer the rules in "
+                            "the package"))
+                        entry["findings"] += 1
 
         before = len(findings)
         _audit_acceptance(workspace, name, manifest, lock, findings)
@@ -2126,6 +2808,15 @@ def main(argv=None):
     scaffold.add_argument("--force", action="store_true")
     scaffold.set_defaults(handler=command_scaffold)
 
+    distill = verbs.add_parser("distill")
+    distill.add_argument("--name", required=True)
+    distill.add_argument("--spec", required=True,
+                         help="the report spec as a JSON file, or - for stdin")
+    distill.add_argument("--workspace", required=True)
+    distill.add_argument("--replace", dest="merge", action="store_false", default=True,
+                         help="replace the existing spec instead of merging into it")
+    distill.set_defaults(handler=command_distill)
+
     validate = verbs.add_parser("validate")
     validate.add_argument("--path", required=True,
                           help="a workflow directory or manifest.json; a relative path is "
@@ -2163,8 +2854,8 @@ def main(argv=None):
 
     options = parser.parse_args(argv)
     try:
-        if getattr(options, "verb", None) == "freeze" and Path(options.workspace).is_dir():
-            with workspace_lock(options.workspace, "freeze"):
+        if options.verb in ("distill", "freeze") and Path(options.workspace).is_dir():
+            with workspace_lock(options.workspace, options.verb):
                 document, code = options.handler(options)
         else:
             document, code = options.handler(options)

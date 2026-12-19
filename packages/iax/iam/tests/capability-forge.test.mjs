@@ -71,6 +71,27 @@ function contract(overrides = {}) {
   return { ...CONTRACT, ...overrides }
 }
 
+/** A report spec with one hard rule, valid for distill and declare. */
+function reportSpec(overrides = {}) {
+  return {
+    schema: 'iax.report-spec/1',
+    version: 1,
+    style: {},
+    outline: {},
+    format: {},
+    legend: { groups: [], others_label: null },
+    materials: [],
+    rules: [{
+      scope: 'format',
+      path: 'volume.display',
+      value: { unit: 'Mm3', decimals: 2 },
+      source: 'template default',
+      kind: 'hard',
+    }],
+    ...overrides,
+  }
+}
+
 /** A workflow directory with one manifest and one program. */
 function workflowAt(base, label, manifest, program = 'def run(**kwargs):\n    return {}\n') {
   const directory = join(base, label)
@@ -163,11 +184,12 @@ describe('the plugin as a bundle', () => {
     }
   })
 
-  test('registers five tools, and no tool can execute a capability', () => {
+  test('registers six tools, and no tool can execute a capability', () => {
     const tools = mount()
     assert.deepEqual([...tools.registered.keys()].sort(), [
       'capability_audit',
       'capability_candidates',
+      'capability_distill',
       'capability_freeze',
       'capability_scaffold',
       'capability_validate',
@@ -439,6 +461,405 @@ describe('scaffold', () => {
       }
       assert.equal(template.schema, schema.$id)
     }
+  })
+
+  test('distill records material hashes and writes a report spec', async () => {
+    const workspace = mkdtemp('forge-')
+    mkdirSync(join(workspace, 'docs'), { recursive: true })
+    const design = join(workspace, 'docs', 'design.md')
+    const review = join(workspace, 'docs', 'review.pptx')
+    writeFileSync(design, '# design\n')
+    writeFileSync(review, 'pptx-bytes')
+    const tools = mount({ workspace })
+    const { value, text } = await call(tools, 'capability_distill', {
+      name: 'orebody',
+      workspace,
+      spec: reportSpec({
+        materials: [
+          { id: 'design', path: 'docs/design.md', kind: 'design-spec', role: 'requirement' },
+          { id: 'review', path: 'docs/review.pptx', kind: 'presentation', role: 'template' },
+        ],
+        rules: [
+          {
+            scope: 'format', path: 'volume.display', value: { unit: 'Mm3', decimals: 2 },
+            source: '设计说明书 4.2 节', source_ref: 'design', kind: 'hard',
+          },
+          {
+            scope: 'style', path: 'heading1', value: { font_cn: '黑体', size_pt: 14 },
+            source: '汇报 PPT 第 3 页', source_ref: 'review', kind: 'hard',
+          },
+        ],
+      }),
+    })
+    assert.equal(value.ok, true)
+    assert.equal(value.version, 1)
+    assert.deepEqual(value.rules, { hard: 2, total: 2 })
+    assert.deepEqual(value.materials, ['design', 'review'])
+    assert.match(text, /distilled: \.iax\/specs\/orebody\.report\.json/)
+    const spec = JSON.parse(readFileSync(
+      join(workspace, '.iax', 'specs', 'orebody.report.json'), 'utf8'))
+    assert.equal(spec.materials[0].sha256,
+      createHash('sha256').update('# design\n').digest('hex'))
+    assert.equal(spec.materials[1].sha256,
+      createHash('sha256').update('pptx-bytes').digest('hex'))
+    assert.equal(spec.rules[0].source_ref, 'design')
+  })
+
+  test('distill merges new rules and refuses an untraceable or conflicting rule', async () => {
+    const workspace = mkdtemp('forge-')
+    mkdirSync(join(workspace, 'docs'), { recursive: true })
+    writeFileSync(join(workspace, 'docs', 'a.md'), 'a')
+    writeFileSync(join(workspace, 'docs', 'b.md'), 'b')
+    const tools = mount({ workspace })
+    const rule = (path, value, source, reference, kind = 'hard') => ({
+      scope: 'format', path, value, source, source_ref: reference, kind,
+    })
+    await call(tools, 'capability_distill', {
+      name: 'orebody',
+      workspace,
+      spec: reportSpec({
+        materials: [
+          { id: 'a', path: 'docs/a.md', kind: 'design-spec', role: 'requirement' },
+        ],
+        rules: [rule('volume.display', { unit: 'Mm3' }, '设计说明书 1 节', 'a')],
+      }),
+    })
+    const merged = await call(tools, 'capability_distill', {
+      name: 'orebody',
+      workspace,
+      spec: reportSpec({
+        version: 9,
+        materials: [
+          { id: 'b', path: 'docs/b.md', kind: 'presentation', role: 'template' },
+        ],
+        rules: [rule('heading1', { font_cn: '黑体' }, '汇报 PPT 2 页', 'b')],
+      }),
+    })
+    assert.equal(merged.value.ok, true)
+    assert.equal(merged.value.version, 2)
+    const spec = JSON.parse(readFileSync(
+      join(workspace, '.iax', 'specs', 'orebody.report.json'), 'utf8'))
+    assert.deepEqual(spec.materials.map((material) => material.id), ['a', 'b'])
+    assert.deepEqual(spec.rules.map((entry) => entry.path), ['volume.display', 'heading1'])
+
+    const untraceable = await call(tools, 'capability_distill', {
+      name: 'orebody',
+      workspace,
+      spec: reportSpec({
+        materials: [],
+        rules: [rule('volume.display', { unit: 'm3' }, 'somewhere', 'ghost')],
+      }),
+    })
+    assert.equal(untraceable.value.ok, false)
+    assert.ok(untraceable.value.findings.some((finding) =>
+      finding.id === 'specs.report.source' && /does not name a declared material/.test(finding.message)))
+
+    const conflict = await call(tools, 'capability_distill', {
+      name: 'orebody',
+      workspace,
+      spec: reportSpec({
+        materials: [],
+        rules: [
+          rule('volume.display', { unit: 'Mm3' }, '设计说明书', undefined),
+          rule('volume.display', { unit: 'm3' }, '另一份资料', undefined),
+        ],
+      }),
+    })
+    assert.equal(conflict.value.ok, false)
+    assert.ok(conflict.value.findings.some((finding) =>
+      finding.id === 'specs.report.conflict'))
+
+    const missing = await call(tools, 'capability_distill', {
+      name: 'orebody',
+      workspace,
+      spec: reportSpec({
+        materials: [
+          { id: 'lost', path: 'docs/lost.md', kind: 'design-spec', role: 'requirement' },
+        ],
+        rules: [rule('volume.display', { unit: 'Mm3' }, 'missing doc', 'lost')],
+      }),
+    })
+    assert.equal(missing.value.ok, false)
+    assert.ok(missing.value.findings.some((finding) =>
+      finding.id === 'specs.report.materials' && /there is no material/.test(finding.message)))
+  })
+
+  test('distill preserves the saved version when another material contradicts a hard rule or reuses its source id', async () => {
+    const workspace = mkdtemp('forge-')
+    writeFileSync(join(workspace, 'design.txt'), 'Use cubic metres')
+    writeFileSync(join(workspace, 'review.txt'), 'Use millions of cubic metres')
+    const tools = mount({ workspace })
+    const material = (id, path) => ({ id, path, kind: 'design-spec', role: 'requirement' })
+    const rule = (path, value, source, source_ref) => ({
+      scope: 'format', path, value, source, source_ref, kind: 'hard',
+    })
+    const distill = (spec, merge) => call(tools, 'capability_distill', {
+      name: 'orebody', workspace, spec: reportSpec(spec), merge,
+    })
+    const initial = {
+      materials: [material('design', 'design.txt')],
+      style: { heading1: { size_pt: 14 } },
+      rules: [rule('volume.unit', 'm3', 'Design section 4.2', 'design')],
+    }
+    assert.equal((await distill(initial)).value.ok, true)
+    const specPath = join(workspace, '.iax', 'specs', 'orebody.report.json')
+    const saved = readFileSync(specPath, 'utf8')
+    const changedRule = rule('volume.unit', 'Mm3', 'Review slide 3', 'review')
+    const conflict = await distill({
+      materials: [material('review', 'review.txt')],
+      rules: [changedRule],
+    })
+    assert.equal(conflict.value.ok, false)
+    assert.ok(conflict.value.findings.some(finding => finding.id === 'specs.report.conflict'))
+    assert.match(conflict.text, /Design section 4\.2/)
+    assert.match(conflict.text, /Review slide 3/)
+    assert.equal(readFileSync(specPath, 'utf8'), saved)
+
+    const collision = await distill({
+      materials: [material('design', 'review.txt')],
+      rules: [rule('area.unit', 'm2', 'Review slide 4', 'design')],
+    })
+    assert.equal(collision.value.ok, false)
+    assert.ok(collision.value.findings.some(finding => finding.id === 'specs.report.materials'))
+    assert.match(collision.text, /design\.txt.*review\.txt/)
+    assert.equal(readFileSync(specPath, 'utf8'), saved)
+
+    const addedRule = rule('area.unit', 'm2', 'Design section 4.3', 'design')
+    const addition = await distill({ style: { body: { size_pt: 11 } }, rules: [addedRule] })
+    assert.equal(addition.value.ok, true)
+    const merged = JSON.parse(readFileSync(specPath, 'utf8'))
+    assert.equal(merged.version, 2)
+    assert.deepEqual(merged.rules, [...initial.rules, addedRule])
+    assert.deepEqual(merged.style, { heading1: { size_pt: 14 }, body: { size_pt: 11 } })
+    assert.equal(merged.materials[0].path, 'design.txt')
+
+    const revised = await distill({
+      ...merged,
+      version: 3,
+      materials: [...merged.materials, material('review', 'review.txt')],
+      rules: [changedRule, addedRule],
+    }, false)
+    assert.equal(revised.value.ok, true)
+    assert.equal(revised.value.version, 3)
+    assert.deepEqual(JSON.parse(readFileSync(specPath, 'utf8')).rules, [changedRule, addedRule])
+  })
+
+  test('concurrent distill calls save every rule and release the workspace lock', async () => {
+    const workspace = mkdtemp('forge-')
+    const tools = mount({ workspace, timeoutMs: 10_000 })
+    const rules = Array.from({ length: 6 }, (_, index) => ({
+      scope: 'format', path: `section-${index}`, value: index, source: 'Design notes', kind: 'hard',
+    }))
+    const results = await Promise.allSettled(rules.map(rule => call(tools, 'capability_distill', {
+      name: 'orebody', workspace, spec: reportSpec({ rules: [rule] }),
+    })))
+    const versions = results.map((result) => {
+      if (result.status === 'rejected') throw result.reason
+      assert.equal(result.value.value.ok, true)
+      return result.value.value.version
+    }).sort((left, right) => left - right)
+    assert.deepEqual(versions, [1, 2, 3, 4, 5, 6])
+    const spec = JSON.parse(readFileSync(join(workspace, '.iax', 'specs', 'orebody.report.json'), 'utf8'))
+    assert.equal(spec.version, 6)
+    assert.deepEqual(spec.rules.sort((left, right) => left.value - right.value), rules)
+    assert.equal(existsSync(join(workspace, '.iax', 'locks', 'workspace.lock')), false)
+  })
+
+  test('freeze carries a distilled spec into the package and the usage skill', async () => {
+    const workspace = mkdtemp('forge-')
+    mkdirSync(join(workspace, 'docs'), { recursive: true })
+    writeFileSync(join(workspace, 'docs', 'design.md'), '# design\n')
+    const tools = mount({ workspace })
+    await call(tools, 'capability_scaffold', { name: 'orebody', workspace })
+    const workflowDir = join(workspace, '.iax', 'workflows', 'orebody-model')
+    const manifestPath = join(workflowDir, 'manifest.json')
+    fillManifest(manifestPath)
+    const distilled = await call(tools, 'capability_distill', {
+      name: 'orebody',
+      workspace,
+      merge: false,
+      spec: reportSpec({
+        materials: [
+          { id: 'design', path: 'docs/design.md', kind: 'design-spec', role: 'requirement' },
+        ],
+        rules: [{
+          scope: 'format', path: 'volume.display', value: { unit: 'Mm3', decimals: 2 },
+          source: '设计说明书 4.2 节', source_ref: 'design', kind: 'hard',
+        }],
+      }),
+    })
+    assert.equal(distilled.value.ok, true)
+    const run = recordedRun(workspace, readFileSync(join(workflowDir, 'workflow.py'), 'utf8'))
+    const { value } = await call(tools, 'capability_freeze', {
+      name: 'orebody-model', run, manifest: manifestPath, confirmed: true, workspace,
+    })
+    assert.equal(value.frozen, true)
+    const frozenSpecPath = join(workflowDir, 'orebody-model.report.json')
+    assert.ok(existsSync(frozenSpecPath))
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+    assert.equal(manifest.specs.report.default, 'orebody-model.report.json')
+    assert.equal(manifest.specs.report.version, 1)
+    const lock = JSON.parse(readFileSync(
+      join(workspace, '.iax', 'specs', 'orebody-model.lock.json'), 'utf8'))
+    assert.equal(lock.spec_files.report.sha256,
+      createHash('sha256').update(readFileSync(frozenSpecPath)).digest('hex'))
+    const skill = readFileSync(
+      join(workspace, '.agents', 'skills', 'orebody-model', 'SKILL.md'), 'utf8')
+    assert.ok(skill.includes('## 规范 / Specifications'))
+    assert.ok(skill.includes('orebody-model.report.json'))
+
+    writeFileSync(frozenSpecPath, JSON.stringify(reportSpec({ version: 2 })))
+    const audit = await call(tools, 'capability_audit', { workspace })
+    assert.ok(audit.value.findings.some((finding) =>
+      finding.id === 'audit.specs' && finding.severity === 'error'
+      && /frozen spec has changed/.test(finding.message)))
+  })
+
+  test('a frozen DOCX heading rule gates delivery against the generated file', async () => {
+    const workspace = mkdtemp('forge-')
+    const tools = mount({ workspace })
+    const runner = mountBridge(workspace)
+    const program = [
+      'from pathlib import Path',
+      'from xml.sax.saxutils import escape',
+      'from zipfile import ZipFile',
+      'def run(out, headings, accepted=True, log=None):',
+      '    path = Path(out)',
+      '    paragraphs = "".join(\'<w:p><w:pPr><w:pStyle w:val="ProjectHeading"/></w:pPr>\'',
+      '                         \'<w:r><w:t>%s</w:t></w:r></w:p>\' % escape(text) for text in headings)',
+      '    with ZipFile(path, "w") as document:',
+      '        document.writestr("word/document.xml", \'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>\'',
+      '                          + paragraphs + "</w:body></w:document>")',
+      '        document.writestr("word/styles.xml", \'<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">\'',
+      '                          \'<w:style w:type="paragraph" w:styleId="ProjectHeading">\'',
+      '                          \'<w:pPr><w:outlineLvl w:val="0"/></w:pPr></w:style></w:styles>\')',
+      '    return {"accepted": accepted, "artifacts": [{"role": "report", "path": str(path)}]}',
+    ].join('\n')
+    const headings = ['概述', '验收']
+    const rule = {
+      scope: 'outline', path: 'sections[].order', value: headings, source: 'Design section 4.2',
+      kind: 'hard', check: { kind: 'docx_heading_order', artifact_role: 'report' },
+    }
+    const refused = await call(tools, 'capability_distill', {
+      name: 'paper', spec: reportSpec({ rules: [{ ...rule, check: { ...rule.check, kind: 'headnigs' } }] }),
+    })
+    assert.equal(refused.value.ok, false)
+    assert.ok(refused.value.findings.some(finding => finding.id === 'specs.report.check'))
+    const distilled = await call(tools, 'capability_distill', {
+      name: 'paper', spec: reportSpec({ rules: [rule] }),
+    })
+    assert.equal(distilled.value.ok, true)
+    const run = recordedRun(workspace, program, undefined, [], true, undefined, { accepted: true })
+    const frozen = await call(tools, 'capability_freeze', {
+      name: 'paper', run, confirmed: true,
+      manifest: contract({ inputs: { required: [] }, acceptance_checks: [{ id: 'one', assert: 'result.accepted' }] }),
+    })
+    assert.equal(frozen.value.frozen, true, frozen.text)
+    const resultPath = join(workspace, 'report.docx')
+    const execute = (text, accepted = true) => call(runner, 'iam_workflow_run', {
+      name: 'paper', arguments: { headings: text, out: resultPath, accepted },
+    })
+    const passed = await execute(headings)
+    assert.equal(passed.value.ok, true, passed.text)
+    assert.equal(passed.value.delivery.passed, true)
+    const spec = join(workspace, '.iax', 'workflows', 'paper', 'paper.report.json')
+    assert.equal(passed.value.delivery.specification.sha256,
+      createHash('sha256').update(readFileSync(spec)).digest('hex'))
+
+    const wrongOrder = await execute([...headings].reverse())
+    assert.equal(wrongOrder.value.ok, false)
+    assert.equal(wrongOrder.value.delivery.passed, false)
+    assert.match(wrongOrder.value.delivery.checks[0].measured, /heading 1: expected .*概述.*验收/)
+    assert.equal(wrongOrder.value.report.artifacts[0].path, resultPath)
+    assert.ok(existsSync(resultPath))
+    const rejectedResult = await execute(headings, false)
+    assert.equal(rejectedResult.value.ok, false)
+    assert.equal(rejectedResult.value.delivery.checks[0].pass, true)
+    assert.equal(rejectedResult.value.acceptance.passed, false)
+
+    rmSync(resultPath)
+    writeFileSync(spec, readFileSync(spec, 'utf8') + '\n')
+    const tampered = await execute(headings)
+    assert.equal(tampered.value.ok, false)
+    assert.match(tampered.value.refused, /frozen report specification changed/)
+    assert.equal(existsSync(resultPath), false)
+  })
+
+  test('a re-freeze adopts a newer distilled spec instead of the frozen copy', async () => {
+    const workspace = mkdtemp('forge-')
+    mkdirSync(join(workspace, 'docs'), { recursive: true })
+    writeFileSync(join(workspace, 'docs', 'design.md'), '# design\n')
+    const tools = mount({ workspace })
+    await call(tools, 'capability_scaffold', { name: 'orebody', workspace })
+    const workflowDir = join(workspace, '.iax', 'workflows', 'orebody-model')
+    const manifestPath = join(workflowDir, 'manifest.json')
+    fillManifest(manifestPath)
+    const firstSpec = reportSpec({
+      materials: [
+        { id: 'design', path: 'docs/design.md', kind: 'design-spec', role: 'requirement' },
+      ],
+      rules: [{
+        scope: 'format', path: 'volume.display', value: { unit: 'Mm3' },
+        source: '设计说明书 1 节', source_ref: 'design', kind: 'hard',
+      }],
+    })
+    await call(tools, 'capability_distill', {
+      name: 'orebody', workspace, merge: false, spec: firstSpec,
+    })
+    const source = readFileSync(join(workflowDir, 'workflow.py'), 'utf8')
+    const firstRun = recordedRun(workspace, source, 'run-20261101-120000-spec1')
+    await call(tools, 'capability_freeze', {
+      name: 'orebody-model', run: firstRun, manifest: manifestPath,
+      confirmed: true, workspace,
+    })
+
+    const secondSpec = reportSpec({
+      materials: [
+        { id: 'design', path: 'docs/design.md', kind: 'design-spec', role: 'requirement' },
+      ],
+      rules: [{
+        scope: 'style', path: 'heading1', value: { font_cn: '黑体' },
+        source: '汇报 PPT 2 页', source_ref: 'design', kind: 'hard',
+      }],
+    })
+    const distilled = await call(tools, 'capability_distill', {
+      name: 'orebody', workspace, spec: secondSpec,
+    })
+    assert.equal(distilled.value.version, 2)
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+    manifest.version = '0.2.0'
+    const nextManifest = join(workspace, 'next-manifest.json')
+    writeFileSync(nextManifest, JSON.stringify(manifest, null, 2))
+    const secondRun = recordedRun(workspace, source, 'run-20261101-130000-spec2')
+    const { value } = await call(tools, 'capability_freeze', {
+      name: 'orebody-model', run: secondRun, manifest: nextManifest,
+      confirmed: true, workspace,
+    })
+    assert.equal(value.frozen, true)
+    const frozen = JSON.parse(readFileSync(
+      join(workflowDir, 'orebody-model.report.json'), 'utf8'))
+    assert.equal(frozen.version, 2)
+    assert.deepEqual(frozen.rules.map((rule) => rule.path), ['volume.display', 'heading1'])
+    assert.equal(JSON.parse(readFileSync(manifestPath, 'utf8')).specs.report.version, 2)
+  })
+
+  test('validate checks a declared report spec instead of only its path', async () => {
+    const workspace = mkdtemp('forge-')
+    const directory = workflowAt(workspace, 'spec-check', contract({
+      specs: { report: { default: 'report.json' } },
+    }))
+    writeFileSync(join(directory, 'report.json'), JSON.stringify(reportSpec({ rules: [] })))
+    const { value } = await call(mount({ workspace }), 'capability_validate', {
+      path: directory, workspace,
+    })
+    assert.ok(value.findings.some((finding) => finding.id === 'specs.report.rules'))
+
+    writeFileSync(join(directory, 'report.json'), JSON.stringify(reportSpec()))
+    const valid = await call(mount({ workspace }), 'capability_validate', {
+      path: directory, workspace,
+    })
+    assert.equal(valid.value.findings.some((finding) =>
+      finding.id.startsWith('specs.report')), false)
   })
 
   test('the workflow template runs only the steps it was asked for', () => {
@@ -1008,7 +1429,7 @@ describe('freeze', () => {
     const manifestPath = join(workflowDir, 'manifest.json')
     const manifest = fillManifest(manifestPath)
     writeFileSync(join(workflowDir, 'report-spec.default.json'),
-      JSON.stringify({ schema: 'iax.report-spec/1', version: 7 }))
+      JSON.stringify(reportSpec({ version: 7 })))
     manifest.specs = { report: { default: 'report-spec.default.json' } }
     writeFileSync(manifestPath, JSON.stringify(manifest, null, 2))
     const run = recordedRun(workspace, readFileSync(join(workflowDir, 'workflow.py'), 'utf8'))

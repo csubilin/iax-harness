@@ -7,13 +7,28 @@ the drawing's PDF export, to agents, PTC scripts and headless runs.
 |---|---|---|
 | `import_mine` | Dimine, DataMine, MicroMine, Surpac, MineSight and 3DMine | `.iam`, `.iamh`, or `.iaxp` for the Dimine drawing part |
 | `import_drawing` | `.dwg`, `.dxf`, one page of a `.pdf` | `.iaxp`, this platform's own drawing format |
-| `export_pdf` | `.iaxp` | `.pdf`, one A3 landscape sheet fitted to the drawing extents |
+| `export_pdf` | `.iaxp` | `.pdf`, one A3 landscape sheet fitted to the drawing extents, with optional interactive PRC 3D model annotations |
 | `describe_drawing` | `.iaxp`, attached Drawing document or selection | nothing — `scope=structure` returns the existing file projection; `scope=entities` returns common paged entity JSON |
 
 PDF import takes `page` (default 1) and `textAsGeometry` (default false, which
 keeps text as MText; true converts it to filled glyph outlines). Raster images
 and gradient fills become `AcDbRasterImage` entities; their image sidecars are
 written beside the `.iaxp` and published with it.
+
+`export_pdf` optionally takes `threeD`: an array of model groups that embed
+selected models from native IAX 3D data as interactive PRC 3D annotations. Each
+group is `{source, models, kind?, page?, rect?}`: `source` is an absolute
+`.iam`/`.iamh` (Mining), `.iaa`/`.iaah` (Architecture) or `.iac`/`.iach`
+(Civil) path; `models` lists one or more model selectors from that file. A
+Mining selector is an element id or exact element name (or a geometry/surface
+id), as `iam_mine_describe` returns them; an Architecture/Civil selector is a
+resource id, optionally qualified by `kind` when the id is not unique across
+kinds. Each group becomes one interactive 3D view: appended as a new A3 page by
+default, or overlaid on an existing 1-based `page` inside `rect`
+`[x, y, width, height]` in millimetres from the page top-left (default 10 mm
+inset). The native tool receives repeated `--3d-source`, `--3d-kind`,
+`--3d-model`, `--3d-page` and `--3d-rect` flags; a missing or unsupported model
+fails the export by name instead of writing a PDF without it.
 
 Entity queries accept `source=file|document|selection`. File queries use `path`
 (legacy `source=<absolute path>` still works). Document/selection queries need
