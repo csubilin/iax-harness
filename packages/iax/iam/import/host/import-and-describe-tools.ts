@@ -5,9 +5,9 @@ import {
   type NativeToolProcessOutcome,
   type RunningNativeToolProcess,
 } from './native-tool-process.js'
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import {
   resolveDrawingEntityQueryExecutablePath,
   resolveImportExecutablePath,
@@ -349,6 +349,131 @@ const EXPORT_OUTPUT_SCHEMA: Record<string, unknown> = {
     stderr: { type: 'string' },
     logTruncated: { type: 'boolean' },
   },
+}
+
+/** A report export reached a conclusion; `result` is the platform's structured report result. */
+export interface ReportExportOutcome {
+  kind: 'foreground'
+  ok: boolean
+  out: string
+  pdf?: string
+  docx?: string
+  pdfPages?: number
+  annotations3d?: number
+  pdfBytes?: number
+  docxBytes?: number
+  layoutVersion?: string
+  integrityOk?: boolean
+  error?: Record<string, unknown>
+  docxError?: string
+  result?: Record<string, unknown>
+  exitCode: number | null
+  signal: string | null
+  timedOut: boolean
+  stdout: string
+  stderr: string
+  logTruncated: boolean
+}
+
+const REPORT_EXPORT_OUTPUT_SCHEMA: Record<string, unknown> = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['kind', 'ok', 'out', 'exitCode', 'signal', 'timedOut', 'stdout', 'stderr', 'logTruncated'],
+  properties: {
+    kind: { type: 'string', const: 'foreground' },
+    ok: { type: 'boolean', description: 'IaxReportTool completed and the requested product was written.' },
+    out: { type: 'string', description: 'The primary product path: PDF, or DOCX when docxOnly is true.' },
+    pdf: { type: 'string', description: 'PDF path when a PDF was written.' },
+    docx: { type: 'string', description: 'DOCX path when DOCX was written from the same model.' },
+    pdfPages: { type: 'integer' },
+    annotations3d: { type: 'integer', description: 'Number of native /Subtype /3D annotations written into the PDF.' },
+    pdfBytes: { type: 'integer' },
+    docxBytes: { type: 'integer' },
+    layoutVersion: { type: 'string' },
+    integrityOk: { type: 'boolean', description: 'Whether the native PDF readback integrity check passed.' },
+    error: { type: 'object', additionalProperties: true, description: 'Platform error {code, category, message, details} when the export failed.' },
+    docxError: { type: 'string', description: 'DOCX failure while PDF succeeded; never blocks the PDF.' },
+    result: { type: 'object', additionalProperties: true, description: 'The complete structured JSON result from IaxReportTool.' },
+    exitCode: { oneOf: [{ type: 'integer' }, { type: 'null' }] },
+    signal: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+    timedOut: { type: 'boolean' },
+    stdout: { type: 'string' },
+    stderr: { type: 'string' },
+    logTruncated: { type: 'boolean' },
+  },
+}
+
+function reportProductPath(specPath: string, extension: '.pdf' | '.docx'): string {
+  const cut = Math.max(specPath.lastIndexOf('/'), specPath.lastIndexOf('\\'))
+  const file = specPath.slice(cut + 1)
+  const stem = file.replace(/\.[^./\\]*$/, '')
+  return stem.length === 0 ? specPath + extension : `${specPath.slice(0, cut + 1)}${stem}${extension}`
+}
+
+/** Validate and serialize the report-document export options accepted by IaxReportTool. */
+function reportOptionsJson(value: unknown): string | undefined {
+  if (value === undefined || value === null) return undefined
+  if (typeof value !== 'object' || Array.isArray(value))
+    throw new Error('export_report: "options" must be an object')
+  const record = value as Record<string, unknown>
+  const allowed = new Set(['baseDir', 'defaultFontPath', 'fontSearchPaths'])
+  for (const key of Object.keys(record)) {
+    if (!allowed.has(key)) throw new Error(`export_report: options.${key} is not supported`)
+  }
+  const normalized: Record<string, unknown> = {}
+  for (const key of ['baseDir', 'defaultFontPath'] as const) {
+    const entry = record[key]
+    if (entry === undefined || entry === null) continue
+    if (typeof entry !== 'string' || entry.length === 0)
+      throw new Error(`export_report: options.${key} must be a non-empty string`)
+    normalized[key] = entry
+  }
+  if (record.fontSearchPaths !== undefined && record.fontSearchPaths !== null) {
+    if (!Array.isArray(record.fontSearchPaths) ||
+        record.fontSearchPaths.some(entry => typeof entry !== 'string' || entry.length === 0))
+      throw new Error('export_report: options.fontSearchPaths must be an array of non-empty strings')
+    normalized.fontSearchPaths = record.fontSearchPaths
+  }
+  return JSON.stringify(normalized)
+}
+
+function renderReportOutcome(value: ReportExportOutcome): string {
+  let status = `failed (exit ${value.exitCode ?? 'unknown'})`
+  if (value.timedOut) status = 'timed out'
+  else if (value.signal !== null) status = `killed by signal ${value.signal}`
+  else if (value.ok) status = 'ok'
+  let summary = `${status}: ${value.out.replace(/\\/g, '/')}`
+  if (value.pdfPages !== undefined) summary += ` pages=${value.pdfPages}`
+  if (value.annotations3d !== undefined) summary += ` annotations_3d=${value.annotations3d}`
+  if (value.pdfBytes !== undefined) summary += ` pdf_bytes=${value.pdfBytes}`
+  if (value.docxBytes !== undefined) summary += ` docx_bytes=${value.docxBytes}`
+  const lines = [summary]
+  if (value.ok) {
+    if (value.pdf !== undefined) lines.push(`link: ${productLink(value.pdf)}`)
+    if (value.docx !== undefined && value.docx !== value.pdf)
+      lines.push(`docx: ${productLink(value.docx)}`)
+    if (value.pdf === undefined && value.docx === undefined)
+      lines.push(`link: ${productLink(value.out)}`)
+  }
+  if (value.error !== undefined && value.error !== null) {
+    const code = typeof value.error.code === 'string' ? value.error.code : 'error'
+    const message = typeof value.error.message === 'string' ? value.error.message : JSON.stringify(value.error)
+    lines.push(`error: ${code}: ${message}`)
+  }
+  if (value.docxError !== undefined) lines.push(`docx: ${value.docxError}`)
+  if (value.result !== undefined) {
+    lines.push(JSON.stringify(value.result, null, 2))
+  } else if (value.stdout.trim().length > 0) {
+    lines.push(value.stdout.trim())
+  }
+  const err = value.stderr.trim()
+  if (err.length > 0) lines.push(`[stderr]\n${err}`)
+  if (value.logTruncated) lines.push('[output truncated]')
+  if (value.timedOut) lines.push('[timed out; IaxReportTool was killed]')
+  if (value.signal !== null) lines.push(`[killed by signal: ${value.signal}]`)
+  else if (value.exitCode !== null && value.exitCode !== 0)
+    lines.push(`[exit code: ${value.exitCode}]`)
+  return lines.join('\n')
 }
 
 /**
@@ -766,6 +891,8 @@ export function createPdfExportTool(config: ImportPluginConfig): RawToolDefiniti
       'Civil: tin, grid, route, pipe_network, site, catchment, pressure_network, control_network). Each group becomes one ' +
       'interactive 3D view, appended as a new A3 page by default or placed on an existing `page` with an optional `rect` in ' +
       'millimetres from the top-left. The PDF 3D preview renders these models interactively. ' +
+      'This tool is for a single drawing sheet; for a multi-page structured report (report-document/v1), ' +
+      'interactive 3D report views, or DOCX export use export_report instead. ' +
       'Answer with the result\'s `link` line copied verbatim. Import a DWG, DXF or PDF first with import_drawing; ' +
       'use describe_drawing to inspect what the sheet will contain.',
     parameters: {
@@ -861,6 +988,233 @@ export function createPdfExportTool(config: ImportPluginConfig): RawToolDefiniti
         stdout: outcome.stdout,
         stderr: outcome.stderr,
         logTruncated: outcome.outputTruncated,
+      }
+    },
+  }
+}
+
+/**
+ * Export a structured report-document/v1 JSON model as the platform's final PDF
+ * (with native PRC 3D annotations) and, optionally, an editable DOCX from the
+ * same model.
+ *
+ * This is the platform's report pipeline, not a drawing sheet exporter or a
+ * DOCX converter: layout, Chinese font embedding, mixed A4/A3 pages, tables,
+ * images and /Subtype /3D annotations are written directly by IaxReportTool.
+ * Prefer it for report PDF/DOCX deliverables; never route PDF through an
+ * external DOCX converter or PDF merge tool.
+ */
+export function createReportExportTool(config: ImportPluginConfig): RawToolDefinition {
+  const timeoutMs = (config.timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS) * 1000
+  const executableName = 'IaxReportTool'
+  const preview = (args: Record<string, unknown>): string => {
+    const spec = String(args.spec ?? '?')
+    const docxOnly = args.docxOnly === true
+    const ext = docxOnly ? '.docx' : '.pdf'
+    const out = optionalString(args, 'out') ?? reportProductPath(spec, ext)
+    const docx = optionalString(args, 'docx')
+    return `IaxReportTool${docxOnly ? ' --docx-only' : ''} --spec ${spec} --out ${out}` +
+      (!docxOnly && docx !== undefined ? ` --docx ${docx}` : '')
+  }
+  return {
+    name: 'export_report',
+    description:
+      'Export one report-document/v1 JSON report model with the platform\'s native IaxReportTool in a single call. ' +
+      'It lays out the report, embeds Chinese fonts, writes mixed A4/A3 pages with tables and images, and places native ' +
+      'PRC 3D model annotations directly into the final PDF; optionally it also exports an editable DOCX from the same model. ' +
+      'PREFER this tool for report PDF, interactive 3D PDF, or DOCX deliverables: do not create a DOCX and convert it with ' +
+      'Word/LibreOffice, do not merge PDFs with pypdf, and do not use export_pdf (the drawing-sheet exporter) for long-form reports. ' +
+      'DOCX is optional and its failure never blocks the PDF. The spec must follow report-document/v1 ' +
+      '(IAX Report/Schema/report-document-v1.schema.json and Report/README.zh-CN.md); paths inside the spec are relative to baseDir ' +
+      '(the spec directory unless options.baseDir is set). Answer with the result\'s link line copied verbatim.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['spec'],
+      properties: {
+        spec: {
+          type: 'string',
+          description: 'Absolute path to the report-document/v1 JSON spec.',
+        },
+        out: {
+          type: 'string',
+          description: 'Absolute output path. Defaults to the spec stem beside the spec: .pdf, or .docx when docxOnly is true. ' +
+            'An existing output is replaced atomically only after the new file passes integrity checks.',
+        },
+        docx: {
+          type: 'string',
+          description: 'Optional absolute DOCX path exported from the same model beside the PDF. Cannot be combined with docxOnly; ' +
+            'a DOCX failure is reported in docxError and never prevents the PDF.',
+        },
+        docxOnly: {
+          type: 'boolean',
+          description: 'When true, export only DOCX to `out` and write no PDF. Defaults to false (PDF primary, optional DOCX).',
+        },
+        options: {
+          type: 'object',
+          additionalProperties: false,
+          description: 'Optional host options for the report export; paths inside the spec stay relative to baseDir.',
+          properties: {
+            baseDir: {
+              type: 'string',
+              description: 'Directory that relative font, image and 3D model source paths in the spec resolve against; defaults to the spec directory.',
+            },
+            defaultFontPath: {
+              type: 'string',
+              description: 'Absolute path to a host-provided Chinese TrueType font used when the spec does not declare fonts.',
+            },
+            fontSearchPaths: {
+              type: 'array',
+              items: { type: 'string' },
+              description: 'Host directories searched for default Chinese TrueType fonts.',
+            },
+          },
+        },
+      },
+    },
+    output: {
+      schema: REPORT_EXPORT_OUTPUT_SCHEMA,
+      render: (_args, value) => [{ type: 'text', text: renderReportOutcome(value as ReportExportOutcome) }],
+    },
+    presentCall: (args) => {
+      const record = (args ?? {}) as Record<string, unknown>
+      return {
+        card: 'terminal',
+        title: preview(record),
+        description: 'Generating the final report with the platform report pipeline.',
+      }
+    },
+    presentResult: (_args, result) => {
+      const value = result.value
+      if (typeof value !== 'object' || value === null) return undefined
+      const outcome = value as ReportExportOutcome
+      if (outcome.kind !== 'foreground') return undefined
+      const rendered = renderReportOutcome(outcome)
+      return outcome.signal !== null
+        ? { card: 'terminal', output: rendered, signal: outcome.signal }
+        : { card: 'terminal', output: rendered, exitCode: outcome.exitCode ?? 0 }
+    },
+    async execute(rawArguments, executionContext) {
+      const record = (rawArguments ?? {}) as Record<string, unknown>
+      const spec = requireString(record, 'spec', 'export_report')
+      if (!isAbsolute(spec)) throw new Error(`export_report: "spec" must be an absolute path, got ${JSON.stringify(spec)}`)
+      if (!existsSync(spec) || !statSync(spec).isFile())
+        throw new Error(`export_report: no such spec file: ${spec}`)
+      if (record.docxOnly !== undefined && typeof record.docxOnly !== 'boolean')
+        throw new Error('export_report: "docxOnly" must be a boolean')
+      const docxOnly = record.docxOnly === true
+      const outArgument = optionalString(record, 'out')
+      if (outArgument !== undefined && !isAbsolute(outArgument))
+        throw new Error(`export_report: "out" must be an absolute path, got ${JSON.stringify(outArgument)}`)
+      const out = outArgument ?? reportProductPath(spec, docxOnly ? '.docx' : '.pdf')
+      const docxArgument = optionalString(record, 'docx')
+      if (docxArgument !== undefined && !isAbsolute(docxArgument))
+        throw new Error(`export_report: "docx" must be an absolute path, got ${JSON.stringify(docxArgument)}`)
+      if (docxOnly && docxArgument !== undefined)
+        throw new Error('export_report: "docx" cannot be combined with docxOnly; `out` is the DOCX path in that mode')
+      const optionsText = reportOptionsJson(record.options)
+
+      const scratch = mkdtempSync(join(tmpdir(), 'iam-report-'))
+      const resultPath = join(scratch, 'result.json')
+      const optionsPath = join(scratch, 'options.json')
+      try {
+        if (optionsText !== undefined) writeFileSync(optionsPath, `${optionsText}\n`, 'utf8')
+        let commandArguments: string[]
+        if (docxOnly) {
+          commandArguments = ['--docx-only', '--spec', spec, '--out', out, '--result', resultPath]
+        } else {
+          commandArguments = ['--spec', spec, '--out', out, '--result', resultPath]
+          if (docxArgument !== undefined) commandArguments.push('--docx', docxArgument)
+        }
+        if (optionsText !== undefined) commandArguments.push('--options', optionsPath)
+        const executablePath = resolveImportExecutablePath('report', config.toolsDir)
+        const outcome: NativeToolProcessOutcome = await runNativeToolProcess({
+          executablePath,
+          commandArguments,
+          timeoutMs,
+          abortSignal: executionContext.signal,
+        })
+        let parsed: Record<string, unknown> | undefined
+        if (existsSync(resultPath)) {
+          try {
+            const value = JSON.parse(readFileSync(resultPath, 'utf8')) as unknown
+            if (typeof value === 'object' && value !== null && !Array.isArray(value))
+              parsed = value as Record<string, unknown>
+          } catch {
+            parsed = undefined
+          }
+        }
+        if (outcome.ok && parsed === undefined) {
+          throw new Error(
+            `export_report: ${executableName} exited 0 without a readable result JSON at ${resultPath}`,
+          )
+        }
+        const platformOk = outcome.ok && parsed?.ok === true
+        let error: Record<string, unknown> | undefined
+        if (parsed !== undefined && parsed.ok === false &&
+            typeof parsed.error === 'object' && parsed.error !== null && !Array.isArray(parsed.error))
+          error = parsed.error as Record<string, unknown>
+        let docxResult: Record<string, unknown> | undefined
+        if (parsed !== undefined && typeof parsed.docx === 'object' &&
+            parsed.docx !== null && !Array.isArray(parsed.docx))
+          docxResult = parsed.docx as Record<string, unknown>
+        const docxSucceeded = docxResult !== undefined && docxResult.ok === true
+        let docxError: string | undefined
+        if (docxResult !== undefined && docxResult.ok !== true && docxArgument !== undefined) {
+          const nested = typeof docxResult.error === 'object' && docxResult.error !== null
+            ? docxResult.error as Record<string, unknown> : undefined
+          if (nested !== undefined)
+            docxError = `${String(nested.code ?? 'docx_write_failed')}: ${String(nested.message ?? '')}`.trim()
+          else
+            docxError = 'DOCX export failed'
+        }
+        let pdfPath: string | undefined
+        if (!docxOnly && platformOk) pdfPath = out
+        let docxPath: string | undefined
+        if (docxOnly) {
+          if (platformOk) docxPath = out
+        } else if (docxSucceeded && docxArgument !== undefined && existsSync(docxArgument)) {
+          docxPath = docxArgument
+        }
+        let pdfBytes: number | undefined
+        if (!docxOnly && typeof parsed?.file_bytes === 'number') pdfBytes = parsed.file_bytes
+        let docxBytes: number | undefined
+        if (docxOnly && typeof parsed?.file_bytes === 'number') docxBytes = parsed.file_bytes
+        else if (docxResult !== undefined && typeof docxResult.file_bytes === 'number')
+          docxBytes = docxResult.file_bytes
+        const numberOf = (value: unknown): number | undefined =>
+          typeof value === 'number' && Number.isFinite(value) ? value : undefined
+        const pdfPages = numberOf(parsed?.pdf_pages)
+        const annotations3d = numberOf(parsed?.annotations_3d)
+        const layoutVersion = typeof parsed?.layout_version === 'string' ? parsed.layout_version : undefined
+        let integrityOk: boolean | undefined
+        if (parsed?.integrity !== undefined)
+          integrityOk = (parsed.integrity as { ok?: unknown }).ok === true
+        const reportOutcome: ReportExportOutcome = {
+          kind: 'foreground',
+          ok: platformOk,
+          out,
+          ...(pdfPath !== undefined ? { pdf: pdfPath } : {}),
+          ...(docxPath !== undefined ? { docx: docxPath } : {}),
+          ...(pdfPages !== undefined ? { pdfPages } : {}),
+          ...(annotations3d !== undefined ? { annotations3d } : {}),
+          ...(pdfBytes !== undefined ? { pdfBytes } : {}),
+          ...(docxBytes !== undefined ? { docxBytes } : {}),
+          ...(layoutVersion !== undefined ? { layoutVersion } : {}),
+          ...(integrityOk !== undefined ? { integrityOk } : {}),
+          ...(error !== undefined ? { error } : {}),
+          ...(docxError !== undefined ? { docxError } : {}),
+          ...(parsed !== undefined ? { result: parsed } : {}),
+          exitCode: outcome.exitCode,
+          signal: outcome.signal,
+          timedOut: outcome.timedOut,
+          stdout: outcome.stdout,
+          stderr: outcome.stderr,
+          logTruncated: outcome.outputTruncated,
+        }
+        return reportOutcome
+      } finally {
+        rmSync(scratch, { recursive: true, force: true })
       }
     },
   }

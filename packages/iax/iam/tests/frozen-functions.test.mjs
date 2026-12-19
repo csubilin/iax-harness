@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 
@@ -315,6 +315,7 @@ test('children run through the bridge without a model and merge frozen parameter
   })
   assert.equal(result.value.ok, true, result.text)
   assert.equal(result.value.function, 'private:run-demo')
+  assert.equal(result.value.title, 'Title run-demo')
   assert.equal(result.value.report.ok, true)
   assert.deepEqual(result.value.report.arguments, { mode: 'safe', input: 'data.txt' })
 
@@ -327,6 +328,95 @@ test('children run through the bridge without a model and merge frozen parameter
   })
   assert.equal(refused.value.ok, false)
   assert.match(String(refused.value.refused), /bad input/)
+})
+
+test('a completed run lists the output files its report names', {
+  skip: hasPython() ? false : 'no Python interpreter is available',
+}, async () => {
+  const { workspace, config } = fixture()
+  const program = [
+    'from pathlib import Path',
+    'def run(out, log=None):',
+    '    path = Path(out)',
+    '    path.parent.mkdir(parents=True, exist_ok=True)',
+    '    path.write_text("done", encoding="utf-8")',
+    '    result = path.with_name("result.json")',
+    '    result.write_text("{}", encoding="utf-8")',
+    '    return {"run": {"result_path": str(result)},',
+    '            "artifacts": [{"role": "report", "path": "out/report.txt"}],',
+    '            "out": str(path)}',
+  ].join('\n')
+  writeWorkflow(workspace, 'with-files', {
+    manifest: {
+      source_sha256: sha256Text(program),
+      inputs: {
+        required: [{ name: 'out', kind: 'path', means: 'Output file.', refused_when: 'Missing.' }],
+        optional: [],
+      },
+    },
+    source: program,
+  })
+  const target = join(workspace, 'out', 'report.txt')
+  const resultPath = join(workspace, 'out', 'result.json')
+  const { tools } = mount({ ...config, allowUnsafeExecution: true, workspace })
+  const published = await call(tools, FUNCTION_PUBLISH, { name: 'with-files', scope: 'private', workspace })
+  assert.equal(published.value.ok, true, published.text)
+  const result = await call(tools, FUNCTION_RUN, {
+    function: 'private:with-files', arguments: { out: target },
+  })
+  assert.equal(result.value.ok, true, result.text)
+  assert.deepEqual(result.value.files.map(file => [file.path, file.relative, file.role]), [
+    [resultPath, 'out/result.json', 'result'],
+    [target, 'out/report.txt', 'report'],
+  ])
+})
+
+test('a completed run lists arbitrary report outputs and ignores pre-existing inputs', {
+  skip: hasPython() ? false : 'no Python interpreter is available',
+}, async () => {
+  const { workspace, config } = fixture()
+  const data = join(workspace, 'data')
+  mkdirSync(data, { recursive: true })
+  const source = join(data, 'contour.iam')
+  const model = join(data, 'model.iam')
+  const notes = join(data, 'notes.txt')
+  writeFileSync(source, 'input', 'utf8')
+  const earlier = new Date(Date.now() - 60_000)
+  utimesSync(source, earlier, earlier)
+  const program = [
+    'from pathlib import Path',
+    'def run(source, out, log=None):',
+    '    model = Path(out)',
+    '    model.parent.mkdir(parents=True, exist_ok=True)',
+    '    model.write_text("model", encoding="utf-8")',
+    '    notes = model.with_name("notes.txt")',
+    '    notes.write_text("notes", encoding="utf-8")',
+    '    return {"output_path": str(model), "contour_path": source, "notes": str(notes)}',
+  ].join('\n')
+  writeWorkflow(workspace, 'report-outputs', {
+    manifest: {
+      source_sha256: sha256Text(program),
+      inputs: {
+        required: [
+          { name: 'source', kind: 'path', means: 'Source file.', refused_when: 'Missing.' },
+          { name: 'out', kind: 'path', means: 'Output file.', refused_when: 'Missing.' },
+        ],
+        optional: [],
+      },
+    },
+    source: program,
+  })
+  const { tools } = mount({ ...config, allowUnsafeExecution: true, workspace })
+  const published = await call(tools, FUNCTION_PUBLISH, { name: 'report-outputs', scope: 'private', workspace })
+  assert.equal(published.value.ok, true, published.text)
+  const result = await call(tools, FUNCTION_RUN, {
+    function: 'private:report-outputs', arguments: { source, out: model },
+  })
+  assert.equal(result.value.ok, true, result.text)
+  assert.deepEqual(result.value.files.map(file => [file.path, file.relative, 'role' in file]), [
+    [model, 'data/model.iam', false],
+    [notes, 'data/notes.txt', false],
+  ])
 })
 
 test('the HTTP routes list by session workspace and run with owner access only', {
@@ -369,7 +459,9 @@ test('the HTTP routes list by session workspace and run with owner access only',
   })
   assert.equal(ran.status, 200, JSON.stringify(ran.value))
   assert.equal(ran.value.ok, true)
+  assert.equal(ran.value.title, 'Title route-demo')
   assert.equal(ran.value.report.arguments.input, 'a.txt')
+  assert.deepEqual(ran.value.files, [])
 
   const missing = await callRoute(route, {
     method: 'POST', url: '/run', body: { sessionId: 's1', id: 'private:route-demo', arguments: {} },
@@ -484,6 +576,58 @@ test('a required list input refuses an empty selection', async () => {
   assert.match(refused.text, /must not be empty/)
 })
 
+test('the suggest route infers defaults from session context with the configured model', async () => {
+  const { workspace, home, config } = fixture()
+  writeWorkflow(workspace, 'suggest-demo')
+  const sessions = fakeSessions({ s1: workspace })
+  sessions.store.get('s1').deriveMessages = () => [
+    { role: 'user', content: [{ type: 'text', text: 'Use input data.txt and mode fast.' }] },
+  ]
+  const requests = []
+  const llm = {
+    async *stream(options) {
+      requests.push(options)
+      yield { type: 'text-delta', text: '{"input":"data.txt","mode":"fast","unknown":"ignored"}' }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    },
+  }
+  let route
+  const { tools } = mount({ ...config, allowUnsafeExecution: true }, {
+    sessions,
+    profileContext: { home },
+    webServer: { register: registered => { route = registered; return () => {} } },
+    llm,
+    modelController: { catalog: async () => ({
+      default: { provider: 'demo-provider', model: 'demo-model' },
+      groups: [{ id: 'demo-provider', models: [{ id: 'demo-model' }] }],
+    }) },
+    agents: { get: id => id === 's1'
+      ? { model: { current: () => ({ provider: 'demo-provider', model: 'demo-model' }) } }
+      : undefined },
+  })
+  assert.ok(route, 'the webServer route was not registered')
+  assert.equal((await call(tools, FUNCTION_PUBLISH, { name: 'suggest-demo', scope: 'private', workspace })).value.ok, true)
+
+  const suggested = await callRoute(route, {
+    method: 'POST', url: '/suggest',
+    body: { sessionId: 's1', id: 'private:suggest-demo', draft: 'output somewhere.iam' },
+  })
+  assert.equal(suggested.status, 200, JSON.stringify(suggested.value))
+  assert.deepEqual(suggested.value.values, { input: 'data.txt', mode: 'fast' })
+  assert.equal(requests.length, 1)
+  assert.equal(requests[0].purpose, 'iax-frozen-function-suggest')
+  assert.equal(requests[0].sessionId, 's1')
+  const prompt = requests[0].messages[0].content[0].text
+  assert.match(prompt, /Use input data\.txt and mode fast\./)
+  assert.match(prompt, /output somewhere\.iam/)
+  assert.match(prompt, /"name":"input"/)
+
+  const invalid = await callRoute(route, {
+    method: 'POST', url: '/suggest', body: { sessionId: 's1', id: 'private:suggest-demo', draft: 3 },
+  })
+  assert.equal(invalid.status, 400)
+})
+
 test('the icon is deterministic and the client form helpers convert field values', async () => {
   const first = generateIcon('矿体模型 Orebody', 'orebody-model')
   const second = generateIcon('矿体模型 Orebody', 'orebody-model')
@@ -517,6 +661,24 @@ test('the icon is deterministic and the client form helpers convert field values
   assert.equal(initial.mode, 'safe')
   assert.equal(initial.input, '')
   assert.equal(initial.steps, '')
+  const withSuggested = format.initialValues({
+    ...item,
+    frozenParameters: {},
+    inputs: {
+      required: [
+        { ...item.inputs.required[0], suggested: '/workspace/data.iam' },
+        { name: 'confirm', kind: 'boolean', required: true },
+      ],
+      optional: [item.inputs.optional[1]],
+    },
+  })
+  assert.equal(withSuggested.input, '/workspace/data.iam')
+  assert.equal(withSuggested.confirm, 'false')
+  assert.equal(withSuggested.dry, '')
+  assert.equal(format.simplifiedCaption('Public demo'), 'demo')
+  assert.equal(format.simplifiedCaption('矿体轮廓线三维重建'), '重建')
+  assert.equal(format.simplifiedCaption('矿体轮廓线三维重建报告'), '报告')
+  assert.equal(format.simplifiedCaption('短'), '短')
   const built = format.buildArguments(item.inputs, {
     input: 'data.txt', mode: 'safe', count: '3', steps: 'read, compute', dry: 'true',
   })
@@ -530,6 +692,16 @@ test('the icon is deterministic and the client form helpers convert field values
   ])
   const emptyList = format.buildArguments({ required: [{ name: 'steps', kind: 'list', required: true }], optional: [] }, { steps: ',' })
   assert.deepEqual(emptyList.issues, [{ name: 'steps', reason: 'list' }])
+  assert.equal(format.columnsFor(4), 1)
+  assert.equal(format.columnsFor(5), 2)
+  assert.equal(format.columnsFor(9), 2)
+  assert.equal(format.columnsFor(10), 3)
+  assert.equal(format.pathPickerKind({ name: 'contour_path', means: '按断面整理的轮廓线项目（.iam/.iamh）' }), 'file')
+  assert.equal(format.pathPickerKind({ name: 'output_path', means: '输出模型 .iam 的路径' }), 'file')
+  assert.equal(format.pathPickerKind({ name: 'source', means: '源文件路径。目录导入时填目录路径，并选择格式和目录模式。' }), 'file')
+  assert.equal(format.pathPickerKind({ name: 'workspace', means: '工程根目录，需包含 data/模型.iam。' }), 'directory')
+  assert.equal(format.pathPickerKind({ name: 'output_dir', means: '报告输出目录；输出固定为报告.docx 与 .pdf。' }), 'directory')
+  assert.equal(format.pathPickerKind({ name: 'source', means: '要扫描的源目录。' }), 'directory')
 })
 
 test('client dictionaries are complete in both languages', async () => {

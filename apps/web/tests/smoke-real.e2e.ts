@@ -231,7 +231,16 @@ describe('dsh web keyless CLI smoke', () => {
     const home = join(root, 'home')
     const workspace = join(root, 'workspace')
     const workflows = join(workspace, '.iax', 'workflows')
-    const program = 'def run(label, log=None):\n    return {"label": label}\n'
+    const program = [
+      'import os',
+      'from pathlib import Path',
+      'def run(label, log=None):',
+      '    root = os.environ.get("IAX_EXECUTION_WORKSPACE") or "."',
+      '    path = Path(root) / "result.txt"',
+      '    path.write_text(str(label), encoding="utf-8")',
+      '    return {"label": label, "artifacts": [{"role": "result", "path": str(path)}]}',
+      '',
+    ].join('\n')
     const python = process.env.IAM_BRIDGE_PYTHON || process.env.IAX_PYTHON || (process.platform === 'win32' ? 'python' : 'python3')
     const manifest = (name: string, title: string) => ({
       name, title, status: 'active', answers: 'Returns the supplied label.',
@@ -295,12 +304,14 @@ describe('dsh web keyless CLI smoke', () => {
         })
         const result = await response.json()
         expect(result, JSON.stringify(result)).toMatchObject({ ok: true })
-        await dialog.getByText('Local run completed', { exact: true }).waitFor({ timeout: 15_000 })
-        expect(await dialog.getByTestId('frozen-function-result').textContent()).toContain(label)
-        await dialog.getByRole('button', { name: 'Close', exact: true }).click()
-        await dialog.waitFor({ state: 'hidden' })
+        await dialog.waitFor({ state: 'hidden', timeout: 15_000 })
       }
       await run('Public demo', 'public entry without a model')
+      const notice = page.getByTestId('frozen-function-result-notice')
+      await notice.getByText('Ran Public demo', { exact: true }).waitFor({ timeout: 15_000 })
+      await notice.getByRole('button', { name: 'Open result.txt' }).waitFor({ timeout: 15_000 })
+      await notice.getByText('View full result', { exact: true }).click()
+      expect(await notice.textContent()).toContain('public entry without a model')
       const conversation = page.locator('[data-conversation-content]')
       const previousSession = await conversation.getAttribute('data-conversation-session')
       const addWorkspace = page.getByRole('button', { name: 'Add workspace', exact: true })
@@ -323,6 +334,11 @@ describe('dsh web keyless CLI smoke', () => {
       await publisher.getByText('Frozen function published', { exact: true }).waitFor()
       await publisher.getByRole('button', { name: 'Close', exact: true }).click()
       await run('Private demo', 'offline with a workspace')
+      const privateNotice = page.getByTestId('frozen-function-result-notice')
+      await privateNotice.getByText('Ran Private demo', { exact: true }).waitFor({ timeout: 15_000 })
+      await privateNotice.getByRole('button', { name: 'Open result.txt' }).waitFor({ timeout: 15_000 })
+      await privateNotice.getByText('View full result', { exact: true }).click()
+      expect(await privateNotice.textContent()).toContain('offline with a workspace')
     } finally {
       try { await browser?.close() } finally {
         if (child.exitCode === null && child.signalCode === null) {

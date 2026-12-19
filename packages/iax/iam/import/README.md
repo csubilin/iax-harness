@@ -1,13 +1,15 @@
 # The platform's importers as a DeepSeek Harness plugin
 
-One Harness plugin bundle exposes the native mining and drawing importers, and
-the drawing's PDF export, to agents, PTC scripts and headless runs.
+One Harness plugin bundle exposes the native mining and drawing importers,
+the drawing's PDF export, and the platform's native report PDF/DOCX export to
+agents, PTC scripts and headless runs.
 
 | Tool | Reads | Writes |
 |---|---|---|
 | `import_mine` | Dimine, DataMine, MicroMine, Surpac, MineSight and 3DMine | `.iam`, `.iamh`, or `.iaxp` for the Dimine drawing part |
 | `import_drawing` | `.dwg`, `.dxf`, one page of a `.pdf` | `.iaxp`, this platform's own drawing format |
 | `export_pdf` | `.iaxp` | `.pdf`, one A3 landscape sheet fitted to the drawing extents, with optional interactive PRC 3D model annotations |
+| `export_report` | `report-document/v1` JSON report model | final `.pdf` (native layout, embedded Chinese fonts, mixed A4/A3 pages, PRC 3D annotations) and optional `.docx` from the same model |
 | `describe_drawing` | `.iaxp`, attached Drawing document or selection | nothing — `scope=structure` returns the existing file projection; `scope=entities` returns common paged entity JSON |
 
 PDF import takes `page` (default 1) and `textAsGeometry` (default false, which
@@ -29,6 +31,20 @@ default, or overlaid on an existing 1-based `page` inside `rect`
 inset). The native tool receives repeated `--3d-source`, `--3d-kind`,
 `--3d-model`, `--3d-page` and `--3d-rect` flags; a missing or unsupported model
 fails the export by name instead of writing a PDF without it.
+
+`export_report` is the platform's one-call report pipeline over `IaxReportTool`:
+it takes an absolute `spec` path to a `report-document/v1` JSON model and writes
+the final PDF directly, with native layout, embedded Chinese fonts, mixed A4/A3
+pages, tables/images and native `/Subtype /3D` PRC annotations. Pass `docx` to
+also export an editable DOCX from the same model; DOCX failure never blocks the
+PDF. `docxOnly: true` exports just DOCX to `out`. Optional `options` carries
+host-only `baseDir`, `defaultFontPath` and `fontSearchPaths`; paths inside the
+spec stay relative to `baseDir`. Prefer `export_report` for report PDF/DOCX and
+interactive 3D report views: do not generate DOCX and convert it with
+Office/LibreOffice, do not merge pages with pypdf, and do not use drawing-sheet
+`export_pdf` for long-form reports. The schema is `report-document/v1` in the
+IAX checkout (`Report/Schema/report-document-v1.schema.json`, documented in
+`Report/README.zh-CN.md`).
 
 Entity queries accept `source=file|document|selection`. File queries use `path`
 (legacy `source=<absolute path>` still works). Document/selection queries need
@@ -112,8 +128,9 @@ watcher is off by default in the shipped profiles.
 In order, and the first hit wins:
 
 1. `IAM_IMPORT_TOOL` for Dimine, `IAX_MINING_DATA_IMPORT_TOOL` for the other
-   mining formats and `IAX_DRAWING_IMPORT_TOOL` for drawings. An invalid
-   explicit path causes lookup to fail immediately.
+   mining formats, `IAX_DRAWING_IMPORT_TOOL` for drawings and `IAX_REPORT_TOOL`
+   for the report pipeline. An invalid explicit path causes lookup to fail
+   immediately.
 2. `config.toolsDir` from this bundle's row in a profile patch.
 3. The native build's executable directory, derived from this file's own
    location — `<repo>/build/bin/linux-native/` on Linux, and

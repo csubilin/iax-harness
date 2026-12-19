@@ -110,14 +110,15 @@ Invocations: `dsh app publish --help`
 ```text
 Publish a standalone native app: the base view executable plus selected frozen workflows.
 
-  dsh app publish --base mining --workspace <dir> --out <dir> [options]
+  dsh app publish --base mining --workspace <dir> --out <path> [options]
 
 The same publisher is the Harness capability `iam_app_publish`.
 
 Required
   --base <drawing|mining>   The native executable to publish.
   --workspace <dir>         The workspace holding .iax/workflows/.
-  --out <dir>               The output folder (created, or replaced with --force).
+  --out <dir>               The output path: on Windows <out>-setup.exe is the only output; with
+                            --no-installer the app folder <out> is written (replaced with --force).
 
 Optional
   --python <dir>            A portable Python install to bundle (python.exe, bin/python.exe or bin/python3).
@@ -136,8 +137,9 @@ Optional
   --title <text>            Window/app title in iam-app.json.
   --tab <label>             Ribbon tab label. Default 能力.
   --group <label>           One ribbon group with this label instead of domain prefixes.
-  --zip                     Also write <out>.zip.
-  --no-installer            Skip <out>-setup.exe (Windows builds one by default).
+  --zip                     Also write <out>.zip (needs --no-installer).
+  --no-installer            Publish the app folder <out> instead of only <out>-setup.exe
+                            (the Windows default; the installer lets the user choose the install folder).
   --makensis <exe>          NSIS compiler for the installer. Default IAM_MAKENSIS, NSISDIR,
                             PATH, a standard NSIS install, or electron-builder's cache.
   --force                   Replace a non-empty output folder.

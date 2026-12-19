@@ -1,6 +1,36 @@
 /** Form value conversion between the dialog's string inputs and run arguments. */
 import type { FrozenFunctionInputs, FrozenFunctionItem, FrozenFunctionInputDeclaration } from './types'
 
+/**
+ * How many form columns fit a function's declared input count.
+ * @param count - total required and optional inputs.
+ * @returns 1, 2, or 3 columns; wider dialogs start at five inputs.
+ */
+export function columnsFor(count: number): 1 | 2 | 3 {
+  if (count > 9) return 3
+  if (count > 4) return 2
+  return 1
+}
+
+const DIRECTORY_NAME = /(?:^|[_-])(?:dir|directory|folder|root|workspace)(?:$|[_-])|(?:dir|directory|folder|root|workspace)$/i
+const DIRECTORY_TEXT = /目录|文件夹|\b(?:directory|folder)\b/i
+const FILE_TEXT = /文件|\bfile\b|\.(?:iamh?|json|png|jpe?g|pdf|docx?|xlsx?|txt|csv|dxf|dwg|ifc|iaa|iaah|iac|iach|iaxp|3dm|dmf|dmg|blk|str)\b/i
+
+/**
+ * Which host picker suits a path input. The declaration carries no explicit
+ * type, so directory cues in the name or description choose the folder picker
+ * and everything else stays on the file picker; the two never appear together.
+ * @param declaration - the path input declaration.
+ * @returns the single picker kind the dialog renders for this input.
+ */
+export function pathPickerKind(
+  declaration: Pick<FrozenFunctionInputDeclaration, 'name'> & { readonly means?: string },
+): 'file' | 'directory' {
+  if (DIRECTORY_NAME.test(declaration.name)) return 'directory'
+  const text = declaration.means ?? ''
+  return DIRECTORY_TEXT.test(text) && !FILE_TEXT.test(text) ? 'directory' : 'file'
+}
+
 /** Render one frozen/default value as the text the dialog field starts with. */
 export function stringifyValue(value: unknown): string {
   if (typeof value === 'boolean') return value ? 'true' : 'false'
@@ -10,15 +40,40 @@ export function stringifyValue(value: unknown): string {
 }
 
 /**
- * The initial text for every declared input: frozen values and manifest
- * defaults are prefilled; nothing else gets a guessed value.
+ * A short caption for a function name: the last word of an ASCII label, or the
+ * last two glyphs of a CJK title (the head noun), matching the native ribbon.
+ * The full title stays in the tooltip and accessible name.
+ * @param label - full function title.
+ * @returns simplified caption for compact surfaces.
+ */
+export function simplifiedCaption(label: string): string {
+  const text = label.trimEnd()
+  if (text === '') return ''
+  const glyphs = [...text]
+  if (glyphs.every(glyph => glyph.charCodeAt(0) < 0x80)) {
+    const cut = Math.max(text.lastIndexOf(' '), text.lastIndexOf('-'), text.lastIndexOf('_'), text.lastIndexOf('/'))
+    return cut >= 0 && cut + 1 < text.length ? text.slice(cut + 1) : text
+  }
+  return glyphs.length <= 3 ? text : glyphs.slice(-2).join('')
+}
+
+/**
+ * The initial text for every declared input: frozen values, manifest defaults
+ * and manifest suggestions are prefilled. A required boolean with no declared
+ * value starts unchecked (false) rather than missing.
  * @param item - the frozen function being invoked.
  * @returns field name to initial text.
  */
 export function initialValues(item: FrozenFunctionItem): Record<string, string> {
   const frozen = item.frozenParameters ?? {}
   return Object.fromEntries([...item.inputs.required, ...item.inputs.optional].map((declaration) => {
-    const value = Object.hasOwn(frozen, declaration.name) ? frozen[declaration.name] : declaration.default
+    let value: unknown
+    if (Object.hasOwn(frozen, declaration.name)) value = frozen[declaration.name]
+    else if (declaration.default !== undefined) value = declaration.default
+    else if (declaration.suggested !== undefined) value = declaration.suggested
+    if ((value === undefined || value === null) && declaration.required === true && declaration.kind === 'boolean') {
+      value = false
+    }
     return [declaration.name, stringifyValue(value)]
   }))
 }

@@ -28,10 +28,20 @@ export interface RuntimeStatus {
 
 export interface WorkspaceSession {
   readonly header?: { readonly cwd?: string }
+  /** Derived conversation messages, used to infer parameter defaults from context. */
+  deriveMessages?(): readonly unknown[]
 }
 
 export interface SessionCwdLookup {
   readonly sessions?: { get(id: string): WorkspaceSession | undefined }
+}
+
+export interface SuggestRouteRequest {
+  readonly sessionId: string
+  readonly workspace: string
+  readonly id: string
+  readonly draft?: string
+  readonly signal: AbortSignal
 }
 
 export interface FunctionRouteOptions {
@@ -40,6 +50,8 @@ export interface FunctionRouteOptions {
   readonly sessions: () => SessionCwdLookup['sessions']
   readonly workspaceOf?: (session: WorkspaceSession) => string | undefined
   readonly runtime: (sessionId?: string) => Promise<RuntimeStatus>
+  /** Infer parameter defaults from the session conversation; absent answers no suggestions. */
+  readonly suggest?: (request: SuggestRouteRequest) => Promise<Record<string, unknown>>
 }
 
 interface PeerLike {
@@ -115,7 +127,7 @@ export function createFunctionRouteHandler(options: FunctionRouteOptions) {
       sendJson(res, 200, listed)
       return
     }
-    if (action === '/run' || action === '/publish') {
+    if (action === '/run' || action === '/publish' || action === '/suggest') {
       if (req.method !== 'POST') { sendJson(res, 405, { error: 'POST only' }); return }
       if (req.headers['content-type']?.split(';', 1)[0]?.trim().toLowerCase() !== 'application/json') {
         sendJson(res, 415, { error: 'application/json is required' })
@@ -151,6 +163,30 @@ export function createFunctionRouteHandler(options: FunctionRouteOptions) {
       }
       emitter.on?.('close', onClose)
       try {
+        if (action === '/suggest') {
+          const id = body.id
+          if (typeof id !== 'string' || id.length === 0) { sendJson(res, 400, { error: '"id" is required' }); return }
+          if (body.draft !== undefined && typeof body.draft !== 'string') {
+            sendJson(res, 400, { error: '"draft", when supplied, must be a string' })
+            return
+          }
+          if (sessionId === undefined || session === undefined || workspace === undefined
+              || options.suggest === undefined) {
+            sendJson(res, 200, { values: {} })
+            return
+          }
+          const status = await options.runtime(sessionId)
+          if (!status.aiAvailable) { sendJson(res, 200, { values: {} }); return }
+          const values = await options.suggest({
+            sessionId,
+            workspace,
+            id,
+            ...(typeof body.draft === 'string' && body.draft !== '' ? { draft: body.draft } : {}),
+            signal: controller.signal,
+          })
+          if (!controller.signal.aborted) sendJson(res, 200, { values })
+          return
+        }
         if (action === '/publish') {
           if (workspace === undefined) { sendJson(res, 400, { error: 'a local session workspace is required' }); return }
           const { name, scope, preview, replace } = body

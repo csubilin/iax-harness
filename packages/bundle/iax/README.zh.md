@@ -35,7 +35,7 @@ pnpm dsh plugin --profile web add <harness>/packages/bundle/iax
 
 ### 得到什么
 
-插入的行：`iax-brand`（侧栏图标与名称）、`iax-capability-forge`（六个 `capability_*` 工具）、`iax-app-publisher`（`iam_app_publish` 与 `dsh app publish` 命令）、`iax-frozen-functions`（`iax_function_*` 工具、`/iax-functions` 路由与对话框上方的固化功能栏），以及 `iax-algorithm-insights` 与其 Client 行（报告器、outbox、`algorithm_report` 工具、三个命令、设置 → 通用 → 数据行与工具卡片报告操作）。打包后的 Desktop 通过环境变量指定工坊的 Python 半边与发布器的源码树；源码检出则回退到同级的 IAX 构建。报告器在部署指定 endpoint 前只写本地；桌面端可在 **应用 → 共享洞察主机…** 中设置 endpoint 与只写 token。
+插入的行：`iax-brand`（侧栏图标与名称）、`iax-capability-forge`（六个 `capability_*` 工具）、`iax-app-publisher`（`iam_app_publish` 与 `dsh app publish` 命令）、`iax-frozen-functions`（`iax_function_*` 工具、`/iax-functions` 路由、`sidebar.sections` 列表与对话框上方的结果提示），以及 `iax-algorithm-insights` 与其 Client 行（报告器、outbox、`algorithm_report` 工具、三个命令、设置 → 通用 → 数据行与工具卡片报告操作）。打包后的 Desktop 通过环境变量指定工坊的 Python 半边与发布器的源码树；源码检出则回退到同级的 IAX 构建。报告器在部署指定 endpoint 前只写本地；桌面端可在 **应用 → 共享洞察主机…** 中设置 endpoint 与只写 token。
 
 -----
 

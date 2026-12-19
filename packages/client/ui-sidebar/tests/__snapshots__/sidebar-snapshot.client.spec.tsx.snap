@@ -67,6 +67,11 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
       </div>
     </div>
     <div
+      data-plugin=""
+      data-slot="sidebar.sections"
+      style="display: contents;"
+    />
+    <div
       class="scrollRegion"
     >
       <div
@@ -239,6 +244,11 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
       </div>
     </div>
     <div
+      data-plugin=""
+      data-slot="sidebar.sections"
+      style="display: contents;"
+    />
+    <div
       class="scrollRegion"
     >
       <div
@@ -371,6 +381,11 @@ exports[`sidebar shell snapshots > renders the collapsed rail after the crossfad
         </button>
       </div>
     </div>
+    <div
+      data-plugin=""
+      data-slot="sidebar.sections"
+      style="display: contents;"
+    />
     <div
       class="scrollRegion"
     >
@@ -544,6 +559,11 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, capsul
       </div>
     </div>
     <div
+      data-plugin=""
+      data-slot="sidebar.sections"
+      style="display: contents;"
+    />
+    <div
       class="scrollRegion"
     >
       <div
@@ -716,6 +736,11 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
         </button>
       </div>
     </div>
+    <div
+      data-plugin=""
+      data-slot="sidebar.sections"
+      style="display: contents;"
+    />
     <div
       class="scrollRegion"
     >

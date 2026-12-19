@@ -170,8 +170,11 @@ InstallDirRegKey HKCU "${uninstallKey}" "InstallLocation"
 
 Function .onInit
   SetShellVarContext current
-  System::Call 'kernel32::GetUserDefaultUILanguage() i.R0'
-  \${If} $R0 == 0x0804
+  ; No NSIS plugins: any plugin call extracts a DLL into %TEMP%, which fails on
+  ; locked-down temp folders before the wizard can even start.
+  ReadRegStr $0 HKCU "Control Panel\\International" "LocaleName"
+  StrCpy $1 $0 2
+  \${If} $1 == "zh"
     StrCpy $LANGUAGE \${LANG_SIMPCHINESE}
   \${EndIf}
 FunctionEnd
@@ -201,7 +204,6 @@ Section "Install"
   WriteRegDWORD HKCU "${uninstallKey}" "NoModify" 1
   WriteRegDWORD HKCU "${uninstallKey}" "NoRepair" 1
 ${installAssociations}
-  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 SectionEnd
 
 Section "Uninstall"
@@ -212,7 +214,6 @@ ${uninstallAssociations}
   Delete "$SMPROGRAMS\\${directoryName}\\Uninstall ${directoryName}.lnk"
   RMDir "$SMPROGRAMS\\${directoryName}"
   DeleteRegKey HKCU "${uninstallKey}"
-  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
   RMDir /r "$INSTDIR"
 SectionEnd
 `
@@ -290,6 +291,49 @@ function nsisDirectory(makensis: string, environment: NodeJS.ProcessEnv): string
     : undefined
 }
 
+/** Current Windows account in DOMAIN\user form for icacls, or undefined. */
+function windowsPrincipal(): string | undefined {
+  const domain = process.env.USERDOMAIN
+  const user = process.env.USERNAME
+  if (domain !== undefined && domain !== '' && user !== undefined && user !== '') {
+    return `${domain}\\${user}`
+  }
+  const result = spawnSync('whoami.exe', [], { encoding: 'utf8', windowsHide: true })
+  const name = result.status === 0 ? (result.stdout ?? '').trim() : ''
+  return name === '' ? undefined : name
+}
+
+/**
+ * Raise one compiled installer from Low to Medium integrity.
+ *
+ * Files created inside a DSH workspace inherit the workspace's standing Low
+ * mandatory label. Windows launches such an executable at Low integrity, where
+ * NSIS cannot create its startup temp file and exits with the misleading
+ * "Error writing temporary file. Make sure your temp folder is valid." dialog.
+ * Ordinary directories produce a Medium label already, so this is a no-op
+ * unless the listing reports Low.
+ */
+function raiseInstallerIntegrity(file: string): void {
+  if (process.platform !== 'win32') return
+  const icacls = (args: string[]) => spawnSync('icacls.exe', args, {
+    encoding: 'utf8', windowsHide: true, maxBuffer: 1024 * 1024,
+  })
+  const listed = icacls([file])
+  if (listed.status !== 0) return
+  const listing = `${listed.stdout ?? ''}\n${listed.stderr ?? ''}`
+  if (!/Low Mandatory Level|S-1-16-4096/i.test(listing)) return
+  const principal = windowsPrincipal()
+  if (principal !== undefined) icacls([file, '/grant', `${principal}:(F)`])
+  const raised = icacls([file, '/setintegritylevel', 'Medium'])
+  if (raised.status !== 0) {
+    const detail = `${raised.stdout ?? ''}${raised.stderr ?? ''}`.trim()
+    throw new Error(
+      `could not raise the installer integrity level for ${file}: `
+      + (detail === '' ? `icacls exited ${String(raised.status)}` : detail),
+    )
+  }
+}
+
 /**
  * Compile one installer script with the NSIS compiler.
  * @param spec - Installer description, including the final compiled executable path.
@@ -320,6 +364,7 @@ export function compileInstaller(
       const output = `${result.stdout ?? ''}${result.stderr ?? ''}`.trim()
       throw new Error(`NSIS compiler failed (${String(result.status)}) for ${spec.installerPath}:\n${output}`)
     }
+    raiseInstallerIntegrity(spec.installerPath)
   }
   finally {
     rmSync(scriptDirectory, { recursive: true, force: true })

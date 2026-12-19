@@ -33,10 +33,11 @@ function mount(config = {}, workingDirectory) {
 async function call(tools, toolName, args) {
   const definition = tools.registered.get(toolName)
   assert.ok(definition, `${toolName} is not registered`)
-  // Folder-behavior tests opt out of the default Windows installer build; the
-  // installer cases below pass `installer: true` explicitly.
-  const effective = toolName === APP_PUBLISH && args !== null && typeof args === 'object' && !('installer' in args)
-    ? { ...args, installer: false } : args
+  // Folder-behavior tests opt out of the default Windows installer build via
+  // the tool's test-only seam; the installer cases below call it directly.
+  const effective = toolName === APP_PUBLISH && args !== null && typeof args === 'object'
+    && !('installer' in args) && !('__folderOutput' in args)
+    ? { ...args, __folderOutput: true } : args
   const value = await definition.execute(effective, { signal: new AbortController().signal })
   assert.ok(value !== null && typeof value === 'object', `${toolName} must return an object`)
   const blocks = definition.output.render(args, value)
@@ -162,7 +163,9 @@ test('registers the one publish tool behind the tools registry', () => {
   const definition = tools.registered.get(APP_PUBLISH)
   assert.deepEqual(definition.parameters.required, ['out'])
   assert.equal(definition.parameters.properties.base.default, 'mining')
-  assert.equal(definition.parameters.properties.installer.default, true)
+  assert.equal(definition.parameters.properties.installer, undefined)
+  assert.equal(definition.parameters.properties.zip, undefined)
+  assert.match(definition.description, /outputs only a per-user installer/)
 })
 
 test('publishes the selected workflows into a folder the native host reads', async () => {
@@ -631,7 +634,7 @@ test('refuses an unknown app function and a missing native tool', async () => {
     ? 'IamNativeHeadlessMining.exe' : 'IamNativeHeadlessMining'))
   await assert.rejects(
     () => tools.registered.get(APP_PUBLISH).execute(
-      { out: 'dist/x', workflows: [], functions: ['render-document'], installer: false },
+      { out: 'dist/x', workflows: [], functions: ['render-document'], __folderOutput: true },
       { signal: new AbortController().signal }),
     /render-document tool/,
   )
@@ -829,6 +832,11 @@ test('builds an installer script that registers each viewer type with its own ex
 
   assert.match(script, /^Unicode true$/m)
   assert.match(script, /^RequestExecutionLevel user$/m)
+  assert.ok(script.includes('InstallDir "$LOCALAPPDATA\\Programs\\Mine workbench"'))
+  assert.ok(script.includes('!insertmacro MUI_PAGE_DIRECTORY'))
+  // No NSIS plugins: plugin calls extract DLLs into %TEMP%, which fails on a
+  // locked-down temp folder before the wizard can start.
+  assert.doesNotMatch(script, /[A-Za-z0-9_]+::[A-Za-z0-9_]+/)
   assert.ok(script.includes('File /r "C:\\stage\\payload\\*"'))
   assert.ok(script.includes('WriteUninstaller "$INSTDIR\\Uninstall.exe"'))
   assert.ok(script.includes('CreateShortCut "$DESKTOP\\Mine workbench.lnk" "$INSTDIR\\IamMining.exe"'))
@@ -855,7 +863,7 @@ test('builds an installer script that registers each viewer type with its own ex
   assert.ok(script.includes(`DeleteRegKey HKCU "Software\\Classes\\${mining.progId}"`))
 })
 
-test('compiles a setup installer that registers and removes viewer associations', { skip: installerSkip }, () => {
+test('compiles a setup installer that installs to the chosen folder and registers and removes viewer associations', { skip: installerSkip }, () => {
   const root = mkdtemp('iap-installer-e2e-')
   const payload = join(root, 'payload')
   mkdirSync(payload, { recursive: true })
@@ -871,7 +879,7 @@ test('compiles a setup installer that registers and removes viewer associations'
   const classesKey = `Software\\IAPTests\\${guid}\\Classes`
   const uninstallKey = `Software\\IAPTests\\${guid}\\Uninstall`
   const installerPath = join(root, 'setup.exe')
-  const installDir = join(process.env.LOCALAPPDATA, 'Programs', title)
+  const installDir = join(root, 'chosen-install')
   const readRegistry = (queries) => {
     const lines = ['[Console]::OutputEncoding=[Text.Encoding]::UTF8', '$r=[ordered]@{}']
     queries.forEach(([key, name], index) => {
@@ -899,7 +907,7 @@ test('compiles a setup installer that registers and removes viewer associations'
     }, installerCompiler)
     assert.ok(existsSync(installerPath))
 
-    const install = spawnSync(installerPath, ['/S'], { encoding: 'utf8', windowsHide: true })
+    const install = spawnSync(installerPath, ['/S', `/D=${installDir}`], { encoding: 'utf8', windowsHide: true })
     assert.equal(install.status, 0, install.stderr)
     assert.equal(readFileSync(join(installDir, 'IamMining.exe'), 'utf8'), 'mining')
     assert.equal(readFileSync(join(installDir, 'IaxDrawing.exe'), 'utf8'), 'drawing')
@@ -947,17 +955,63 @@ test('compiles a setup installer that registers and removes viewer associations'
   }
 })
 
-test('publishes a Windows setup executable beside the folder by default', { skip: installerSkip }, async () => {
+test('publishes only a Windows setup executable by default', { skip: installerSkip }, async () => {
   const { workspace, config } = fixture()
   const tools = mount(config, { ensure: async () => workspace })
   const definition = tools.registered.get(APP_PUBLISH)
+  mkdirSync(join(workspace, 'dist'), { recursive: true })
+  writeFileSync(join(workspace, 'dist', 'with-installer.zip'), 'stale portable archive')
   const value = await definition.execute(
     { out: 'dist/with-installer', workflows: ['orebody-model'], functions: [] },
     { signal: new AbortController().signal },
   )
   assert.equal(value.ok, true)
-  assert.equal(value.installer, `${value.output}-setup.exe`)
+  assert.equal(value.installer, join(workspace, 'dist', 'with-installer-setup.exe'))
+  assert.equal(value.output, value.installer)
+  assert.equal(value.config, undefined)
+  assert.equal(value.zip, undefined)
   assert.ok(existsSync(value.installer))
+  assert.equal(existsSync(join(workspace, 'dist', 'with-installer')), false)
+  assert.equal(existsSync(join(workspace, 'dist', 'with-installer.zip')), false)
+  assert.deepEqual(readdirSync(join(workspace, 'dist')), ['with-installer-setup.exe'])
   const block = definition.output.render({}, value)[0].text
   assert.match(block, /installer: /)
+  assert.doesNotMatch(block, /config: /)
+})
+
+test('refuses legacy folder or zip switches without compiling a second installer', async () => {
+  const { workspace, root, config } = fixture()
+  const tools = mount(config, { ensure: async () => workspace })
+  const definition = tools.registered.get(APP_PUBLISH)
+  for (const legacy of [{ installer: false }, { zip: true }, { installer: false, zip: true }]) {
+    const value = await definition.execute(
+      { out: 'dist/legacy', workflows: ['orebody-model'], functions: [], ...legacy },
+      { signal: new AbortController().signal },
+    )
+    assert.equal(value.ok, false)
+    assert.match(value.refused, /installer|folder|zip/)
+  }
+  assert.equal(existsSync(join(root, 'dist', 'legacy')), false)
+  assert.equal(existsSync(join(root, 'dist', 'legacy-setup.exe')), false)
+})
+
+test('refuses zip alongside the installer-only output', { skip: installerSkip }, () => {
+  const { workspace, config } = fixture()
+  const sources = resolvePublishSources(process.env, {
+    nativeDir: config.nativeDir,
+    python: config.python,
+    algorithms: config.algorithms,
+    iam: config.iam,
+    bridge: config.bridge,
+  })
+  assert.throws(() => publishDirect({
+    ...sources,
+    base: 'mining',
+    workflowsRoot: join(workspace, '.iax', 'workflows'),
+    outputDirectory: join(workspace, 'dist', 'zip-and-installer'),
+    workflowNames: ['orebody-model'],
+    functions: [],
+    installer: true,
+    zip: true,
+  }), /zip/)
 })

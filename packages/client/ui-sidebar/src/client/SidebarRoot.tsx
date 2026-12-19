@@ -375,6 +375,8 @@ export function SidebarRoot({
         </div>
       )}
 
+      {renderSlot('sidebar.sections', { wide })}
+
       <div className={css.scrollRegion}>
         <div
           ref={scrollHandoff.bindViewportRef}

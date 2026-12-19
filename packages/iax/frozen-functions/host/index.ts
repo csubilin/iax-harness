@@ -11,7 +11,7 @@ import {
   functionPublishTool,
   functionRunTool,
 } from './tools.js'
-import type { FrozenFunctionConfig } from './store.js'
+import { suggestFunctionValues, type FrozenFunctionConfig, type SuggestionLlm } from './store.js'
 
 /** The id this plugin is known by; it must equal its package and patch row. */
 export const name = 'iax-frozen-functions'
@@ -74,8 +74,9 @@ export function apply(ctx: Context, config: FrozenFunctionConfig = {}): void {
   let home: string | undefined
   let modelController: ModelControllerLike | undefined
   let agents: AgentLookup | undefined
+  let llm: SuggestionLlm | undefined
   let catalogRequest: Promise<ModelCatalog | undefined> | undefined
-  const runtime = async (sessionId?: string): Promise<RuntimeStatus> => {
+  const resolveRuntime = async (sessionId?: string): Promise<{ status: RuntimeStatus; route?: ModelRoute }> => {
     const controller = modelController
     let catalog: ModelCatalog | undefined
     if (controller !== undefined) {
@@ -93,11 +94,12 @@ export function apply(ctx: Context, config: FrozenFunctionConfig = {}): void {
     const route = selected ?? catalog?.default
     const aiAvailable = controller === modelController && route !== undefined
       && catalog?.groups.some(group => group.id === route.provider && group.models.some(model => model.id === route.model)) === true
-    return aiAvailable
-      ? { aiAvailable, mode: 'ai', unavailableCapabilities: [] }
-      : { aiAvailable, mode: 'offline', unavailableCapabilities: ['skill'],
-        aiReason: catalog === undefined ? 'model-catalog-unavailable' : 'no-configured-model' }
+    return aiAvailable && route !== undefined
+      ? { status: { aiAvailable, mode: 'ai', unavailableCapabilities: [] }, route }
+      : { status: { aiAvailable, mode: 'offline', unavailableCapabilities: ['skill'],
+        aiReason: catalog === undefined ? 'model-catalog-unavailable' : 'no-configured-model' } }
   }
+  const runtime = async (sessionId?: string): Promise<RuntimeStatus> => (await resolveRuntime(sessionId)).status
 
   ctx.inject?.(['workingDirectory'], (scope) => {
     directories = (scope as { workingDirectory?: WorkingDirectoryService }).workingDirectory
@@ -130,6 +132,11 @@ export function apply(ctx: Context, config: FrozenFunctionConfig = {}): void {
     return () => { agents = undefined }
   })
 
+  ctx.inject?.(['llm'], (scope) => {
+    llm = (scope as { llm?: SuggestionLlm }).llm
+    return () => { llm = undefined }
+  })
+
   const currentWorkspace = async (exec: { agent?: unknown; signal: AbortSignal }) => {
     if (directories === undefined || exec.agent === undefined) return undefined
     return directories.ensure(exec.agent, exec.signal)
@@ -157,6 +164,25 @@ export function apply(ctx: Context, config: FrozenFunctionConfig = {}): void {
         return directories.get(session) || undefined
       },
       runtime,
+      suggest: async (request) => {
+        if (llm === undefined) return {}
+        const resolved = await resolveRuntime(request.sessionId)
+        if (!resolved.status.aiAvailable || resolved.route === undefined) return {}
+        const session = sessions?.get(request.sessionId)
+        return suggestFunctionValues({
+          id: request.id,
+          workspace: request.workspace,
+          config,
+          ...(home === undefined ? {} : { home }),
+          provider: resolved.route.provider,
+          model: resolved.route.model,
+          sessionId: request.sessionId,
+          llm,
+          messages: session?.deriveMessages?.() ?? [],
+          ...(request.draft === undefined ? {} : { draft: request.draft }),
+          signal: request.signal,
+        })
+      },
     })
     scope.effect(() => webServer.register({
       kind: 'prefix',

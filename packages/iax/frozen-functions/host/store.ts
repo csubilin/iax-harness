@@ -14,7 +14,7 @@ import {
   realpathSync, renameSync, rmSync, statSync, writeFileSync,
 } from 'node:fs'
 import { homedir } from 'node:os'
-import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { callWorkflowRun, FrozenFunctionUnavailableError, type WorkflowRunConfig } from './bridge.js'
 
@@ -1099,6 +1099,170 @@ function resolveFunction(options: InvokeFunctionOptions): ResolvedFunction | str
   return resolveStored('public', name, options)
 }
 
+/** One streamed LLM event, structurally typed so the plugin needs no LLM package runtime import. */
+export interface SuggestionStreamEvent {
+  readonly type?: string
+  readonly text?: string
+  readonly reason?: { readonly kind?: string }
+}
+
+/** The host LLM service surface used to infer parameter defaults from context. */
+export interface SuggestionLlm {
+  stream(options: Record<string, unknown>): AsyncIterable<SuggestionStreamEvent>
+}
+
+export interface SuggestFunctionOptions {
+  readonly id: string
+  readonly workspace?: string
+  readonly config?: FrozenFunctionConfig
+  readonly home?: string | undefined
+  readonly provider: string
+  readonly model: string
+  readonly sessionId?: string
+  readonly llm: SuggestionLlm
+  readonly messages: readonly unknown[]
+  readonly draft?: string
+  readonly signal?: AbortSignal
+}
+
+const SUGGEST_SYSTEM_PROMPT = [
+  'You infer declared input values for a frozen workflow function from the conversation context.',
+  'Return ONLY one JSON object mapping declared input names to inferred values. Omit inputs you cannot determine. Never guess paths, numbers or choices not supported by the context.',
+  'Match each input kind: text/path/resource-id/material-label -> string; number -> JSON number; boolean -> true or false; enum -> one of its choices; list -> array of strings (a list with choices accepts only those choices).',
+  'An input carrying why_not_inferred may be filled only when the conversation or unsent draft explicitly states its value.',
+  'Do not wrap the JSON in prose or markdown fences.',
+].join('\n')
+
+function suggestionMessageText(message: unknown): { role: string; text: string } | undefined {
+  if (!isObject(message)) return undefined
+  const role = typeof message.role === 'string' ? message.role : 'user'
+  if (role === 'system') return undefined
+  const content = message.content
+  let text = ''
+  if (typeof content === 'string') text = content
+  else if (Array.isArray(content)) {
+    const parts: string[] = []
+    for (const block of content) {
+      if (isObject(block) && block.type === 'text' && typeof block.text === 'string') parts.push(block.text)
+    }
+    text = parts.join('\n')
+  }
+  const trimmed = text.trim()
+  return trimmed === '' ? undefined : { role, text: trimmed }
+}
+
+function suggestionConversation(messages: readonly unknown[], draft?: string): string {
+  const lines: string[] = []
+  for (const message of messages) {
+    const entry = suggestionMessageText(message)
+    if (entry === undefined) continue
+    const clipped = entry.text.length > 2000 ? `${entry.text.slice(0, 2000)}…` : entry.text
+    lines.push(`${entry.role}: ${clipped}`)
+  }
+  const draftText = draft?.trim() ?? ''
+  if (draftText !== '') lines.push(`user draft (unsent): ${draftText.slice(0, 2000)}`)
+  const joined = lines.slice(-16).join('\n')
+  return joined.length > 12000 ? joined.slice(-12000) : joined
+}
+
+function parseSuggestionJson(text: string): Record<string, unknown> | undefined {
+  let trimmed = text.trim()
+  const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed)
+  if (fenced !== null) trimmed = fenced[1] ?? ''
+  const start = trimmed.indexOf('{')
+  const end = trimmed.lastIndexOf('}')
+  if (start < 0 || end <= start) return undefined
+  try {
+    const parsed: unknown = JSON.parse(trimmed.slice(start, end + 1))
+    return isObject(parsed) ? parsed : undefined
+  } catch (_invalidJson) {
+    return undefined
+  }
+}
+
+/**
+ * Infer declared input defaults from the conversation context with a tool-free
+ * one-shot LLM call. Values are validated against the manifest declarations;
+ * anything malformed or unsupported is dropped instead of prefilled.
+ * @param options - function reference, model route, conversation messages and cancellation.
+ * @returns validated inferred arguments, or an empty record when none could be inferred.
+ */
+export async function suggestFunctionValues(options: SuggestFunctionOptions): Promise<Record<string, unknown>> {
+  const resolved = resolveFunction({
+    id: options.id,
+    ...(options.workspace === undefined ? {} : { workspace: options.workspace }),
+    ...(options.config === undefined ? {} : { config: options.config }),
+    ...(options.home === undefined ? {} : { home: options.home }),
+  })
+  if (typeof resolved === 'string') return {}
+  const declarations = declarationsOf(resolved.manifest)
+  const frozen = isObject(resolved.metadata.frozenParameters) ? resolved.metadata.frozenParameters : {}
+  const candidates = [...declarations.required, ...declarations.optional]
+    .filter(declaration => !Object.hasOwn(frozen, declaration.name))
+  if (candidates.length === 0) return {}
+  const conversation = suggestionConversation(options.messages, options.draft)
+  if (conversation === '') return {}
+  const payload = {
+    function: { title: resolved.metadata.title || resolved.name, answers: resolved.metadata.answers || '' },
+    ...(options.workspace === undefined ? {} : { workspace: options.workspace }),
+    inputs: candidates.map(declaration => ({
+      name: declaration.name,
+      kind: declaration.kind,
+      required: declaration.required,
+      means: declaration.means,
+      ...(declaration.choices === undefined ? {} : { choices: declaration.choices }),
+      ...(declaration.default === undefined ? {} : { default: declaration.default }),
+      ...(declaration.suggested === undefined ? {} : { suggested: declaration.suggested }),
+      ...(declaration.note === undefined ? {} : { note: declaration.note }),
+      ...(declaration.why_not_inferred === undefined ? {} : { why_not_inferred: declaration.why_not_inferred }),
+    })),
+    frozen,
+    conversation,
+  }
+  const request: Record<string, unknown> = {
+    provider: options.provider,
+    model: options.model,
+    system: SUGGEST_SYSTEM_PROMPT,
+    messages: [{ role: 'user', content: [{ type: 'text', text: JSON.stringify(payload) }] }],
+    temperature: 0,
+    maxTokens: 800,
+    purpose: 'iax-frozen-function-suggest',
+    ...(options.sessionId === undefined ? {} : { sessionId: options.sessionId }),
+    ...(options.signal === undefined ? {} : { signal: options.signal }),
+  }
+  let text = ''
+  try {
+    for await (const chunk of options.llm.stream(request)) {
+      if (options.signal?.aborted) return {}
+      if (chunk.type === 'text-delta' && typeof chunk.text === 'string') {
+        text += chunk.text
+        if (text.length > 32000) return {}
+      } else if (chunk.type === 'finish') {
+        const kind = chunk.reason?.kind
+        if (kind === 'error' || kind === 'aborted') return {}
+      }
+    }
+  } catch (_suggestionFailed) {
+    return {}
+  }
+  const parsed = parseSuggestionJson(text)
+  if (parsed === undefined) return {}
+  const byName = new Map(candidates.map(declaration => [declaration.name, declaration]))
+  const values: Record<string, unknown> = {}
+  for (const [name, raw] of Object.entries(parsed)) {
+    const declaration = byName.get(name)
+    if (declaration === undefined) continue
+    let value = raw
+    if (declaration.kind === 'number' && typeof value === 'string' && value.trim() !== ''
+        && Number.isFinite(Number(value))) value = Number(value)
+    if (declaration.kind === 'boolean' && (value === 'true' || value === 'false')) value = value === 'true'
+    if (value === null || value === undefined) continue
+    if (valueProblems(declaration, value).length > 0) continue
+    values[name] = value
+  }
+  return values
+}
+
 function questionOf(declaration: InputDeclaration): Record<string, unknown> {
   const choices = declaration.choices === undefined ? [] : [...declaration.choices]
   const suggested = declaration.suggested !== undefined
@@ -1140,6 +1304,113 @@ export async function invokeFunction(options: InvokeFunctionOptions): Promise<Re
   } finally {
     unlock()
   }
+}
+
+interface ExistingOutputFile {
+  readonly path: string
+  readonly mtimeMs: number
+}
+
+/** Allow filesystem timestamp granularity when deciding whether a run wrote a file. */
+const OUTPUT_FRESH_TOLERANCE_MS = 2_000
+const OUTPUT_KEY_PATTERN = /output|result|artifact|created|written|saved|generated|export|deliverable|product/i
+
+function existingOutputFile(candidate: string): ExistingOutputFile | undefined {
+  try {
+    const resolved = resolve(candidate)
+    const info = statSync(resolved)
+    return info.isFile() ? { path: resolved, mtimeMs: info.mtimeMs } : undefined
+  } catch (_missing) {
+    return undefined
+  }
+}
+
+function resolveOutputPath(raw: unknown, bases: readonly string[]): ExistingOutputFile | undefined {
+  if (typeof raw !== 'string' || raw.trim() === '') return undefined
+  const value = raw.trim()
+  if (isAbsolute(value)) return existingOutputFile(value)
+  for (const base of bases) {
+    const found = existingOutputFile(join(base, value))
+    if (found !== undefined) return found
+  }
+  return undefined
+}
+
+function isOutputKey(key: string): boolean {
+  const lower = key.toLowerCase()
+  return lower === 'out' || lower === 'files' || lower === 'paths' || OUTPUT_KEY_PATTERN.test(lower)
+}
+
+function outputFileEntry(path: string, workspace: string, role: string): Record<string, unknown> {
+  const within = relative(workspace, path)
+  const shown = within !== '' && !leaves(within) ? within.split(sep).join('/') : path
+  return { path, relative: shown, ...(role === '' ? {} : { role }) }
+}
+
+/**
+ * Files a successful report names as its products: `run.result_path`,
+ * `result_path`, `artifacts` (strings or `{ path, role }`), and `out`, plus
+ * output-like fields (`output_path`, `created_files`, nested variants) and any
+ * other report string pointing at a regular file written during this run.
+ * Paths resolve against the result file's directory first and the workspace
+ * second; input paths that already existed before the run stay out of the list.
+ */
+function collectOutputFiles(
+  answer: Record<string, unknown>,
+  workspace: string,
+  startedAt: number,
+): Record<string, unknown>[] {
+  if (answer.ok !== true || !isObject(answer.report)) return []
+  const report = answer.report
+  const files: Record<string, unknown>[] = []
+  const seen = new Set<string>()
+  const add = (raw: unknown, bases: readonly string[], role: string, requireFresh: boolean): string | undefined => {
+    const found = resolveOutputPath(raw, bases)
+    if (found === undefined) return undefined
+    if (requireFresh && found.mtimeMs < startedAt - OUTPUT_FRESH_TOLERANCE_MS) return undefined
+    if (!seen.has(found.path)) {
+      seen.add(found.path)
+      files.push(outputFileEntry(found.path, workspace, role))
+    }
+    return found.path
+  }
+  const run = isObject(report.run) ? report.run : undefined
+  const runResult = run === undefined ? undefined : add(run.result_path, [workspace], 'result', false)
+  const topResult = add(report.result_path, [workspace], 'result', false)
+  const resultFile = runResult ?? topResult
+  const ownerBases = resultFile === undefined ? [workspace] : [dirname(resultFile), workspace]
+  if (Array.isArray(report.artifacts)) {
+    for (const artifact of report.artifacts) {
+      if (typeof artifact === 'string') {
+        add(artifact, ownerBases, '', false)
+        continue
+      }
+      if (!isObject(artifact)) continue
+      add(artifact.path, ownerBases, typeof artifact.role === 'string' ? artifact.role : '', false)
+    }
+  }
+  add(report.out, ownerBases, '', false)
+  const visit = (value: unknown, key: string, inheritedOutput: boolean, depth: number): void => {
+    if (depth > 8) return
+    const outputContext = inheritedOutput || isOutputKey(key)
+    if (typeof value === 'string') {
+      add(value, ownerBases, '', !outputContext)
+      return
+    }
+    if (Array.isArray(value)) {
+      for (const item of value) visit(item, key, outputContext, depth + 1)
+      return
+    }
+    if (!isObject(value)) return
+    if (outputContext && typeof value.path === 'string') {
+      add(value.path, ownerBases, typeof value.role === 'string' ? value.role : '', false)
+    }
+    for (const [childKey, child] of Object.entries(value)) {
+      visit(child, childKey, outputContext, depth + 1)
+    }
+  }
+  visit(report, '', false, 0)
+  return files
 }
 
 async function invokeStoredFunction(resolved: ResolvedFunction, options: InvokeFunctionOptions): Promise<Record<string, unknown>> {
@@ -1192,6 +1463,7 @@ async function invokeStoredFunction(resolved: ResolvedFunction, options: InvokeF
     workspace = mkdtempSync(join(runs, `${resolved.name}-`))
   }
   try {
+    const startedAt = Date.now()
     const answer = await callWorkflowRun({
       directory: resolved.root,
       name: resolved.name,
@@ -1201,6 +1473,8 @@ async function invokeStoredFunction(resolved: ResolvedFunction, options: InvokeF
       ...(options.signal === undefined ? {} : { signal: options.signal }),
     })
     return { ...answer, function: resolved.id, scope: resolved.scope,
+      title: resolved.metadata.title || resolved.name,
+      files: collectOutputFiles(answer, workspace, startedAt),
       ...(options.workspace === undefined ? { workspace } : {}) }
   } catch (error) {
     if (error instanceof FrozenFunctionUnavailableError) throw error

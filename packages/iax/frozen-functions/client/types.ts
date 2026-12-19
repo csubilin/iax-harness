@@ -53,6 +53,22 @@ export interface FrozenFunctionListResponse {
   readonly warnings?: readonly string[]
 }
 
+/** One file produced by a completed run, resolved on the Host for opening. */
+export interface FrozenFunctionOutputFile {
+  readonly path: string
+  readonly relative?: string
+  readonly role?: string
+}
+
+/** One completed run result shown in the result notice above the composer. */
+export interface FrozenFunctionResultNotice {
+  readonly title: string
+  readonly summary: string
+  readonly text: string
+  readonly iconSvg: string
+  readonly files: readonly FrozenFunctionOutputFile[]
+}
+
 export type Translate = PropsLocale<'iaxFrozenFunctions'>['t']
 
 export type AssistantDraftActions = Pick<InputActions, 'captureInsertion' | 'insertText'>

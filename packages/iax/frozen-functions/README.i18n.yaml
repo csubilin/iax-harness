@@ -15,11 +15,11 @@
   en: 3a04aa72d8dd534e
   zh: 638e7b5a50b4c8e8
 /deepseek-ai-iax-frozen-functions/use-this-package:
-  en: a04c75f24971f605
-  zh: 7ce0162e77358094
+  en: 5149b05dbb40d077
+  zh: 825854a188bee813
 /deepseek-ai-iax-frozen-functions/understand-the-implementation:
-  en: 56a9b154175d92a7
-  zh: b45837328f9abe50
+  en: f7cc47ee34bccf97
+  zh: ec48c7d278617379
 /deepseek-ai-iax-frozen-functions/dev-note:
   en: 448734639bdacf45
   zh: 0c0c624ff121c847
@@ -30,14 +30,14 @@
   en: c8c4e8f4bf05e369
   zh: 132ceca79b466f1e
 /deepseek-ai-iax-frozen-functions/model-experience/frozen-functions/what-the-model-sees:
-  en: be948e4b65cf7e1b
-  zh: 58bc755f26083bb4
+  en: 2b75f75759d206da
+  zh: 35e596f32a92a69c
 /deepseek-ai-iax-frozen-functions/model-experience/frozen-functions/token-effect:
-  en: bc64998847b937a6
-  zh: 35335735803ed767
+  en: c494ea284cf7b334
+  zh: 79224fbd405d9e31
 /deepseek-ai-iax-frozen-functions/model-experience/frozen-functions/kv-cache-effect:
-  en: 4d24462e125db3d5
-  zh: 052cc282f1cb7f98
+  en: de2a16beef81060a
+  zh: 24313327b3e08f02
 /deepseek-ai-iax-frozen-functions/known-limitations-and-deferred-work:
-  en: 7c92d655139e599a
-  zh: 698d7586c2421633
+  en: fd0230ef85c58d65
+  zh: 50d40066c69d50b5

@@ -1,43 +1,95 @@
 import { useEffect, useState, type CSSProperties, type ReactElement } from 'react'
-import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type {
-  FrozenFunctionItem, FrozenFunctionListResponse,
-} from './types'
-import type { FrozenFunctionDialogProps } from './Dialog'
+import type { FrozenFunctionRunRequest } from './Dialog'
+import { simplifiedCaption } from './format'
+import type { AssistantDraftActions, FrozenFunctionItem, FrozenFunctionListResponse, Translate } from './types'
 
 /** The browser route that lists functions; relative so a subpath deployment works. */
 export const LIST_ROUTE = 'iax-functions/list'
 
-/** Launcher slot props and the root dialog actions supplied by this plugin. */
-export type FrozenFunctionDockProps = PropsRuntime<'conversation.composer.launchers'> & PropsLocale<'iaxFrozenFunctions'> & {
+interface SidebarSessionRow {
+  readonly cwd?: string
+  readonly retainedBy?: { readonly mainView?: number }
+  readonly projectionValues?: { readonly workingDirectory?: unknown }
+}
+
+interface SidebarSessionsState {
+  readonly byId?: Readonly<Record<string, SidebarSessionRow | undefined>>
+  readonly projectionsBySession?: Readonly<Record<string, { readonly values?: { readonly workingDirectory?: unknown } } | undefined>>
+}
+
+interface SidebarWorkspacesState {
+  readonly items?: readonly { readonly path?: string; readonly sessionIds?: readonly string[] }[]
+}
+
+/** Selector hook over the Session list state available to root sidebar slots. */
+export type UseSessionsHook = <T>(selector: (state: SidebarSessionsState) => T) => T
+
+/** Selector hook over the Workspace list state available to root sidebar slots. */
+export type UseWorkspacesHook = <T>(selector: (state: SidebarWorkspacesState) => T) => T
+
+/** Sidebar section inputs and actions supplied by this plugin. */
+export type FrozenFunctionDockProps = {
+  readonly wide: boolean
+  readonly t: Translate
   readonly revision: number
-  readonly openRun: (props: Omit<FrozenFunctionDialogProps, 't' | 'onClose'>) => void
+  readonly openRun: (props: FrozenFunctionRunRequest) => void
   readonly openPublisher: (sessionId: string) => void
+  /** Current Session composer context read when a function is launched. */
+  readonly composerOf: (sessionId: string) => { readonly draft: string; readonly inputActions?: AssistantDraftActions }
+  readonly useSessions: UseSessionsHook
+  readonly useWorkspaces: UseWorkspacesHook
+}
+
+function mainSessionId(state: SidebarSessionsState | undefined): string | undefined {
+  if (state?.byId === undefined) return undefined
+  for (const [id, row] of Object.entries(state.byId)) {
+    if (row !== undefined && (row.retainedBy?.mainView ?? 0) > 0) return id
+  }
+  return undefined
+}
+
+function workingDirectoryOf(state: SidebarSessionsState | undefined, sessionId: string | undefined): string | undefined {
+  if (state === undefined || sessionId === undefined) return undefined
+  const projected = state.projectionsBySession?.[sessionId]?.values?.workingDirectory
+  if (typeof projected === 'string' && projected !== '') return projected
+  const row = state.byId?.[sessionId]
+  const fromRow = row?.projectionValues?.workingDirectory
+  if (typeof fromRow === 'string' && fromRow !== '') return fromRow
+  return typeof row?.cwd === 'string' && row.cwd !== '' ? row.cwd : undefined
+}
+
+function workspacePathOf(
+  state: SidebarWorkspacesState | undefined,
+  sessionId: string | undefined,
+  directory: string | undefined,
+): string | undefined {
+  if (directory !== undefined) return directory
+  if (sessionId === undefined || !Array.isArray(state?.items)) return undefined
+  return state.items.find(item => Array.isArray(item.sessionIds) && item.sessionIds.includes(sessionId))?.path
 }
 
 /**
- * The strip of frozen functions shown above the composer in the New Session
- * hero and in every session. A single horizontally scrollable row keeps the
- * height fixed as functions accumulate.
- * @param props - session standard props plus the locale seat.
- * @returns the dock and its dialog, or null when there is nothing to show.
+ * Frozen-function section in the left sidebar: collapsible header with refresh
+ * and Publish actions, an optional search field, and a bounded vertical list of
+ * functions that launch the run dialog. Hidden in the collapsed rail.
+ * @param props - sidebar column state, locale, hooks, dialog actions and composer context.
+ * @returns the sidebar section, or null while the sidebar is collapsed.
  */
-export function FrozenFunctionDock(props: FrozenFunctionDockProps): ReactElement {
-  return <WorkspaceDock key={JSON.stringify([props.sessionId, props.workspace])} {...props} />
-}
-
-function WorkspaceDock({ sessionId, workspace, running, useInput, inputActions, canUseComposer, t,
-  revision, openRun, openPublisher }: FrozenFunctionDockProps) {
-  const draft = useInput(state => state.draft) ?? ''
+export function FrozenFunctionDock(props: FrozenFunctionDockProps): ReactElement | null {
+  const { wide, t, revision, openRun, openPublisher, composerOf, useSessions, useWorkspaces } = props
+  const sessionId = useSessions(state => mainSessionId(state))
+  const directory = useSessions(state => workingDirectoryOf(state, sessionId))
+  const workspace = useWorkspaces(state => workspacePathOf(state, sessionId, directory))
   const [functions, setFunctions] = useState<readonly FrozenFunctionItem[]>([])
   const [loaded, setLoaded] = useState(false)
   const [warnings, setWarnings] = useState<readonly string[]>([])
   const [error, setError] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
   const [query, setQuery] = useState('')
+  const [collapsed, setCollapsed] = useState(false)
 
   useEffect(() => {
+    if (!wide) return
     const controller = new AbortController()
     const address = sessionId === undefined ? LIST_ROUTE : `${LIST_ROUTE}?sessionId=${encodeURIComponent(sessionId)}`
     fetch(address, {
@@ -66,129 +118,185 @@ function WorkspaceDock({ sessionId, workspace, running, useInput, inputActions, 
         setError(failure instanceof Error ? failure.message : String(failure))
       })
     return () => { controller.abort() }
-  }, [sessionId, running, reload, revision])
+  }, [wide, sessionId, directory, reload, revision])
 
-  if (!loaded && error === null) return null
+  if (!wide) return null
+
   const filter = query.trim().toLocaleLowerCase()
   const visible = filter === '' ? functions : functions.filter(item =>
     [item.title, item.name, item.answers, t(item.scope === 'public' ? 'scopePublic' : 'scopePrivate')]
       .some(value => value.toLocaleLowerCase().includes(filter)))
+  const openItem = (item: FrozenFunctionItem): void => {
+    if (sessionId === undefined) {
+      openRun({ item, canUseComposer: false, draft: '' })
+      return
+    }
+    const composer = composerOf(sessionId)
+    openRun({
+      item,
+      sessionId,
+      canUseComposer: true,
+      draft: composer.draft,
+      ...(composer.inputActions === undefined ? {} : { inputActions: composer.inputActions }),
+    })
+  }
+
   return (
     <>
-      <section style={ROOT} aria-label={t('title')} data-testid="frozen-function-dock">
-        <div style={CARD}>
-          <div style={HEADER}>
+      <style>{DOCK_CSS}</style>
+      <section style={SECTION} aria-label={t('title')} data-testid="frozen-function-dock">
+        <div style={HEADER}>
+          <button
+            type="button"
+            className="iax-frozen-function-header"
+            style={HEADER_TOGGLE}
+            aria-expanded={!collapsed}
+            onClick={() => { setCollapsed(value => !value) }}
+          >
+            <span style={CARET} aria-hidden="true">{collapsed ? '▸' : '▾'}</span>
             <span style={HEADER_TITLE}>{t('title')}</span>
-            {functions.length > 5 && (
-              <input type="search" style={SEARCH} aria-label={t('search')} placeholder={t('search')}
-                value={query} onChange={(event) => { setQuery(event.currentTarget.value) }} />
-            )}
+            {functions.length > 0 && <span style={COUNT}>{functions.length}</span>}
+          </button>
+          <button
+            type="button"
+            className="iax-frozen-function-action"
+            style={ACTION_BUTTON}
+            aria-label={t('refresh')}
+            title={t('refresh')}
+            onClick={() => { setReload(value => value + 1) }}
+          >
+            ↻
+          </button>
+          {sessionId !== undefined && workspace !== undefined && (
             <button
               type="button"
-              style={REFRESH}
-              aria-label={t('refresh')}
-              title={t('refresh')}
-              onClick={() => { setReload(value => value + 1) }}
+              className="iax-frozen-function-action"
+              style={PUBLISH}
+              onClick={() => { openPublisher(sessionId) }}
             >
-              ↻
+              {t('publish')}
             </button>
-            {sessionId !== undefined && workspace !== undefined && (
-              <button type="button" style={PUBLISH} onClick={() => { openPublisher(sessionId) }}>{t('publish')}</button>
-            )}
-          </div>
-          {error !== null && (
-            <div style={ERROR} role="alert">{t('loadFailed', { reason: error })}</div>
           )}
-          {warnings.length > 0 && <div style={ERROR} role="status">{t('loadFailed', { reason: warnings.join('\n') })}</div>}
-          {visible.length === 0 && <div style={STRIP}>{t(functions.length === 0 ? 'noFunctions' : 'noMatches')}</div>}
-          {visible.length > 0 && <div style={STRIP}>
-            {visible.map((item) => {
-              const scopeLabel = item.scope === 'public' ? t('scopePublic') : t('scopePrivate')
-              const defects = item.offline?.defectsWithoutLlm ?? []
-              const tooltip = defects.length > 0
-                ? `${item.answers}\n${t('defectsTitle')} ${defects.join('; ')}`
-                : item.answers
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  style={CHIP}
-                  title={tooltip}
-                  onClick={() => { openRun({ item, sessionId, draft, canUseComposer,
-                    ...(inputActions === undefined ? {} : { inputActions }) }) }}
-                >
-                  <img
-                    src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(item.iconSvg)}`}
-                    width={20}
-                    height={20}
-                    alt=""
-                    style={CHIP_ICON}
-                  />
-                  <span style={CHIP_TITLE}>{item.title}</span>
-                  <span style={item.scope === 'public' ? SCOPE_PUBLIC : SCOPE_PRIVATE}>{scopeLabel}</span>
-                  {defects.length > 0 && (
-                    <span style={DEFECT} title={`${t('defectsTitle')} ${defects.join('; ')}`}>!</span>
-                  )}
-                </button>
-              )
-            })}
-          </div>}
         </div>
+        {!collapsed && (
+          <>
+            {functions.length > 5 && (
+              <input
+                type="search"
+                style={SEARCH}
+                aria-label={t('search')}
+                placeholder={t('search')}
+                value={query}
+                onChange={(event) => { setQuery(event.currentTarget.value) }}
+              />
+            )}
+            {error !== null && <div style={ERROR} role="alert">{t('loadFailed', { reason: error })}</div>}
+            {warnings.length > 0 && <div style={ERROR} role="status">{t('loadFailed', { reason: warnings.join('\n') })}</div>}
+            {!loaded && error === null && <div style={EMPTY}>{t('loading')}</div>}
+            {loaded && visible.length === 0 && <div style={EMPTY}>{t(functions.length === 0 ? 'noFunctions' : 'noMatches')}</div>}
+            {visible.length > 0 && (
+              <div style={LIST}>
+                {visible.map((item) => {
+                  const scopeLabel = item.scope === 'public' ? t('scopePublic') : t('scopePrivate')
+                  const defects = item.offline?.defectsWithoutLlm ?? []
+                  const description = item.answers === '' ? item.title : `${item.title}\n${item.answers}`
+                  const tooltip = defects.length > 0
+                    ? `${description}\n${t('defectsTitle')} ${defects.join('; ')}`
+                    : description
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className="iax-frozen-function-row"
+                      style={ROW}
+                      title={tooltip}
+                      aria-label={`${item.title} ${scopeLabel}`}
+                      onClick={() => { openItem(item) }}
+                    >
+                      <img
+                        src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(item.iconSvg)}`}
+                        width={20}
+                        height={20}
+                        alt=""
+                        style={ICON}
+                      />
+                      <span style={ROW_TITLE}>{simplifiedCaption(item.title)}</span>
+                      <span style={item.scope === 'public' ? SCOPE_PUBLIC : SCOPE_PRIVATE}>{scopeLabel}</span>
+                      {defects.length > 0 && (
+                        <span style={DEFECT} title={`${t('defectsTitle')} ${defects.join('; ')}`}>!</span>
+                      )}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </>
+        )}
       </section>
     </>
   )
 }
 
-/* Same width contract as the todo/queue docks above the composer card. */
-const ROOT: CSSProperties = {
-  boxSizing: 'border-box', flex: 'none', margin: '0 auto',
-  width: 'calc(100% - var(--dsh-composer-side-clearance, 0px) - var(--dsh-composer-side-clearance, 0px) - var(--dsh-composer-dock-inset, 0px) - var(--dsh-composer-dock-inset, 0px))',
-  maxWidth: 'calc(var(--dsh-composer-card-max-width, 720px) - var(--dsh-composer-dock-inset, 0px) - var(--dsh-composer-dock-inset, 0px))',
-  padding: '0 var(--dsh-composer-dock-inset, 0px)',
+const DOCK_CSS = `
+.iax-frozen-function-row, .iax-frozen-function-header, .iax-frozen-function-action {
+  box-sizing: border-box;
+  cursor: pointer;
+  font-family: inherit;
 }
-const CARD: CSSProperties = {
-  boxSizing: 'border-box', width: '100%', overflow: 'hidden',
-  borderRadius: 'var(--dsw-radius-lg, 12px)',
-  border: '0.5px solid var(--dsw-alias-border-l1, #e4e7ec)',
-  background: 'var(--dsw-specific-menu, var(--dsw-alias-bg-layer-1, #ffffff))',
-  backdropFilter: 'var(--dsw-menu-backdrop-filter, none)',
+.iax-frozen-function-row:hover, .iax-frozen-function-header:hover, .iax-frozen-function-action:hover {
+  background-color: var(--dsw-alias-interactive-bg-hover);
 }
-const HEADER: CSSProperties = {
-  display: 'flex', alignItems: 'center', gap: 8, padding: '6px 12px 2px',
+.iax-frozen-function-row:focus-visible, .iax-frozen-function-header:focus-visible, .iax-frozen-function-action:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
 }
-const HEADER_TITLE: CSSProperties = {
-  flex: 'none', fontSize: 12, fontWeight: 500, color: 'var(--dsw-alias-label-secondary, #475467)',
+`
+
+const SECTION: CSSProperties = {
+  flex: 'none', display: 'flex', flexDirection: 'column', gap: 2,
+  minWidth: 0, margin: '0 0 8px',
 }
-const SEARCH: CSSProperties = {
-  minWidth: 0, width: 'min(100%, 180px)', padding: '3px 6px', fontSize: 12, borderRadius: 6,
-  color: 'inherit', background: 'transparent', border: '1px solid var(--dsw-alias-border-l2)',
+const HEADER: CSSProperties = { display: 'flex', alignItems: 'center', gap: 2, minWidth: 0 }
+const HEADER_TOGGLE: CSSProperties = {
+  flex: '1 1 auto', minWidth: 0, display: 'flex', alignItems: 'center', gap: 6,
+  height: 28, padding: '0 9px', border: 'none', borderInline: '3px solid transparent',
+  borderRadius: 10, background: 'transparent', backgroundClip: 'padding-box',
+  color: 'var(--dsw-alias-label-secondary, #475467)', fontSize: 12, fontWeight: 500,
+  lineHeight: '18px', textAlign: 'left',
 }
-const REFRESH: CSSProperties = {
-  flex: 'none', marginLeft: 'auto', width: 22, height: 22, border: 'none', borderRadius: 5,
-  background: 'transparent', cursor: 'pointer', fontSize: 13, lineHeight: '18px',
-  color: 'var(--dsw-alias-label-tertiary, #667085)',
+const CARET: CSSProperties = { flex: 'none', width: 10, fontSize: 10, lineHeight: '18px', color: 'var(--dsw-alias-label-tertiary, #667085)' }
+const HEADER_TITLE: CSSProperties = { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
+const COUNT: CSSProperties = { flex: 'none', fontSize: 11, color: 'var(--dsw-alias-label-tertiary, #667085)' }
+const ACTION_BUTTON: CSSProperties = {
+  flex: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+  width: 24, height: 24, padding: 0, border: 'none', borderRadius: 6,
+  background: 'transparent', color: 'var(--dsw-alias-label-tertiary, #667085)', fontSize: 13, lineHeight: '18px',
 }
 const PUBLISH: CSSProperties = {
-  flex: 'none', border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 6,
-  padding: '3px 8px', background: 'transparent', color: 'inherit', fontSize: 12, cursor: 'pointer',
+  flex: 'none', height: 24, padding: '0 8px', borderRadius: 6,
+  border: '0.5px solid var(--dsw-alias-border-l2)', background: 'transparent',
+  color: 'var(--dsw-alias-label-secondary, #475467)', fontSize: 12, lineHeight: '18px',
 }
-const STRIP: CSSProperties = {
-  display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px 8px',
-  overflowX: 'auto', overflowY: 'hidden', scrollbarWidth: 'thin', fontSize: 12,
+const SEARCH: CSSProperties = {
+  boxSizing: 'border-box', width: '100%', height: 28, margin: '2px 0', padding: '0 9px',
+  borderRadius: 8, border: '0.5px solid var(--dsw-alias-border-l2)',
+  background: 'transparent', color: 'inherit', fontSize: 12,
 }
-const CHIP: CSSProperties = {
-  display: 'inline-flex', alignItems: 'center', gap: 6, flex: 'none', maxWidth: 240,
-  padding: '4px 8px', borderRadius: 8, cursor: 'pointer', fontSize: 12,
-  border: '0.5px solid var(--dsw-alias-border-l2, #d0d7de)',
-  background: 'transparent', color: 'var(--dsw-alias-label-primary, #1f2328)',
+const LIST: CSSProperties = {
+  display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0,
+  maxHeight: 'min(240px, 32vh)', overflowY: 'auto', overflowX: 'hidden', scrollbarWidth: 'thin',
 }
-const CHIP_ICON: CSSProperties = { display: 'block', flex: 'none', borderRadius: 5 }
-const CHIP_TITLE: CSSProperties = {
-  minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+const ROW: CSSProperties = {
+  flex: 'none', width: '100%', minWidth: 0, display: 'flex', alignItems: 'center', gap: 8,
+  minHeight: 32, padding: '5px 9px', border: 'none', borderInline: '3px solid transparent',
+  borderRadius: 10, background: 'transparent', backgroundClip: 'padding-box',
+  color: 'var(--dsw-alias-label-primary, #1f2328)', fontSize: 13, lineHeight: '20px', textAlign: 'left',
 }
+const ICON: CSSProperties = { display: 'block', flex: 'none', borderRadius: 5 }
+const ROW_TITLE: CSSProperties = { flex: '1 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
 const SCOPE_PUBLIC: CSSProperties = {
   flex: 'none', padding: '0 5px', borderRadius: 4, fontSize: 10, lineHeight: '16px',
-  background: 'var(--dsw-alias-state-business-bg, #e8f1ff)',
+  background: 'var(--dsw-alias-state-business-tertiary, #e4edfd)',
   color: 'var(--dsw-alias-state-business-primary, #1d5fd0)',
 }
 const SCOPE_PRIVATE: CSSProperties = {
@@ -199,10 +307,14 @@ const SCOPE_PRIVATE: CSSProperties = {
 const DEFECT: CSSProperties = {
   flex: 'none', width: 14, height: 14, borderRadius: 999, fontSize: 10, lineHeight: '14px',
   textAlign: 'center', fontWeight: 500,
-  background: 'var(--dsw-alias-state-warn-bg, #fff5e5)',
+  background: 'var(--dsw-alias-state-warn-tertiary, #fef5e7)',
   color: 'var(--dsw-alias-state-warn-primary, #9a5b00)',
 }
+const EMPTY: CSSProperties = {
+  padding: '2px 12px 4px', fontSize: 12, lineHeight: '18px',
+  color: 'var(--dsw-alias-label-tertiary, #667085)',
+}
 const ERROR: CSSProperties = {
-  padding: '2px 12px 6px', fontSize: 11, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
+  padding: '2px 12px 4px', fontSize: 11, lineHeight: '16px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
   color: 'var(--dsw-alias-state-error-primary, #b42318)',
 }

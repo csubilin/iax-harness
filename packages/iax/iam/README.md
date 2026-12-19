@@ -17,7 +17,7 @@ Each package is a **bundle package**: a `package.json` declaring `dsh.bundle.pat
 | Plugin | Kind | Answers for |
 |---|---|---|
 | `Views` | view | `.iam` `.iamh`, the `IamMiningView` wasm view; `.iaxp` and the shared view host are in [`iax-views`](../README.md) |
-| `Import` | **tool** | `import_mine`, `import_drawing`, `describe_drawing` |
+| `Import` | **tool** | `import_mine`, `import_drawing`, `export_pdf`, `export_report`, `describe_drawing` |
 | `Render` | **tool** | `iam_render_document` |
 | `AlgorithmBridge` | **tool** | `iam_algorithm_search`, `iam_algorithm_describe`, `iam_algorithm_run`, `iam_mine_describe` |
 | `AlgorithmRuntime` | **tool** | `iam_program_run`, `iam_workflow_list`, `iam_workflow_run`, `iam_workflow_freeze` |
@@ -29,7 +29,7 @@ Each package is a **bundle package**: a `package.json` declaring `dsh.bundle.pat
 
 `AlgorithmBridge` and `AlgorithmRuntime` are host-only like `Import`, and for a further reason: what the runtime executes is generated code, so it runs as a child process — a crash in a generated program should cost a tool call, not the session. The bridge's substance is `python/bridge.py`; the TypeScript half is a process launcher, and `AlgorithmRuntime` registers the program/workflow tools over the same script. The split lets a profile mount discovery, describe and id-based run without a code-execution surface. See `algorithm-bridge/README.md` and `algorithm-runtime/README.md`.
 
-`Import` is host-only — no `dsh.client`, no `vendor/`, no browser half. That is what lets it load in the `headless`, `sdk` and `acp` profiles, which mount no page at all; an import is a verb, and the runs most likely to need one are the ones with nothing to draw on. See `import/README.md`.
+`Import` is host-only — no `dsh.client`, no `vendor/`, no browser half. That is what lets it load in the `headless`, `sdk` and `acp` profiles, which mount no page at all; an import is a verb, and the runs most likely to need one are the ones with nothing to draw on. It also exposes `export_report`, which runs the platform's `IaxReportTool` once on a `report-document/v1` JSON model to produce the final PDF (embedded Chinese fonts, mixed A4/A3 pages, native PRC 3D annotations) and optionally an editable DOCX from the same model; use it rather than DOCX-to-PDF conversion or PDF page merging. See `import/README.md`.
 
 `Render` is host-only for the same reason, and it is the one tool that makes a *picture*: `iam_render_document` runs `IamNativeHeadlessMining` (or the Drawing twin, by the executable's own name) off-screen, converts the PPM to PNG in the plugin process, and returns the command line with the file. The renderer's optional flags (`--view`, `--fit-elements`, `--fit-bbox`, `--overlay`) are probed from `--help` per executable, so an older build renders and reports what it does not support in `skipped[]`. See `Render/README.md`.
 

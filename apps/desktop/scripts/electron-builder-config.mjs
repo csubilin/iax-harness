@@ -132,9 +132,9 @@ export function createElectronBuilderConfig(
     iaxResources.push(
       { from: iaxNative, to: 'iax-native/win-x64',
         filter: ['*.dll', 'IaxDrawing.exe', 'IamMining.exe', 'IaxPdf.exe', 'IacCivil.exe',
-          'IamNativeHeadlessMining.exe', 'IamImportTool.exe', 'IaxMiningDataImportTool.exe',
-          'IaxDrawingImportTool.exe', 'IaxDrawingQuery.exe', 'IacProjectTool.exe', 'IacAlignmentTool.exe',
-          'IaaArchitecture.exe', 'IaaProjectTool.exe'] },
+          'IamNativeHeadlessMining.exe', 'IaxReportTool.exe', 'IamImportTool.exe',
+          'IaxMiningDataImportTool.exe', 'IaxDrawingImportTool.exe', 'IaxDrawingQuery.exe',
+          'IacProjectTool.exe', 'IacAlignmentTool.exe', 'IaaArchitecture.exe', 'IaaProjectTool.exe'] },
       { from: env.IAX_RESOURCE ?? join(iaxRoot, 'resource'), to: 'iax-native/win-x64/resource',
         filter: ['**/*', '!fonts', '!fonts/**'] },
       { from: env.IAX_FONTS ?? join(iaxRoot, 'Fonts'), to: 'iax-native/fonts' },

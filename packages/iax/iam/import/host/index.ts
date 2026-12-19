@@ -4,6 +4,7 @@ import {
   createDrawingImportTool,
   createMiningImportTool,
   createPdfExportTool,
+  createReportExportTool,
   type ImportPluginConfig,
   type JobsRegistry,
   type RawToolDefinition,
@@ -64,6 +65,10 @@ export function apply(ctx: Context, config: ImportPluginConfig = {}): void {
     // sheet that takes long enough to background is one the timeout should end
     // rather than one a caller collects later.
     createPdfExportTool(config),
+    // The platform's one-call report pipeline: final PDF with native PRC 3D
+    // annotations, plus optional DOCX from the same model. No jobs for the same
+    // reason as export_pdf.
+    createReportExportTool(config),
     // No jobs: describing produces nothing to wait for -- it is a read, and a
     // read that takes long enough to background is a read of a file too large
     // to return in one value, which the payload bound already refuses.

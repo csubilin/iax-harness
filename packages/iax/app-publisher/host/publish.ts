@@ -171,8 +171,9 @@ export interface PublishOptions {
   readonly title?: string
   readonly tabLabel?: string
   readonly groupLabel?: string
+  /** Also write `<out>.zip` for a folder publish; needs `installer: false`. */
   readonly zip?: boolean
-  /** Generate the Windows installer beside the folder; defaults to true on Windows. */
+  /** Output only the Windows installer (`<out>-setup.exe`); defaults to true on Windows. */
   readonly installer?: boolean
   /** Explicit makensis.exe path; the publisher resolves one when omitted. */
   readonly makensis?: string
@@ -182,8 +183,10 @@ export interface PublishOptions {
 }
 
 export interface PublishResult {
-  readonly outputDirectory: string
-  readonly configPath: string
+  /** The published app folder; absent when the installer is the only output. */
+  readonly outputDirectory?: string
+  /** `iam-app.json` in the published folder; absent when the installer is the only output. */
+  readonly configPath?: string
   readonly workflows: readonly WorkflowSource[]
   /** The app functions emitted beside the workflows, when any were selected. */
   readonly functions?: readonly string[]
@@ -1232,6 +1235,11 @@ function publishLocked(options: PublishOptions, workspace: string): PublishResul
   if (wantsInstaller && process.platform !== 'win32') {
     throw new PublishUnavailableError('generating an installer is only supported on Windows')
   }
+  if (wantsInstaller && options.zip === true) {
+    throw new PublishRefusalError(
+      'an installer publish outputs only the setup executable; pass installer: false (--no-installer) to write a zip',
+    )
+  }
   let makensis: string | undefined
   if (wantsInstaller) {
     try {
@@ -1369,11 +1377,18 @@ function publishLocked(options: PublishOptions, workspace: string): PublishResul
         installerPath: installerTemp,
       }, makensis, process.env)
     }
-    replaceOutput(staging, output)
     if (installerTemp !== undefined && installerFinal !== undefined) {
+      // The installer is the only output; the assembled app exists only as
+      // staging and is removed once the setup executable is compiled.
+      rmSync(output, { recursive: true, force: true })
+      rmSync(`${output}.zip`, { force: true })
       rmSync(installerFinal, { force: true })
       renameSync(installerTemp, installerFinal)
       installerTemp = undefined
+      rmSync(staging, { recursive: true, force: true })
+    }
+    else {
+      replaceOutput(staging, output)
     }
   }
   catch (error) {
@@ -1382,15 +1397,15 @@ function publishLocked(options: PublishOptions, workspace: string): PublishResul
     throw error
   }
 
-  const configPath = join(output, 'iam-app.json')
-  const zipPath = options.zip === true ? zipDirectory(output) : undefined
+  const installerPath = installerFinal
+  const zipPath = installerPath === undefined && options.zip === true ? zipDirectory(output) : undefined
   return {
-    outputDirectory: output,
-    configPath,
+    ...(installerPath === undefined
+      ? { outputDirectory: output, configPath: join(output, 'iam-app.json') }
+      : { installerPath }),
     workflows: sources,
     ...(functions.length === 0 ? {} : { functions: functions.map(spec => spec.id) }),
     ...(zipPath === undefined ? {} : { zipPath }),
-    ...(installerFinal === undefined ? {} : { installerPath: installerFinal }),
   }
 }
 

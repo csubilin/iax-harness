@@ -195,8 +195,8 @@ function renderPublish(_args: unknown, value: unknown): TextBlock[] {
     `published: ${String(record.output ?? '')}`,
     `executable: ${String(record.executable ?? '')}`,
     `workflows: ${workflows.join(', ')}`,
-    `config: ${String(record.config ?? '')}`,
   ]
+  if (typeof record.config === 'string') lines.push(`config: ${record.config}`)
   if (functions.length > 0) lines.push(`functions: ${functions.join(', ')}`)
   if (typeof record.zip === 'string') lines.push(`zip: ${record.zip}`)
   if (typeof record.installer === 'string') lines.push(`installer: ${record.installer}`)
@@ -232,9 +232,11 @@ export function appPublishTool(config: AppPublisherConfig, probe?: WorkspaceProb
       'platform document through the bundled importers) and "render-document" (.iam/.iamh to a ' +
       'PNG through the bundled headless renderer). Each is emitted as a workflow the app\'s ' +
       'ribbon runs, and its native tool is copied beside the executable; a missing tool refuses ' +
-      'the publish rather than shipping a button that cannot work. On Windows the publish also ' +
-      'compiles a per-user installer beside the folder (<out>-setup.exe) unless installer is false; ' +
-      'installing copies the folder, adds shortcuts and an uninstall entry, and registers the ' +
+      'the publish rather than shipping a button that cannot work. On Windows the publish ' +
+      'outputs only a per-user installer (<out>-setup.exe), never an unpacked folder or zip; ' +
+      'there is no portable variant to publish separately. ' +
+      'installing lets the user choose the install folder (default %LOCALAPPDATA%\\Programs), ' +
+      'copies the app, adds shortcuts and an uninstall entry, and registers the ' +
       'document types of the bundled viewers (.iam/.iamh with IamMining.exe, .iaxp with IaxDrawing.exe) ' +
       'with each executable\'s own icon.',
     parameters: {
@@ -242,8 +244,8 @@ export function appPublishTool(config: AppPublisherConfig, probe?: WorkspaceProb
       properties: {
         out: {
           type: 'string',
-          description: 'The output folder, relative to the workspace and inside it. ' +
-            'Replaced only with force. Example: dist/mining-workbench.',
+          description: 'The output path, relative to the workspace and inside it. On Windows ' +
+            '<out>-setup.exe is the only output. Replaced only with force. Example: dist/mining-workbench.',
         },
         base: {
           enum: ['mining', 'drawing'],
@@ -271,12 +273,7 @@ export function appPublishTool(config: AppPublisherConfig, probe?: WorkspaceProb
           description: 'Put every workflow in one ribbon group with this label instead of ' +
             'grouping by the text before each name\'s last hyphen.',
         },
-        zip: { type: 'boolean', default: false, description: 'Also write <out>.zip beside the folder.' },
-        installer: {
-          type: 'boolean', default: true,
-          description: 'Build <out>-setup.exe on Windows (default true); set false to publish only the folder.',
-        },
-        force: { type: 'boolean', default: false, description: 'Replace a non-empty output folder.' },
+        force: { type: 'boolean', default: false, description: 'Replace a non-empty output.' },
         workspace: { type: 'string', description: WORKSPACE_DESCRIPTION },
       },
       required: ['out'],
@@ -322,7 +319,17 @@ export function appPublishTool(config: AppPublisherConfig, probe?: WorkspaceProb
       const title = optionalString(args, 'title')
       const tab = optionalString(args, 'tab')
       const group = optionalString(args, 'group')
-      const installer = optionalBoolean(args, 'installer')
+      // Older conversations may still send the removed portable switches; refuse
+      // them explicitly instead of returning an installer path under a portable name.
+      if (optionalBoolean(args, 'zip') === true || optionalBoolean(args, 'installer') === false) {
+        return {
+          ok: false,
+          refused: 'this tool outputs only the Windows installer (<out>-setup.exe); '
+            + 'folder and zip outputs are not available',
+        }
+      }
+      // Test seam only: the model-facing tool never exposes folder or zip output.
+      const folderOutput = optionalBoolean(args, '__folderOutput') === true
       try {
         const sources = resolvePublishSources(process.env, config)
         const result = publish({
@@ -335,17 +342,16 @@ export function appPublishTool(config: AppPublisherConfig, probe?: WorkspaceProb
           ...(title === undefined ? {} : { title }),
           ...(tab === undefined ? {} : { tabLabel: tab }),
           ...(group === undefined ? {} : { groupLabel: group }),
-          zip: optionalBoolean(args, 'zip') === true,
-          ...(installer === undefined ? {} : { installer }),
+          ...(folderOutput ? { installer: false } : {}),
           force: optionalBoolean(args, 'force') === true,
         })
         return {
           ok: true,
-          output: result.outputDirectory,
+          output: result.installerPath ?? result.outputDirectory,
           executable: baseExecutableName(base),
           workflows: result.workflows.map(workflow => workflow.name),
           functions: result.functions ?? [],
-          config: result.configPath,
+          ...(result.configPath === undefined ? {} : { config: result.configPath }),
           ...(result.zipPath === undefined ? {} : { zip: result.zipPath }),
           ...(result.installerPath === undefined ? {} : { installer: result.installerPath }),
         }

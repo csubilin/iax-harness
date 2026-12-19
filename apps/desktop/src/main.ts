@@ -329,6 +329,10 @@ function nativeEditorEnvironment(): NodeJS.ProcessEnv {
       ? { IAX_DRAWING_IMPORT_TOOL: join(bin, 'IaxDrawingImportTool.exe') } : {}),
     ...(process.env.IAX_DRAWING_QUERY_TOOL === undefined
       ? { IAX_DRAWING_QUERY_TOOL: join(bin, 'IaxDrawingQuery.exe') } : {}),
+    // The native report pipeline writes final PDF with PRC 3D annotations and
+    // optional DOCX from a report-document/v1 model.
+    ...(process.env.IAX_REPORT_TOOL === undefined
+      ? { IAX_REPORT_TOOL: join(bin, 'IaxReportTool.exe') } : {}),
     // The Civil adapters: the alignment tool serves route queries, the project
     // tool serves project operations. Without the project variable only the
     // alignment tools register.

@@ -9,9 +9,9 @@ const importPlugin = await loadToolHost('import')
 const tools = fakeTools()
 importPlugin.index.apply({ tools })
 
-test('the import plugin exposes PDF import and export beside the drawing tools', () => {
+test('the import plugin exposes PDF/report export beside the import and drawing tools', () => {
   assert.deepEqual([...tools.registered.keys()].sort(),
-    ['describe_drawing', 'export_pdf', 'import_drawing', 'import_mine'])
+    ['describe_drawing', 'export_pdf', 'export_report', 'import_drawing', 'import_mine'])
 })
 
 test('import_drawing offers a PDF page and names the product beside the source', () => {
