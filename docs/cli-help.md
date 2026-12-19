@@ -14,6 +14,7 @@ Run `pnpm run gen-cli-help` to regenerate; run `pnpm run verify-cli-help` to che
 - [`dsh app`](#dsh-app)
 - [`dsh app publish`](#dsh-app-publish)
 - [`dsh acp`](#dsh-acp)
+- [`dsh cua-mcp`](#dsh-cua-mcp)
 - [`dsh headless`](#dsh-headless)
 - [`dsh platform-admin`](#dsh-platform-admin)
 - [`dsh sdk`](#dsh-sdk)
@@ -164,6 +165,26 @@ Options:
 
 Example:
   dsh --profile acp     serve ACP until the client disconnects
+
+```
+
+<a id="dsh-cua-mcp"></a>
+## `dsh cua-mcp`
+
+Invocations: `dsh cua-mcp --help`, `dsh --profile cua-mcp --help`
+
+```text
+Usage: dsh --profile cua-mcp [options]
+
+Serve DeepSeek Harness Computer Use to an MCP client over stdio.
+
+Options:
+  -h, --help  display help for command
+
+Examples:
+  dsh --profile cua-mcp                          serve one MCP client until it closes stdin
+  DSH_CUA_CONSENT=allow dsh --profile cua-mcp    grant application access without a human
+  DSH_CUA_WORKSPACE=/work dsh --profile cua-mcp  start programs in /work and let them write there
 
 ```
 

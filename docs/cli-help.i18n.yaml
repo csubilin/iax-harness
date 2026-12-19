@@ -9,8 +9,8 @@
   en: b7174eab3476579d
   zh: 5ddab967320e3cff
 /dsh-cli-help/contents:
-  en: 19c17d23b967a873
-  zh: 97c1a23c081995bb
+  en: bc35f2ed2cc6c341
+  zh: d5a6302b566e811f
 /dsh-cli-help/dsh:
   en: e0695abcf7d8b521
   zh: 712c23b3c8a115ca
@@ -24,8 +24,11 @@
   en: 8693f1044fbecdf6
   zh: a916c434545b9313
 /dsh-cli-help/dsh-acp:
-  en: bcb0f84577ce5f03
-  zh: 4382e617006849db
+  en: 2268bd3e0a355896
+  zh: 6e6915012df5d734
+/dsh-cli-help/dsh-cua-mcp:
+  en: de9600e0fee62ad8
+  zh: 968425d97c41d6ae
 /dsh-cli-help/dsh-headless:
   en: a8141823b9a83409
   zh: 81593a4700fdf7be

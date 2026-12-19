@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This group maps the installable patch layers used by `dsh --profile`. Each package declares `dsh.bundle.patch`; the launcher stacks those patch documents to assemble a named profile. The `web`, `web-admin`, `platform-admin`, `headless`, `acp`, `sdk`, and `sdk-preset` profiles build on `dsh-base`, while `sdk-minimal` supplies its complete tree in one bundle. Domain and IAX profiles add their bundle layers from sibling directories; `web-admin` is the single-backend composition that adds the operator insights bundle to the user Web bundles.
+This group maps the installable patch layers used by `dsh --profile`. Each package declares `dsh.bundle.patch`; the launcher stacks those patch documents to assemble a named profile. See [`@deepseek-ai/dsh-official-bundles`](../util/official-bundles/README.md) for the shipped profile list and bundle tuples, and [CLI profile boot](../../apps/cli/reference/README.md#profile-boot) for layer precedence and live-reload defaults. Domain and IAX packages can also declare standalone layers outside this directory (such as [`dsh-cua-mcp`](../computer-use/cua-mcp/README.md)).
 
 ## Table of Contents
 
@@ -37,8 +37,7 @@ In-box bundles resolve from the dsh installation; out-of-tree bundles install in
 
 - [dsh app](../../apps/cli/README.md) — the `dsh` command that starts a profile.
 - [app-boot](../boot/app-boot/README.md) — how profiles are resolved, layered, and customized.
-- [Profile plugin bundles note](../../.agents/notes/implemented/architecture/2026-08-05-profile-plugin-bundles.md) — the profile and bundle composition design.
-- [Generated composition graph](../../apps/cli/composition.md) — the exact composition each shipped profile uses.
+- [Base bundle patch](base/cordis.patch.yml) — the shared base plugin rows (run `pnpm run gen-doc-graphs --print composition` to render the graph on demand).
 
 <a id="dev-note"></a>
 ## Dev Note
