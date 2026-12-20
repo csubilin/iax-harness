@@ -164,6 +164,7 @@ InstallDir "$LOCALAPPDATA\\Programs\\${directoryName}"
 InstallDirRegKey HKCU "${uninstallKey}" "InstallLocation"
 
 !define MUI_ABORTWARNING
+!define MUI_FINISHPAGE_RUN "$INSTDIR\\${spec.baseExecutable}"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
@@ -194,6 +195,10 @@ FunctionEnd
 
 Section "Install"
   SetShellVarContext current
+  ; A reinstall must not leave workflows from an older publication beside the
+  ; new ones: publish.json lists only the current selection and the runtime
+  ; rejects unlisted workflows.
+  RMDir /r "$INSTDIR\\workflows"
   SetOutPath "$INSTDIR"
   File /r ${nsis(`${spec.payloadDirectory}\\*`)}
   WriteUninstaller "$INSTDIR\\Uninstall.exe"

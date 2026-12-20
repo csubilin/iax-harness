@@ -51,14 +51,15 @@ export type WorkflowIcon =
   | 'compute' | 'cube' | 'layers' | 'section' | 'search' | 'check'
 
 /**
- * Pick a functional icon key from a workflow's name, title and description.
+ * Pick a functional icon key from a workflow's name and title.
  *
  * The keyword order is intentional and mirrors the native classifier: a
  * capability described as importing drawings is an import even though the
- * drawings are also a section-kind word.
+ * drawings are also a section-kind word. The inputs match the function's own
+ * generated icon, so the ribbon and the Harness sidebar show the same mark.
  */
-export function semanticIcon(name: string, title: string, answers: string): WorkflowIcon {
-  const text = `${name} ${title} ${answers}`.toLowerCase()
+export function semanticIcon(name: string, title: string): WorkflowIcon {
+  const text = `${name} ${title}`.toLowerCase()
   const has = (...words: string[]): boolean => words.some(word => text.includes(word))
   if (has('import', '导入', 'convert', '转换', 'parse', '读取')) return 'import'
   if (has('render', '渲染', '出图', '截图', '预览', 'png', 'image')) return 'render'
@@ -829,7 +830,7 @@ export function resolveFunctionSources(
         : typeof read.info.publisher.version === 'string' ? read.info.publisher.version : null,
       directory,
       entry: read.info.entry,
-      icon: semanticIcon(name, read.info.title, read.info.answers),
+      icon: semanticIcon(name, read.info.title),
       ...(isObject(read.info.manifest.acceptance_evidence)
         ? { acceptanceEvidence: read.info.manifest.acceptance_evidence }
         : {}),

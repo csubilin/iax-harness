@@ -682,10 +682,15 @@ test('publishes functional icons and manifest titles for the ribbon', async () =
     scope: 'private', workspace, title: '品位报告', answers: '输出一份报告。',
   })
   writeFunction(functionsRoot, 'plain-thing', { scope: 'private', workspace })
+  // The description mentions a report, but the title is a 3D model task: the
+  // ribbon icon must match the function's generated icon from name and title.
+  writeFunction(functionsRoot, 'orebody-3d', {
+    scope: 'private', workspace, title: '矿体三维重建', answers: '输出原生报告。',
+  })
   const tools = mount(config, { workingDirectory: { ensure: async () => workspace } })
   const { value } = await call(tools, APP_PUBLISH, {
     out: 'dist/icons',
-    functions: ['private:assay-import', 'private:grade-report', 'private:plain-thing'],
+    functions: ['private:assay-import', 'private:grade-report', 'private:plain-thing', 'private:orebody-3d'],
     builtins: ['import-document', 'render-document'],
   })
   assert.equal(value.ok, true, value.refused)
@@ -696,6 +701,7 @@ test('publishes functional icons and manifest titles for the ribbon', async () =
   assert.equal(byWorkflow.get('assay-import').label, '导入化验数据')
   assert.equal(byWorkflow.get('grade-report').icon, 'report')
   assert.equal(byWorkflow.get('plain-thing').icon, 'flow')
+  assert.equal(byWorkflow.get('orebody-3d').icon, 'cube')
   assert.equal(byWorkflow.get('import-document').icon, 'import')
   assert.equal(byWorkflow.get('render-document').icon, 'render')
 })
@@ -1064,9 +1070,14 @@ test('builds an installer script that registers each shipped viewer type with it
   assert.match(script, /^RequestExecutionLevel user$/m)
   assert.ok(script.includes('InstallDir "$LOCALAPPDATA\\Programs\\Mine workbench"'))
   assert.ok(script.includes('!insertmacro MUI_PAGE_DIRECTORY'))
+  // The finish page offers a checkbox to launch the installed app.
+  assert.ok(script.includes('!define MUI_FINISHPAGE_RUN "$INSTDIR\\IamMining.exe"'))
+  assert.ok(script.indexOf('!define MUI_FINISHPAGE_RUN') < script.indexOf('!insertmacro MUI_PAGE_FINISH'))
   // No NSIS plugins: plugin calls extract DLLs into %TEMP%, which fails on a
   // locked-down temp folder before the wizard can even start.
   assert.doesNotMatch(script, /[A-Za-z0-9_]+::[A-Za-z0-9_]+/)
+  assert.ok(script.includes('RMDir /r "$INSTDIR\\workflows"'))
+  assert.ok(script.indexOf('RMDir /r "$INSTDIR\\workflows"') < script.indexOf('File /r "C:\\stage\\payload\\*"'))
   assert.ok(script.includes('File /r "C:\\stage\\payload\\*"'))
   assert.ok(script.includes('WriteUninstaller "$INSTDIR\\Uninstall.exe"'))
   assert.ok(script.includes('CreateShortCut "$DESKTOP\\Mine workbench.lnk" "$INSTDIR\\IamMining.exe"'))
