@@ -40,24 +40,6 @@ export function stringifyValue(value: unknown): string {
 }
 
 /**
- * A short caption for a function name: the last word of an ASCII label, or the
- * last two glyphs of a CJK title (the head noun), matching the native ribbon.
- * The full title stays in the tooltip and accessible name.
- * @param label - full function title.
- * @returns simplified caption for compact surfaces.
- */
-export function simplifiedCaption(label: string): string {
-  const text = label.trimEnd()
-  if (text === '') return ''
-  const glyphs = [...text]
-  if (glyphs.every(glyph => glyph.charCodeAt(0) < 0x80)) {
-    const cut = Math.max(text.lastIndexOf(' '), text.lastIndexOf('-'), text.lastIndexOf('_'), text.lastIndexOf('/'))
-    return cut >= 0 && cut + 1 < text.length ? text.slice(cut + 1) : text
-  }
-  return glyphs.length <= 3 ? text : glyphs.slice(-2).join('')
-}
-
-/**
  * The initial text for every declared input: frozen values, manifest defaults
  * and manifest suggestions are prefilled. A required boolean with no declared
  * value starts unchecked (false) rather than missing.

@@ -107,6 +107,9 @@ function fieldHints(declaration: FrozenFunctionInputDeclaration, t: Translate): 
   if (choices.length > 0 && declaration.kind !== 'enum' && declaration.kind !== 'boolean' && declaration.kind !== 'list') {
     parts.push(t('choicesHint', { choices: choices.join(', ') }))
   }
+  if (declaration.refused_when !== undefined && declaration.refused_when !== '') {
+    parts.push(t('refusedWhen', { reason: declaration.refused_when }))
+  }
   return parts.join('\n')
 }
 

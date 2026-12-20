@@ -8,8 +8,11 @@
 import { resolve } from 'node:path'
 import {
   baseExecutableName,
+  listStoredFunctions,
   publish,
   resolvePublishSources,
+  type AppBase,
+  type FunctionSelection,
   type PublishConfig,
 } from './publish.js'
 
@@ -43,23 +46,27 @@ function parseArguments(argv: readonly string[]): ParsedArguments {
   return { values, flags }
 }
 
-const HELP = `Publish a standalone native app: the base view executable plus selected frozen workflows.
+const HELP = `Publish a standalone native app: the base view executable plus selected published frozen functions.
 
   dsh app publish --base mining --workspace <dir> --out <path> [options]
 
 The same publisher is the Harness capability \`iam_app_publish\`.
 
 Required
-  --base <drawing|mining>   The native executable to publish.
-  --workspace <dir>         The workspace holding .iax/workflows/.
+  --base <mining|architecture|civil|drawing>
+                            The native executable to publish (IamMining, IaaArchitecture, IacCivil or
+                            IaxDrawing).
+  --workspace <dir>         The workspace whose .iax/functions private store and output root are used.
   --out <dir>               The output path: on Windows <out>-setup.exe is the only output; with
                             --no-installer the app folder <out> is written (replaced with --force).
 
 Optional
   --python <dir>            A portable Python install to bundle (python.exe, bin/python.exe or bin/python3).
                             Default IAX_APP_PYTHON_DIR or IAM_BRIDGE_PYTHON.
-  --workflows <a,b>         Names to publish, in ribbon order. All active workflows otherwise.
-  --functions <a,b>         App functions to add (import-document, render-document).
+  --functions <a,b>         Frozen function references to publish, in ribbon order: public:<name> or
+                            private:<name>. All published functions otherwise.
+  --workspaces <a,b>        Additional workspaces whose .iax/functions private stores are searched.
+  --builtins <a,b>          Built-in app functions to add (import-document, render-document).
                             They run bundled native tools and need no model or Harness.
   --native-dir <dir>        Native build output. Default IAM_NATIVE_DIR or ../IAX/build/exe/<platform>.
   --bridge <file>           Default IAM_BRIDGE_SCRIPT or packages/iax/iam/algorithm-bridge/python/bridge.py.
@@ -67,6 +74,8 @@ Optional
                             the bridge's sibling vendor/, or the IAX build.
   --iam <dir>               Directory holding iam/. Default IAM_MINING_PYTHON_DIR, the bridge's
                             sibling vendor/, or <IAX>/Mining/Host/python.
+  --functions-root <dir>    Public frozen-function store. Default IAX_FUNCTIONS_DIR or
+                            $DSH_HOME/iax/functions (or ~/.dsh/iax/functions).
   --fonts <dir>             Default IAM_FONTS_DIR / ACAD / <IAX>/Fonts.
   --resource <dir>          Default IAX_RESOURCE or the native directory's resource/.
   --title <text>            Window/app title in iam-app.json.
@@ -80,14 +89,30 @@ Optional
   --force                   Replace a non-empty output folder.
 
 The Python directory must be portable and must already contain the packages the
-workflows import (numpy, the IAM bindings' dependencies). Only the platform's own
+functions import (numpy, the IAM bindings' dependencies). Only the platform's own
 iam/ and iam_algorithms/ are copied by this command.
 
-The published app runs workflows through python/bridge.py directly; it needs no
+The published app runs functions through python/bridge.py directly; it needs no
 model endpoint, agent session or Harness installation. The Python runtime must
 match the ABI of the bundled iam_algorithms build. Ribbon items default to the
 drawn flow glyph; an "icon" key in iam-app.json draws one of the app's own icons
 instead.`
+
+function parseBase(value: string | undefined): AppBase {
+  if (value === 'drawing' || value === 'mining' || value === 'architecture' || value === 'civil') {
+    return value
+  }
+  throw new Error('--base must be mining, architecture, civil or drawing')
+}
+
+function parseFunctionReferences(value: string | undefined): FunctionSelection[] | undefined {
+  if (value === undefined) return undefined
+  return value.split(',').map(entry => entry.trim()).filter(Boolean).map((entry) => {
+    const match = /^(private|public):(.+)$/.exec(entry)
+    if (match === null) throw new Error(`--functions: "${entry}" must be public:<name> or private:<name>`)
+    return { scope: match[1] as 'private' | 'public', name: match[2] as string }
+  })
+}
 
 function main(argv: readonly string[], environment: NodeJS.ProcessEnv): void {
   const { values, flags } = parseArguments(argv)
@@ -95,8 +120,10 @@ function main(argv: readonly string[], environment: NodeJS.ProcessEnv): void {
     console.log(HELP)
     return
   }
-  const base = values.get('base')
-  if (base !== 'drawing' && base !== 'mining') throw new Error('--base must be drawing or mining')
+  if (values.has('workflows')) {
+    throw new Error('--workflows is gone: publish frozen functions first and pass --functions public:<name> or private:<name>')
+  }
+  const base = parseBase(values.get('base'))
   const workspace = values.get('workspace')
   if (workspace === undefined) throw new Error('--workspace is required')
   const output = values.get('out')
@@ -110,6 +137,7 @@ function main(argv: readonly string[], environment: NodeJS.ProcessEnv): void {
   const resource = values.get('resource')
   const python = values.get('python')
   const makensis = values.get('makensis')
+  const publicRoot = values.get('functions-root')
   const configured: PublishConfig = {
     ...(nativeDir === undefined ? {} : { nativeDir }),
     ...(bridge === undefined ? {} : { bridge }),
@@ -119,20 +147,34 @@ function main(argv: readonly string[], environment: NodeJS.ProcessEnv): void {
     ...(resource === undefined ? {} : { resource }),
     ...(python === undefined ? {} : { python: resolve(python) }),
     ...(makensis === undefined ? {} : { makensis: resolve(makensis) }),
+    ...(publicRoot === undefined ? {} : { publicRoot: resolve(publicRoot) }),
   }
   const sources = resolvePublishSources(environment, configured)
-  const workflows = values.get('workflows')
-  const functions = values.get('functions')
+  const functions = parseFunctionReferences(values.get('functions'))
+  const additional = values.get('workspaces')
+  const workspaces = [
+    resolve(workspace),
+    ...(additional === undefined ? [] : additional.split(',').map(entry => resolve(entry.trim())).filter(Boolean)),
+  ]
+  const builtins = values.get('builtins')
   const title = values.get('title')
   const tabLabel = values.get('tab')
   const groupLabel = values.get('group')
+  const selections = functions ?? listStoredFunctions({ publicRoot: sources.publicRoot, workspaces })
+    .filter(item => item.publishable)
+    .map(item => ({
+      scope: item.scope,
+      name: item.name,
+      ...(item.workspace === undefined ? {} : { workspace: item.workspace }),
+    }))
   const result = publish({
     ...sources,
     base,
-    workflowsRoot: resolve(workspace, '.iax', 'workflows'),
+    workspace: resolve(workspace),
+    workspaces,
+    functions: selections,
     outputDirectory: output,
-    ...(workflows === undefined ? {} : { workflowNames: workflows.split(',').map(name => name.trim()).filter(Boolean) }),
-    ...(functions === undefined ? {} : { functions: functions.split(',').map(name => name.trim()).filter(Boolean) }),
+    ...(builtins === undefined ? {} : { builtins: builtins.split(',').map(name => name.trim()).filter(Boolean) }),
     ...(title === undefined ? {} : { title }),
     ...(tabLabel === undefined ? {} : { tabLabel }),
     ...(groupLabel === undefined ? {} : { groupLabel }),
@@ -142,8 +184,8 @@ function main(argv: readonly string[], environment: NodeJS.ProcessEnv): void {
   })
   console.log(`dsh app publish: ${result.installerPath ?? result.outputDirectory ?? ''}`)
   console.log(`  executable: ${baseExecutableName(base)}`)
-  console.log(`  workflows: ${result.workflows.map(workflow => workflow.name).join(', ')}`)
-  if (result.functions !== undefined) console.log(`  functions: ${result.functions.join(', ')}`)
+  console.log(`  functions: ${result.functions.map(fn => fn.name).join(', ') || 'none'}`)
+  if (result.builtins !== undefined) console.log(`  builtins: ${result.builtins.join(', ')}`)
   if (result.configPath !== undefined) console.log(`  config: ${result.configPath}`)
   if (result.zipPath !== undefined) console.log(`  zip: ${result.zipPath}`)
   if (result.installerPath !== undefined) console.log(`  installer: ${result.installerPath}`)

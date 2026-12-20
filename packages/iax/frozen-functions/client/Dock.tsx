@@ -1,6 +1,5 @@
 import { useEffect, useState, type CSSProperties, type ReactElement } from 'react'
 import type { FrozenFunctionRunRequest } from './Dialog'
-import { simplifiedCaption } from './format'
 import type { AssistantDraftActions, FrozenFunctionItem, FrozenFunctionListResponse, Translate } from './types'
 
 /** The browser route that lists functions; relative so a subpath deployment works. */
@@ -34,6 +33,7 @@ export type FrozenFunctionDockProps = {
   readonly revision: number
   readonly openRun: (props: FrozenFunctionRunRequest) => void
   readonly openPublisher: (sessionId: string) => void
+  readonly openAppPublisher: (sessionId: string) => void
   /** Current Session composer context read when a function is launched. */
   readonly composerOf: (sessionId: string) => { readonly draft: string; readonly inputActions?: AssistantDraftActions }
   readonly useSessions: UseSessionsHook
@@ -76,7 +76,7 @@ function workspacePathOf(
  * @returns the sidebar section, or null while the sidebar is collapsed.
  */
 export function FrozenFunctionDock(props: FrozenFunctionDockProps): ReactElement | null {
-  const { wide, t, revision, openRun, openPublisher, composerOf, useSessions, useWorkspaces } = props
+  const { wide, t, revision, openRun, openPublisher, openAppPublisher, composerOf, useSessions, useWorkspaces } = props
   const sessionId = useSessions(state => mainSessionId(state))
   const directory = useSessions(state => workingDirectoryOf(state, sessionId))
   const workspace = useWorkspaces(state => workspacePathOf(state, sessionId, directory))
@@ -168,14 +168,24 @@ export function FrozenFunctionDock(props: FrozenFunctionDockProps): ReactElement
             ↻
           </button>
           {sessionId !== undefined && workspace !== undefined && (
-            <button
-              type="button"
-              className="iax-frozen-function-action"
-              style={PUBLISH}
-              onClick={() => { openPublisher(sessionId) }}
-            >
-              {t('publish')}
-            </button>
+            <>
+              <button
+                type="button"
+                className="iax-frozen-function-action"
+                style={PUBLISH}
+                onClick={() => { openPublisher(sessionId) }}
+              >
+                {t('publish')}
+              </button>
+              <button
+                type="button"
+                className="iax-frozen-function-action"
+                style={PUBLISH}
+                onClick={() => { openAppPublisher(sessionId) }}
+              >
+                {t('publishApp')}
+              </button>
+            </>
           )}
         </div>
         {!collapsed && (
@@ -220,7 +230,7 @@ export function FrozenFunctionDock(props: FrozenFunctionDockProps): ReactElement
                         alt=""
                         style={ICON}
                       />
-                      <span style={ROW_TITLE}>{simplifiedCaption(item.title)}</span>
+                      <span style={ROW_TITLE}>{item.title}</span>
                       <span style={item.scope === 'public' ? SCOPE_PUBLIC : SCOPE_PRIVATE}>{scopeLabel}</span>
                       {defects.length > 0 && (
                         <span style={DEFECT} title={`${t('defectsTitle')} ${defects.join('; ')}`}>!</span>

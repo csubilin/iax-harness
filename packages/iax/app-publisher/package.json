@@ -16,6 +16,7 @@
     "lib/publish.js",
     "lib/installer.js",
     "lib/cli.js",
+    "lib/routes.js",
     "functions/**/*.py",
     "functions/**/manifest.json",
     "cordis.patch.yml"

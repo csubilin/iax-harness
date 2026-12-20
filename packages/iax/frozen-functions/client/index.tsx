@@ -5,6 +5,7 @@ import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { useEffect, useSyncExternalStore } from 'react'
 import { FrozenFunctionDialog, type FrozenFunctionRunRequest } from './Dialog'
+import { FrozenFunctionAppPublisher } from './AppPublisher'
 import {
   FrozenFunctionDock, type FrozenFunctionDockProps, type UseSessionsHook, type UseWorkspacesHook,
 } from './Dock'
@@ -81,7 +82,10 @@ type SidebarSectionProps = {
  * @param ctx - client plugin context.
  */
 export function apply(ctx: Context): void {
-  type Dialog = { kind: 'run'; request: FrozenFunctionRunRequest } | { kind: 'publish'; sessionId: string }
+  type Dialog =
+    | { kind: 'run'; request: FrozenFunctionRunRequest }
+    | { kind: 'publish'; sessionId: string }
+    | { kind: 'app-publish'; sessionId: string }
   const dialog = createSnapshotStore<Dialog | null>(null)
   const revision = createSnapshotStore(0)
   const resultNotice = createSnapshotStore<StoredResultNotice | null>(null)
@@ -92,6 +96,7 @@ export function apply(ctx: Context): void {
     dialog.set({ kind: 'run', request })
   }
   const openPublisher = (sessionId: string) => { dialog.set({ kind: 'publish', sessionId }) }
+  const openAppPublisher = (sessionId: string) => { dialog.set({ kind: 'app-publish', sessionId }) }
   const openResultFile = (sessionId: string | undefined, path: string): void => {
     const lookup = ctx as { get?: (name: string) => unknown }
     const sidebar = lookup.get?.('sidebarRight') as SidebarRightLike | undefined
@@ -153,6 +158,7 @@ export function apply(ctx: Context): void {
       revision: version,
       openRun,
       openPublisher,
+      openAppPublisher,
       composerOf: composerContext,
       useSessions: props.useSessions,
       useWorkspaces: props.useWorkspaces,
@@ -180,6 +186,9 @@ export function apply(ctx: Context): void {
           }}
         />
       )
+    }
+    if (selected.kind === 'app-publish') {
+      return <FrozenFunctionAppPublisher sessionId={selected.sessionId} t={t} onClose={close} />
     }
     return <FrozenFunctionPublisher sessionId={selected.sessionId} t={t} onClose={close} onPublished={refresh} />
   }

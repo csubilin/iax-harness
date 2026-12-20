@@ -31,20 +31,25 @@ const VIEWER_ASSOCIATIONS: readonly {
 }[] = [
   { executable: 'IamMining.exe', progIdSuffix: 'IamMining', label: 'IAX Mining Project', extensions: ['.iam', '.iamh'] },
   { executable: 'IaxDrawing.exe', progIdSuffix: 'IaxDrawing', label: 'IAX Drawing', extensions: ['.iaxp'] },
+  { executable: 'IaaArchitecture.exe', progIdSuffix: 'IaaArchitecture', label: 'IAX Architecture Project', extensions: ['.iaa', '.iaah'] },
+  { executable: 'IacCivil.exe', progIdSuffix: 'IacCivil', label: 'IAX Civil Project', extensions: ['.iac', '.iach'] },
 ]
 
 /**
  * The file associations a published app installer registers.
  * @param appId - Stable identifier for this published app; ProgIDs include it so two apps do not overwrite each other.
+ * @param shippedExecutables - The viewer executables the app ships; all viewers when omitted.
  * @returns One association per bundled viewer executable.
  */
-export function appInstallerAssociations(appId: string): InstallerAssociation[] {
-  return VIEWER_ASSOCIATIONS.map(viewer => ({
-    executable: viewer.executable,
-    progId: `${appId}.${viewer.progIdSuffix}`,
-    label: viewer.label,
-    extensions: viewer.extensions,
-  }))
+export function appInstallerAssociations(appId: string, shippedExecutables?: readonly string[]): InstallerAssociation[] {
+  return VIEWER_ASSOCIATIONS
+    .filter(viewer => shippedExecutables === undefined || shippedExecutables.includes(viewer.executable))
+    .map(viewer => ({
+      executable: viewer.executable,
+      progId: `${appId}.${viewer.progIdSuffix}`,
+      label: viewer.label,
+      extensions: viewer.extensions,
+    }))
 }
 
 /** Inputs for the NSIS script, after the published folder has been assembled. */

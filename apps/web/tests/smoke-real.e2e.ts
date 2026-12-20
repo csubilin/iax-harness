@@ -339,6 +339,11 @@ describe('dsh web keyless CLI smoke', () => {
       await privateNotice.getByRole('button', { name: 'Open result.txt' }).waitFor({ timeout: 15_000 })
       await privateNotice.getByText('View full result', { exact: true }).click()
       expect(await privateNotice.textContent()).toContain('offline with a workspace')
+      await dock.getByRole('button', { name: 'Publish desktop app', exact: true }).click()
+      const appPublisher = page.getByRole('dialog', { name: 'Publish desktop app' })
+      await appPublisher.getByText('Public demo', { exact: true }).waitFor({ timeout: 15_000 })
+      await appPublisher.getByText('Private demo', { exact: true }).waitFor({ timeout: 15_000 })
+      await appPublisher.getByRole('button', { name: 'Close', exact: true }).click()
     } finally {
       try { await browser?.close() } finally {
         if (child.exitCode === null && child.signalCode === null) {

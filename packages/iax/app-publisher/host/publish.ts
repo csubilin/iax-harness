@@ -1,10 +1,11 @@
 /**
- * Publishing core behind the `iam_app_publish` tool and `dsh app publish`.
+ * Publishing core behind the `iam_app_publish` tool, the desktop-app publish
+ * route and `dsh app publish`.
  *
  * A published app is a portable folder around one of the platform's base
- * executables: the frozen workflows are data, so publishing the second app is
- * the same file copy with a different selection. Nothing here rebuilds a
- * capability, and nothing calls a model.
+ * executables: the published frozen functions are data, so publishing the
+ * second app is the same file copy with a different selection. Nothing here
+ * rebuilds a capability, and nothing calls a model.
  */
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -12,6 +13,7 @@ import {
   cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync,
   renameSync, rmSync, statSync, writeFileSync,
 } from 'node:fs'
+import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
@@ -26,6 +28,12 @@ export class PublishRefusalError extends Error {}
 
 /** The deployment does not provide what publishing needs; the call failed. */
 export class PublishUnavailableError extends Error {}
+
+/** The native program a published app is built around. */
+export type AppBase = 'drawing' | 'mining' | 'architecture' | 'civil'
+
+/** The function metadata schema a published frozen function must carry. */
+export const FUNCTION_SCHEMA = 'iax.frozen-function/1'
 
 const here = dirname(fileURLToPath(import.meta.url))
 /** This package's own directory, in a checkout and in an installed profile alike. */
@@ -67,7 +75,7 @@ export function semanticIcon(name: string, title: string, answers: string): Work
   return 'flow'
 }
 
-/** One frozen workflow, read from its manifest. */
+/** One frozen function, read from its published store directory. */
 export interface WorkflowSource {
   readonly name: string
   readonly title: string
@@ -83,6 +91,14 @@ export interface WorkflowSource {
   readonly icon?: WorkflowIcon
   /** The ribbon group an app function belongs to, instead of the name prefix. */
   readonly group?: LocalizedLabel
+}
+
+/** One frozen function selected for publication. */
+export interface FunctionSelection {
+  readonly scope: 'private' | 'public'
+  readonly name: string
+  /** The workspace owning a private function; resolved from the call otherwise. */
+  readonly workspace?: string
 }
 
 /** One ribbon group as `iam-app.json` spells it. */
@@ -152,9 +168,16 @@ export interface AppConfig {
 }
 
 export interface PublishOptions {
-  readonly base: 'drawing' | 'mining'
+  readonly base: AppBase
   readonly nativeDirectory: string
-  readonly workflowsRoot: string
+  /** The workspace the publish output and lock live in. */
+  readonly workspace: string
+  /** The public frozen-function store root. */
+  readonly publicRoot: string
+  /** Workspaces whose `.iax/functions` private stores are searched. */
+  readonly workspaces?: readonly string[]
+  /** Frozen functions to ship, in ribbon order. */
+  readonly functions?: readonly (FunctionSelection | string)[]
   readonly outputDirectory: string
   /** A portable Python install directory; copied whole into `python-runtime/`. */
   readonly pythonDirectory: string
@@ -165,9 +188,8 @@ export interface PublishOptions {
   readonly iamRoot: string
   readonly fontsDirectory?: string
   readonly resourceDirectory?: string
-  readonly workflowNames?: readonly string[]
-  /** App functions from {@link APP_FUNCTIONS}, emitted as workflows. */
-  readonly functions?: readonly string[]
+  /** Built-in app functions from {@link APP_FUNCTIONS}, emitted as workflows. */
+  readonly builtins?: readonly string[]
   readonly title?: string
   readonly tabLabel?: string
   readonly groupLabel?: string
@@ -187,9 +209,10 @@ export interface PublishResult {
   readonly outputDirectory?: string
   /** `iam-app.json` in the published folder; absent when the installer is the only output. */
   readonly configPath?: string
-  readonly workflows: readonly WorkflowSource[]
-  /** The app functions emitted beside the workflows, when any were selected. */
-  readonly functions?: readonly string[]
+  /** The frozen functions shipped, in ribbon order. */
+  readonly functions: readonly WorkflowSource[]
+  /** The built-in app functions emitted beside the frozen functions. */
+  readonly builtins?: readonly string[]
   readonly zipPath?: string
   readonly installerPath?: string
 }
@@ -206,6 +229,8 @@ export interface PublishConfig {
   readonly python?: string
   /** The NSIS compiler used to build the Windows installer. */
   readonly makensis?: string
+  /** Where public frozen functions live; else `$IAX_FUNCTIONS_DIR`, else `<home>/iax/functions`. */
+  readonly publicRoot?: string
 }
 
 /** The directories one publish copies from. */
@@ -217,15 +242,29 @@ export interface PublishSources {
   readonly iamRoot: string
   readonly fontsDirectory: string
   readonly resourceDirectory: string
+  readonly publicRoot: string
   /** Resolved NSIS compiler, when one is available. */
   readonly makensis?: string
 }
 
 /** The native executable a base names, on this host. */
-export function baseExecutableName(base: 'drawing' | 'mining'): string {
-  // The IAX rename: the base apps are IaxDrawing / IamMining.
-  const stem = base === 'drawing' ? 'IaxDrawing' : 'IamMining'
+export function baseExecutableName(base: AppBase): string {
+  const stems: Record<AppBase, string> = {
+    drawing: 'IaxDrawing',
+    mining: 'IamMining',
+    architecture: 'IaaArchitecture',
+    civil: 'IacCivil',
+  }
+  const stem = stems[base]
   return process.platform === 'win32' ? `${stem}.exe` : stem
+}
+
+/** The companion viewer(s) that travel beside a base executable. */
+export function companionExecutables(base: AppBase): AppBase[] {
+  if (base === 'drawing') return ['mining']
+  if (base === 'mining') return ['drawing']
+  // Architecture and Civil share the 2D Drawing viewer for .iaxp results.
+  return ['drawing']
 }
 
 /** A companion native tool's file name on this host. */
@@ -363,7 +402,7 @@ export function validateManifest(name: string, manifest: Record<string, unknown>
  * claims a manifest actually makes, not for adding a requirement the contract
  * never declared.
  */
-function requireAcceptanceEvidence(workspace: string, name: string, manifest: Record<string, unknown>): void {
+function requireAcceptanceEvidence(workspace: string | undefined, name: string, manifest: Record<string, unknown>): void {
   const checks = manifest.acceptance_checks
   if (checks === undefined) return
   if (!Array.isArray(checks) || checks.length === 0) {
@@ -429,6 +468,7 @@ function requireAcceptanceEvidence(workspace: string, name: string, manifest: Re
       + 're-freeze it',
     )
   }
+  if (workspace === undefined) return
   const root = realpathSync(workspace)
   let candidate: string
   try {
@@ -452,80 +492,324 @@ function requireAcceptanceEvidence(workspace: string, name: string, manifest: Re
   }
 }
 
-/**
- * Read the selected workflows from a workspace's `.iax/workflows`.
- *
- * Order is the caller's when names are given: a ribbon whose buttons move
- * between publishes is a ribbon nobody learns.  Without names, discovery is
- * sorted by name.  A draft is refused rather than shipped: the platform already
- * refuses to run one.
- */
-export function readWorkflowSources(
-  workflowsRoot: string,
-  names?: readonly string[],
-  allowEmpty = false,
-): WorkflowSource[] {
-  if (!existsSync(workflowsRoot)) {
-    if (allowEmpty) return []
-    throw new PublishRefusalError(`the workflow root is missing: ${workflowsRoot}`)
-  }
-  // An explicit empty selection means "no workflows": the tool distinguishes
-  // "the user chose none" from "nobody asked", and only the latter discovers.
-  const discovered = names === undefined
-    ? readdirSync(workflowsRoot, { withFileTypes: true })
-      .filter(entry => entry.isDirectory() && !entry.name.startsWith('.'))
-      .map(entry => entry.name)
-      .sort()
-    : [...names]
-  if (discovered.length === 0) {
-    if (allowEmpty) return []
-    throw new PublishRefusalError(`no workflows found under ${workflowsRoot}`)
-  }
+/** A function name is one path component, as the frozen-function store requires. */
+export function isValidFunctionName(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= 128
+    && value === value.trim() && value !== '.' && value !== '..' && !value.startsWith('.')
+    && !/[:/\\\0\r\n\t]/.test(value)
+}
 
-  const sources: WorkflowSource[] = []
-  for (const name of discovered) {
-    const directory = join(workflowsRoot, name)
-    const manifestPath = join(directory, 'manifest.json')
-    if (!existsSync(manifestPath)) {
-      throw new PublishRefusalError(`workflow ${name}: no manifest.json in ${directory}`)
+/** Where public frozen functions live on this deployment. */
+export function resolvePublicFunctionsRoot(
+  config: PublishConfig = {},
+  home?: string,
+  environment: NodeJS.ProcessEnv = process.env,
+): string {
+  const configured = config.publicRoot || environment.IAX_FUNCTIONS_DIR
+  if (configured) return resolve(configured)
+  const base = home || environment.DSH_HOME || join(homedir(), '.dsh')
+  return join(base, 'iax', 'functions')
+}
+
+/** Where one workspace's private frozen functions live. */
+export function resolvePrivateFunctionsRoot(workspace: string): string {
+  return join(workspace, '.iax', 'functions')
+}
+
+interface FrozenFunctionInfo {
+  readonly scope: 'private' | 'public'
+  readonly name: string
+  readonly workspace?: string
+  readonly directory: string
+  readonly title: string
+  readonly answers: string
+  readonly entry: string
+  readonly publisher: Record<string, unknown>
+  readonly manifest: Record<string, unknown>
+}
+
+type FrozenFunctionRead =
+  | { readonly ok: true; readonly info: FrozenFunctionInfo }
+  | { readonly ok: false; readonly reason: string }
+
+/**
+ * Validate one frozen-function store directory.  The store is the publication
+ * gate; this rechecks the metadata schema, manifest contract and source hash
+ * so a half-copied or edited function cannot ship.
+ */
+function readFrozenFunction(
+  scope: 'private' | 'public',
+  name: string,
+  directory: string,
+  workspace?: string,
+): FrozenFunctionRead {
+  if (!isValidFunctionName(name)) return { ok: false, reason: `"${name}" is not a function name` }
+  const functionPath = join(directory, 'function.json')
+  const manifestPath = join(directory, 'manifest.json')
+  if (!existsSync(functionPath) || !existsSync(manifestPath)) {
+    return { ok: false, reason: `no function.json and manifest.json in ${directory}` }
+  }
+  let metadata: unknown
+  let manifest: unknown
+  try {
+    metadata = JSON.parse(readFileSync(functionPath, 'utf8'))
+    manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+  }
+  catch (error) {
+    return { ok: false, reason: `function.json or manifest.json is not JSON (${String(error)})` }
+  }
+  if (!isObject(metadata)) return { ok: false, reason: 'function.json must be a JSON object' }
+  if (metadata.schema !== FUNCTION_SCHEMA) {
+    return { ok: false, reason: `function.json schema is not ${FUNCTION_SCHEMA}` }
+  }
+  if (metadata.name !== name || metadata.scope !== scope) {
+    return { ok: false, reason: `function.json names ${String(metadata.scope)}:${String(metadata.name)}, not ${scope}:${name}` }
+  }
+  if (scope === 'private') {
+    let matches = false
+    if (typeof metadata.workspace === 'string' && typeof workspace === 'string') {
+      try {
+        matches = realpathSync(metadata.workspace) === realpathSync(workspace)
+      }
+      catch {
+        matches = false
+      }
     }
-    let manifest: Record<string, unknown>
+    if (!matches) return { ok: false, reason: 'function.json belongs to a different workspace' }
+  }
+  if (!isObject(manifest)) return { ok: false, reason: 'manifest.json must be a JSON object' }
+  if (manifest.status === 'draft') return { ok: false, reason: 'it is a draft; freeze it before publishing' }
+  if (manifest.name !== undefined && manifest.name !== name) {
+    return { ok: false, reason: 'the manifest name must match the function name' }
+  }
+  const problems = validateManifest(name, manifest)
+  if (problems.length > 0) return { ok: false, reason: problems.join('; ') }
+  const entry = typeof manifest.entry === 'string' && manifest.entry.length > 0 ? manifest.entry : 'workflow.py'
+  const entryPath = resolve(directory, entry)
+  if (leaves(relative(directory, entryPath))) {
+    return { ok: false, reason: `entry ${entry} escapes its directory` }
+  }
+  if (!existsSync(entryPath)) return { ok: false, reason: `entry ${entry} is missing` }
+  const expectedSource = manifest.source_sha256
+  if (typeof expectedSource === 'string' && expectedSource.length > 0
+      && workflowSourceSha256(entryPath) !== expectedSource) {
+    return { ok: false, reason: 'the program changed after it was frozen; freeze it again before publishing' }
+  }
+  const title = typeof metadata.title === 'string' && metadata.title.length > 0
+    ? metadata.title
+    : typeof manifest.title === 'string' && manifest.title.length > 0 ? manifest.title : name
+  const answers = typeof metadata.answers === 'string' && metadata.answers.length > 0
+    ? metadata.answers
+    : typeof manifest.answers === 'string' ? manifest.answers : ''
+  return {
+    ok: true,
+    info: {
+      scope,
+      name,
+      ...(workspace === undefined ? {} : { workspace }),
+      directory,
+      title,
+      answers,
+      entry,
+      publisher: metadata,
+      manifest,
+    },
+  }
+}
+
+function candidateId(scope: 'private' | 'public', name: string, workspace?: string): string {
+  return scope === 'private' && workspace !== undefined
+    ? `${scope}:${name}@${workspace}`
+    : `${scope}:${name}`
+}
+
+/** One frozen function offered to a caller selecting what ships. */
+export interface SelectionFunction {
+  readonly id: string
+  readonly scope: 'private' | 'public'
+  readonly name: string
+  readonly title: string
+  readonly workspace?: string
+  /** Only a readable, validated frozen function can be published. */
+  readonly publishable: boolean
+  readonly reason?: string
+}
+
+/** One built-in app function offered beside the frozen functions. */
+export interface SelectionBuiltin {
+  readonly id: string
+  readonly title: string
+  readonly label: LocalizedLabel
+}
+
+/** List the frozen functions in the public store and the given private stores. */
+export function listStoredFunctions(options: {
+  readonly publicRoot: string
+  readonly workspaces?: readonly string[]
+  readonly warnings?: string[]
+}): SelectionFunction[] {
+  const warnings = options.warnings ?? []
+  const items: SelectionFunction[] = []
+  const scan = (root: string, scope: 'private' | 'public', workspace?: string): void => {
+    if (!existsSync(root)) return
+    let entries: string[]
     try {
-      manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as Record<string, unknown>
+      entries = readdirSync(root, { withFileTypes: true })
+        .filter(entry => entry.isDirectory() && isValidFunctionName(entry.name))
+        .map(entry => entry.name)
+        .sort()
     }
     catch (error) {
-      throw new PublishRefusalError(`workflow ${name}: manifest.json is not JSON (${String(error)})`)
+      warnings.push(`${scope} store could not be read: ${String(error)}`)
+      return
     }
-    if (manifest.status === 'draft') {
-      throw new PublishRefusalError(`workflow ${name} is a draft; freeze it before publishing`)
+    for (const name of entries) {
+      const directory = join(root, name)
+      const read = readFrozenFunction(scope, name, directory, workspace)
+      if (read.ok) {
+        items.push({
+          id: candidateId(scope, name, workspace),
+          scope,
+          name,
+          title: read.info.title,
+          ...(workspace === undefined ? {} : { workspace }),
+          publishable: true,
+        })
+      }
+      else {
+        items.push({
+          id: candidateId(scope, name, workspace),
+          scope,
+          name,
+          title: name,
+          ...(workspace === undefined ? {} : { workspace }),
+          publishable: false,
+          reason: read.reason,
+        })
+      }
     }
-    requireAcceptanceEvidence(dirname(dirname(resolve(workflowsRoot))), name, manifest)
-    const problems = validateManifest(name, manifest)
-    if (problems.length > 0) throw new PublishRefusalError(problems.join('\n'))
-    const entry = typeof manifest.entry === 'string' ? manifest.entry : 'workflow.py'
-    const entryPath = resolve(directory, entry)
-    if (leaves(relative(directory, entryPath))) {
-      throw new PublishRefusalError(`workflow ${name}: entry ${entry} escapes its directory`)
+  }
+  for (const workspace of [...new Set((options.workspaces ?? []).map(path => resolve(path)))]) {
+    scan(resolvePrivateFunctionsRoot(workspace), 'private', workspace)
+  }
+  scan(options.publicRoot, 'public')
+  items.sort((left, right) => {
+    if (left.scope !== right.scope) return left.scope === 'private' ? -1 : 1
+    const leftWorkspace = left.workspace ?? ''
+    const rightWorkspace = right.workspace ?? ''
+    return leftWorkspace.localeCompare(rightWorkspace)
+      || left.title.localeCompare(right.title) || left.name.localeCompare(right.name)
+  })
+  return items
+}
+
+/**
+ * Resolve the selected frozen functions from their stores.
+ *
+ * Order is the caller's: a ribbon whose buttons move between publishes is a
+ * ribbon nobody learns.  Private selections resolve in the workspace the
+ * selection names, else this workspace, else the one workspace that holds it.
+ */
+export function resolveFunctionSources(
+  selections: readonly (FunctionSelection | string)[],
+  options: {
+    readonly publicRoot: string
+    readonly workspace: string
+    readonly workspaces?: readonly string[]
+  },
+): WorkflowSource[] {
+  const knownWorkspaces = [...new Set([
+    resolve(options.workspace),
+    ...(options.workspaces ?? []).map(path => resolve(path)),
+  ])]
+  const sources: WorkflowSource[] = []
+  const seen = new Set<string>()
+  for (const raw of selections) {
+    let scope: 'private' | 'public'
+    let name: string
+    let explicitWorkspace: string | undefined
+    if (typeof raw === 'string') {
+      const match = /^(private|public):(.+)$/.exec(raw)
+      if (match === null) {
+        throw new PublishRefusalError(
+          `"${raw}" is not a frozen function reference; use public:<name> or private:<name>`,
+        )
+      }
+      scope = match[1] as 'private' | 'public'
+      name = match[2] as string
     }
-    requireFile(entryPath, `workflow ${name}: entry`)
-    const expectedSource = manifest.source_sha256
-    if (typeof expectedSource === 'string' && expectedSource.length > 0
-        && workflowSourceSha256(entryPath) !== expectedSource) {
-      throw new PublishRefusalError(
-        `workflow ${name}: the program changed after it was frozen; freeze it again before publishing`,
-      )
+    else {
+      if (raw.scope !== 'private' && raw.scope !== 'public') {
+        throw new PublishRefusalError('a function selection scope must be private or public')
+      }
+      scope = raw.scope
+      name = raw.name
+      if (raw.workspace !== undefined && raw.workspace !== '') explicitWorkspace = resolve(raw.workspace)
     }
-    const title = typeof manifest.title === 'string' && manifest.title.length > 0 ? manifest.title : name
-    const answers = typeof manifest.answers === 'string' ? manifest.answers : ''
+    if (!isValidFunctionName(name)) {
+      throw new PublishRefusalError(`"${name}" is not a function name; names are single path components`)
+    }
+    if (seen.has(name)) {
+      throw new PublishRefusalError(`two selected frozen functions are named "${name}"; a published app needs one workflow name`)
+    }
+    let directory: string
+    let workspace: string | undefined
+    if (scope === 'public') {
+      directory = join(options.publicRoot, name)
+      if (!existsSync(join(directory, 'function.json'))) {
+        throw new PublishRefusalError(`no public frozen function named "${name}" in ${options.publicRoot}`)
+      }
+    }
+    else {
+      let resolved: string | undefined
+      if (explicitWorkspace !== undefined) {
+        if (!existsSync(join(resolvePrivateFunctionsRoot(explicitWorkspace), name, 'function.json'))) {
+          throw new PublishRefusalError(
+            `no private frozen function named "${name}" in workspace ${explicitWorkspace}`,
+          )
+        }
+        resolved = explicitWorkspace
+      }
+      else {
+        if (existsSync(join(resolvePrivateFunctionsRoot(options.workspace), name, 'function.json'))) {
+          resolved = resolve(options.workspace)
+        }
+        else {
+          const matches = knownWorkspaces
+            .filter(candidate => candidate !== resolve(options.workspace))
+            .filter(candidate =>
+              existsSync(join(resolvePrivateFunctionsRoot(candidate), name, 'function.json')))
+          if (matches.length === 0) {
+            throw new PublishRefusalError(`no private frozen function named "${name}" in the selected workspace(s)`)
+          }
+          if (matches.length > 1) {
+            throw new PublishRefusalError(
+              `private frozen function "${name}" exists in ${matches.length} workspaces; name its workspace in the selection`,
+            )
+          }
+          resolved = matches[0] as string
+        }
+      }
+      workspace = resolved
+      directory = join(resolvePrivateFunctionsRoot(workspace), name)
+    }
+    const read = readFrozenFunction(scope, name, directory, workspace)
+    if (!read.ok) {
+      throw new PublishRefusalError(`frozen function ${scope}:${name} cannot be published: ${read.reason}`)
+    }
+    requireAcceptanceEvidence(scope === 'private' ? workspace : undefined, name, read.info.manifest)
+    seen.add(name)
     sources.push({
       name,
-      title,
-      version: typeof manifest.version === 'string' ? manifest.version : null,
+      title: read.info.title,
+      version: typeof read.info.manifest.version === 'string'
+        ? read.info.manifest.version
+        : typeof read.info.publisher.version === 'string' ? read.info.publisher.version : null,
       directory,
-      entry,
-      icon: semanticIcon(name, title, answers),
-      ...(isObject(manifest.acceptance_evidence)
-        ? { acceptanceEvidence: manifest.acceptance_evidence }
+      entry: read.info.entry,
+      icon: semanticIcon(name, read.info.title, read.info.answers),
+      ...(isObject(read.info.manifest.acceptance_evidence)
+        ? { acceptanceEvidence: read.info.manifest.acceptance_evidence }
         : {}),
     })
   }
@@ -572,14 +856,14 @@ export function groupWorkflows(sources: readonly WorkflowSource[], groupLabel?: 
   return [...groups.values()]
 }
 
-/** The selected app functions, in the caller's order, without repeats. */
-function resolveAppFunctions(names: readonly string[] | undefined): AppFunction[] {
+/** The selected built-in app functions, in the caller's order, without repeats. */
+function resolveBuiltins(names: readonly string[] | undefined): AppFunction[] {
   const selected: AppFunction[] = []
   for (const name of names ?? []) {
     const spec = APP_FUNCTIONS.find(candidate => candidate.id === name)
     if (spec === undefined) {
       throw new PublishRefusalError(
-        `unknown app function "${name}"; this publisher ships `
+        `unknown built-in app function "${name}"; this publisher ships `
         + APP_FUNCTIONS.map(candidate => candidate.id).join(', '),
       )
     }
@@ -628,89 +912,67 @@ function materializeAppFunction(spec: AppFunction, build: string): WorkflowSourc
   }
 }
 
-/** One frozen workflow a caller can choose to ship. */
-export interface SelectionWorkflow {
-  readonly name: string
-  readonly title: string
-  readonly status: 'active' | 'draft' | 'unreadable'
-  /** Only an active workflow with a readable manifest can be published. */
-  readonly publishable: boolean
-}
-
-/** One app function a caller can choose to ship. */
-export interface SelectionFunction {
-  readonly id: string
-  readonly title: string
-  readonly label: LocalizedLabel
-}
-
-/**
- * What can be published from a workspace, for a call that named no selection.
- *
- * This is a lenient scan, not the publish gate: a draft or a broken manifest is
- * listed with its status so the caller can tell the user why it cannot ship,
- * instead of hiding it and leaving the user to wonder where a capability went.
- */
-export function discoverPublishSelection(workspace: string): {
-  readonly workflows: readonly SelectionWorkflow[]
-  readonly functions: readonly SelectionFunction[]
-} {
-  const workflowsRoot = join(workspace, '.iax', 'workflows')
-  const workflows: SelectionWorkflow[] = []
-  if (existsSync(workflowsRoot)) {
-    for (const entry of readdirSync(workflowsRoot, { withFileTypes: true })) {
-      if (!entry.isDirectory() || entry.name.startsWith('.')) continue
-      let manifest: Record<string, unknown> | undefined
-      try {
-        manifest = JSON.parse(readFileSync(join(workflowsRoot, entry.name, 'manifest.json'), 'utf8')) as Record<string, unknown>
-      }
-      catch {
-        // Missing or unreadable: listed as unusable so the choice shows it.
-        manifest = undefined
-      }
-      let status: 'draft' | 'active' | 'unreadable' = 'active'
-      if (manifest === undefined) status = 'unreadable'
-      else if (manifest.status === 'draft') status = 'draft'
-      workflows.push({
-        name: entry.name,
-        title: typeof manifest?.title === 'string' && manifest.title.length > 0
-          ? manifest.title
-          : entry.name,
-        status,
-        publishable: status === 'active',
-      })
-    }
-  }
-  workflows.sort((left, right) => left.name.localeCompare(right.name))
-  const functions = APP_FUNCTIONS.map((spec): SelectionFunction => {
+/** The built-in app functions a caller can choose to ship. */
+export function selectionBuiltins(): SelectionBuiltin[] {
+  return APP_FUNCTIONS.map((spec) => {
     let title = spec.id
-    let manifest: Record<string, unknown> | undefined
     try {
-      manifest = JSON.parse(
+      const manifest = JSON.parse(
         readFileSync(join(packageRoot, 'functions', spec.id, 'manifest.json'), 'utf8'),
       ) as Record<string, unknown>
+      if (typeof manifest.title === 'string' && manifest.title.length > 0) title = manifest.title
     }
-    catch (error) {
+    catch (_missingTemplate) {
       // The publisher's own template is missing or broken; the id still names
       // the function, and publishing it will report the real problem.
     }
-    if (manifest !== undefined && typeof manifest.title === 'string' && manifest.title.length > 0) {
-      title = manifest.title
-    }
     return { id: spec.id, title, label: spec.label }
   })
-  return { workflows, functions }
+}
+
+/**
+ * What can be published, for a call that named no selection.
+ *
+ * The frozen functions come from the public store and every known workspace's
+ * private store; a broken one is listed with its reason so the caller can tell
+ * the user what is wrong instead of hiding it.
+ */
+export function discoverPublishSelection(options: {
+  readonly publicRoot: string
+  readonly workspace: string
+  readonly workspaces?: readonly string[]
+}): {
+  readonly functions: readonly SelectionFunction[]
+  readonly builtins: readonly SelectionBuiltin[]
+} {
+  const functions = listStoredFunctions({
+    publicRoot: options.publicRoot,
+    workspaces: [...(options.workspaces ?? []), options.workspace],
+  })
+  return { functions, builtins: selectionBuiltins() }
 }
 
 /** The default window and installer title for a base executable. */
-export function defaultAppTitle(base: 'drawing' | 'mining'): string {
-  return `${base === 'mining' ? 'Mining' : 'Drawing'} 工作台`
+export function defaultAppTitle(base: AppBase): string {
+  const names: Record<AppBase, string> = {
+    drawing: 'Drawing',
+    mining: 'Mining',
+    architecture: 'Architecture',
+    civil: 'Civil',
+  }
+  return `${names[base]} 工作台`
 }
 
 /** The `iam-app.json` record, separated from the copying so it can be tested. */
 export function buildAppConfig(
   sources: readonly WorkflowSource[],
-  options: { readonly base: 'drawing' | 'mining'; readonly python: string; readonly title?: string; readonly tabLabel?: string; readonly groupLabel?: string },
+  options: {
+    readonly base: AppBase
+    readonly python: string
+    readonly title?: string
+    readonly tabLabel?: string
+    readonly groupLabel?: string
+  },
 ): AppConfig {
   return {
     schemaVersion: APP_SCHEMA_VERSION,
@@ -887,12 +1149,32 @@ export function readPeImportedDlls(file: string): string[] | null {
   return [...names]
 }
 
+/** Native executables and DLLs a workflow package ships (e.g. `bin/IaxReportTool.exe`). */
+function workflowNativeBinaries(directory: string): string[] {
+  const found: string[] = []
+  const pending = [directory]
+  while (pending.length > 0) {
+    const current = pending.pop()
+    if (current === undefined) break
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      if (entry.isDirectory()) {
+        if (entry.name !== '__pycache__' && entry.name !== '.git') pending.push(join(current, entry.name))
+      }
+      else if (entry.isFile() && /\.(?:exe|dll)$/i.test(entry.name)) {
+        found.push(join(current, entry.name))
+      }
+    }
+  }
+  return found
+}
+
 /**
  * The DLLs beside `nativeDirectory` the shipped executables need.
  *
  * Walks the PE import closure of every shipped executable, the dynamic modules
  * the host loads by name, and any external roots (the `iam_algorithms` native
- * extension when a workflow uses it).  An import name that is not present in
+ * extension when a workflow uses it, and executables/DLLs a workflow bundles
+ * beside its Python program).  An import name that is not present in
  * `nativeDirectory` is supplied by the OS or another runtime (Windows system
  * DLLs, the Python runtime) and is skipped.  When a shipped executable cannot
  * be parsed as PE, the closure cannot be trusted and every DLL is kept.
@@ -1017,22 +1299,19 @@ function leaves(relativePath: string): boolean {
 }
 
 /**
- * A publish target may not be, contain, or sit inside the capability root.
- *
- * `out` is confined to the workspace, but the workspace also holds the frozen
- * capabilities a publish reads.  A target beside them is fine; a target at them
- * -- or an ancestor of them -- would let `force` delete the source it is meant
+ * A publish target may not be, contain, or sit inside a frozen-function store
+ * the publish reads from.  A target beside the stores is fine; a target at one
+ * -- or an ancestor of one -- would let `force` delete the source it is meant
  * to copy.
  */
-function refuseWorkflowRoot(output: string, workflowsRoot: string): void {
-  // A functions-only publish can start in a workspace that never froze a
-  // capability; with no root there is no source the target could replace.
-  if (!existsSync(workflowsRoot)) return
-  const root = realpathSync(workflowsRoot)
-  if (!leaves(relative(root, output)) || !leaves(relative(output, root))) {
-    throw new PublishRefusalError(
-      `the output cannot replace or contain the workflow root: ${output}; choose a directory beside it`,
-    )
+function refuseFunctionRoots(output: string, roots: readonly string[]): void {
+  for (const sourceRoot of roots) {
+    const root = existsSync(sourceRoot) ? realpathSync(sourceRoot) : resolve(sourceRoot)
+    if (!leaves(relative(root, output)) || !leaves(relative(output, root))) {
+      throw new PublishRefusalError(
+        `the output cannot replace or contain the frozen function store: ${output}; choose a directory beside it`,
+      )
+    }
   }
 }
 
@@ -1172,7 +1451,7 @@ function zipDirectory(directory: string): string {
  * `IAM_PYTHON_PACKAGE_DIR` and `IAX_PLATFORM_ROOT` from the same folder.
  */
 export function publish(options: PublishOptions): PublishResult {
-  const workspace = dirname(dirname(resolve(options.workflowsRoot)))
+  const workspace = resolve(options.workspace)
   const release = acquireWorkspaceLock(workspace, 'publish', options.lockTimeoutMs)
   try {
     return publishLocked(options, workspace)
@@ -1186,12 +1465,12 @@ function publishLocked(options: PublishOptions, workspace: string): PublishResul
   const executableName = baseExecutableName(options.base)
   const executablePath = join(options.nativeDirectory, executableName)
   requireFile(executablePath, 'the base executable')
-  // The other viewer travels too: a run whose result is the other domain's
-  // document opens with the other program, and it must be beside this one.
-  const otherBase = options.base === 'mining' ? 'drawing' : 'mining'
-  const otherExecutableName = baseExecutableName(otherBase)
-  const otherExecutablePath = join(options.nativeDirectory, otherExecutableName)
-  requireFile(otherExecutablePath, `the ${otherBase} viewer`)
+  // Companion viewers travel too: a run whose result is a drawing document
+  // opens with the Drawing program, and it must be beside this one.
+  const companionNames = companionExecutables(options.base).map(baseExecutableName)
+  for (const companion of companionExecutables(options.base)) {
+    requireFile(join(options.nativeDirectory, baseExecutableName(companion)), `the ${companion} viewer`)
+  }
   requireFile(options.bridgePath, 'bridge.py')
   requireFile(join(options.algorithmsRoot, 'iam_algorithms', '__init__.py'), 'the iam_algorithms package')
   requireFile(join(options.iamRoot, 'iam', '__init__.py'), 'the iam package')
@@ -1204,28 +1483,38 @@ function publishLocked(options: PublishOptions, workspace: string): PublishResul
     )
   }
 
-  const functions = resolveAppFunctions(options.functions)
-  const sources = readWorkflowSources(
-    options.workflowsRoot,
-    options.workflowNames,
-    functions.length > 0 || options.workflowNames !== undefined,
-  )
-  const collision = functions.find(spec => sources.some(source => source.name === spec.id))
+  const builtins = resolveBuiltins(options.builtins)
+  const selectionWorkspaces = (options.functions ?? []).flatMap(raw =>
+    typeof raw === 'object' && typeof raw.workspace === 'string' && raw.workspace !== ''
+      ? [resolve(raw.workspace)]
+      : [])
+  const workspaces = [...new Set([
+    workspace,
+    ...(options.workspaces ?? []).map(path => resolve(path)),
+    ...selectionWorkspaces,
+  ])]
+  const sources = resolveFunctionSources(options.functions ?? [], {
+    publicRoot: resolve(options.publicRoot),
+    workspace,
+    workspaces,
+  })
+  const collision = builtins.find(spec => sources.some(source => source.name === spec.id))
   if (collision !== undefined) {
     throw new PublishRefusalError(
-      `the app function "${collision.id}" and a published workflow have the same name; `
-      + 'rename the workflow or leave the function out',
+      `the built-in app function "${collision.id}" and a published frozen function have the same name; `
+      + 'rename one or leave the function out',
     )
   }
-  if (sources.length === 0 && functions.length === 0) {
+  if (sources.length === 0 && builtins.length === 0) {
     throw new PublishRefusalError(
-      'nothing was selected: pass at least one workflow or app function',
+      'nothing was selected: pass at least one frozen function or built-in app function',
     )
   }
-  // `workspace` is <workspace> for the tool's <workspace>/.iax/workflows root;
-  // the lock lives beside it at <workspace>/.iax/specs/<name>.lock.json.
   const output = resolve(options.outputDirectory)
-  refuseWorkflowRoot(output, options.workflowsRoot)
+  refuseFunctionRoots(output, [
+    resolve(options.publicRoot),
+    ...workspaces.map(candidate => resolvePrivateFunctionsRoot(candidate)),
+  ])
   if (existsSync(output)) {
     if (options.force !== true && readdirSync(output).length > 0) {
       throw new PublishRefusalError(`the output directory is not empty: ${output} (pass force to replace it)`)
@@ -1271,12 +1560,16 @@ function publishLocked(options: PublishOptions, workspace: string): PublishResul
   try {
     const build = staging
     cpSync(executablePath, join(build, executableName))
-    cpSync(otherExecutablePath, join(build, otherExecutableName))
-    const shippedExecutables = [executableName, otherExecutableName]
-    // An app function runs a native tool that must travel with it: the base
-    // executable already looks beside itself for the importers, and the render
-    // function does the same.
-    for (const spec of functions) {
+    const shippedExecutables = [executableName]
+    for (const name of companionNames) {
+      if (shippedExecutables.includes(name)) continue
+      cpSync(join(options.nativeDirectory, name), join(build, name))
+      shippedExecutables.push(name)
+    }
+    // A built-in app function runs a native tool that must travel with it: the
+    // base executable already looks beside itself for the importers, and the
+    // render function does the same.
+    for (const spec of builtins) {
       for (const stem of spec.executables) {
         const executable = toolExecutableName(stem)
         const toolPath = join(options.nativeDirectory, executable)
@@ -1302,8 +1595,11 @@ function publishLocked(options: PublishOptions, workspace: string): PublishResul
         }
       }
     }
+    // A workflow's bundled native tool (e.g. workflows/orebody-report/bin/
+    // IaxReportTool.exe) imports platform DLLs the base executables do not.
+    const workflowBinaries = sources.flatMap(source => workflowNativeBinaries(source.directory))
     for (const dll of nativeDllClosure(options.nativeDirectory, shippedExecutables,
-      RUNTIME_DYNAMIC_DLLS, externalRoots)) {
+      RUNTIME_DYNAMIC_DLLS, [...externalRoots, ...workflowBinaries])) {
       cpSync(join(options.nativeDirectory, dll), join(build, dll))
     }
     if (options.fontsDirectory !== undefined && existsSync(options.fontsDirectory)) {
@@ -1323,7 +1619,7 @@ function publishLocked(options: PublishOptions, workspace: string): PublishResul
       const lock = join(workspace, '.iax', 'specs', `${source.name}.lock.json`)
       if (existsSync(lock)) cpSync(lock, join(destination, 'lock.json'))
     }
-    const functionSources = functions.map(spec => materializeAppFunction(spec, build))
+    const functionSources = builtins.map(spec => materializeAppFunction(spec, build))
     const publishedSources = [...sources, ...functionSources]
 
     mkdirSync(join(build, 'python', 'vendor'), { recursive: true })
@@ -1372,7 +1668,7 @@ function publishLocked(options: PublishOptions, workspace: string): PublishResul
         directoryName: identity.directoryName,
         appId: identity.appId,
         baseExecutable: executableName,
-        associations: appInstallerAssociations(identity.appId),
+        associations: appInstallerAssociations(identity.appId, shippedExecutables),
         payloadDirectory: staging,
         installerPath: installerTemp,
       }, makensis, process.env)
@@ -1403,8 +1699,8 @@ function publishLocked(options: PublishOptions, workspace: string): PublishResul
     ...(installerPath === undefined
       ? { outputDirectory: output, configPath: join(output, 'iam-app.json') }
       : { installerPath }),
-    workflows: sources,
-    ...(functions.length === 0 ? {} : { functions: functions.map(spec => spec.id) }),
+    functions: sources,
+    ...(builtins.length === 0 ? {} : { builtins: builtins.map(spec => spec.id) }),
     ...(zipPath === undefined ? {} : { zipPath }),
   }
 }
@@ -1448,6 +1744,7 @@ function portablePython(...values: readonly (string | undefined)[]): string | un
 export function resolvePublishSources(
   environment: NodeJS.ProcessEnv = process.env,
   config: PublishConfig = {},
+  home?: string,
 ): PublishSources {
   const platform = platformDirectory()
   if (platform === undefined) {
@@ -1484,6 +1781,7 @@ export function resolvePublishSources(
     fontsDirectory: config.fonts ?? environment.IAM_FONTS_DIR ?? environment.ACAD ?? join(iax, 'Fonts'),
     resourceDirectory: config.resource ?? environment.IAX_RESOURCE
       ?? (existsSync(join(nativeDirectory, 'resource')) ? join(nativeDirectory, 'resource') : join(iax, 'resource')),
+    publicRoot: resolvePublicFunctionsRoot(config, home, environment),
     ...(makensis === undefined ? {} : { makensis }),
   }
 }

@@ -110,23 +110,27 @@ Commands:
 调用方式: `dsh app publish --help`
 
 ```text
-Publish a standalone native app: the base view executable plus selected frozen workflows.
+Publish a standalone native app: the base view executable plus selected published frozen functions.
 
   dsh app publish --base mining --workspace <dir> --out <path> [options]
 
 The same publisher is the Harness capability `iam_app_publish`.
 
 Required
-  --base <drawing|mining>   The native executable to publish.
-  --workspace <dir>         The workspace holding .iax/workflows/.
+  --base <mining|architecture|civil|drawing>
+                            The native executable to publish (IamMining, IaaArchitecture, IacCivil or
+                            IaxDrawing).
+  --workspace <dir>         The workspace whose .iax/functions private store and output root are used.
   --out <dir>               The output path: on Windows <out>-setup.exe is the only output; with
                             --no-installer the app folder <out> is written (replaced with --force).
 
 Optional
   --python <dir>            A portable Python install to bundle (python.exe, bin/python.exe or bin/python3).
                             Default IAX_APP_PYTHON_DIR or IAM_BRIDGE_PYTHON.
-  --workflows <a,b>         Names to publish, in ribbon order. All active workflows otherwise.
-  --functions <a,b>         App functions to add (import-document, render-document).
+  --functions <a,b>         Frozen function references to publish, in ribbon order: public:<name> or
+                            private:<name>. All published functions otherwise.
+  --workspaces <a,b>        Additional workspaces whose .iax/functions private stores are searched.
+  --builtins <a,b>          Built-in app functions to add (import-document, render-document).
                             They run bundled native tools and need no model or Harness.
   --native-dir <dir>        Native build output. Default IAM_NATIVE_DIR or ../IAX/build/exe/<platform>.
   --bridge <file>           Default IAM_BRIDGE_SCRIPT or packages/iax/iam/algorithm-bridge/python/bridge.py.
@@ -134,6 +138,8 @@ Optional
                             the bridge's sibling vendor/, or the IAX build.
   --iam <dir>               Directory holding iam/. Default IAM_MINING_PYTHON_DIR, the bridge's
                             sibling vendor/, or <IAX>/Mining/Host/python.
+  --functions-root <dir>    Public frozen-function store. Default IAX_FUNCTIONS_DIR or
+                            $DSH_HOME/iax/functions (or ~/.dsh/iax/functions).
   --fonts <dir>             Default IAM_FONTS_DIR / ACAD / <IAX>/Fonts.
   --resource <dir>          Default IAX_RESOURCE or the native directory's resource/.
   --title <text>            Window/app title in iam-app.json.
@@ -147,10 +153,10 @@ Optional
   --force                   Replace a non-empty output folder.
 
 The Python directory must be portable and must already contain the packages the
-workflows import (numpy, the IAM bindings' dependencies). Only the platform's own
+functions import (numpy, the IAM bindings' dependencies). Only the platform's own
 iam/ and iam_algorithms/ are copied by this command.
 
-The published app runs workflows through python/bridge.py directly; it needs no
+The published app runs functions through python/bridge.py directly; it needs no
 model endpoint, agent session or Harness installation. The Python runtime must
 match the ABI of the bundled iam_algorithms build. Ribbon items default to the
 drawn flow glyph; an "icon" key in iam-app.json draws one of the app's own icons

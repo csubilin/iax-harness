@@ -25,8 +25,8 @@ The IAX umbrella. Its platform-wide packages live directly under `iax/`; the thr
 | `Views` | Shared view host, 2D `.iaxp` preview, and the domain-registration services. |
 | `Brand` | The platform mark and name in the sidebar's single-occupancy brand slots. |
 | `CapabilityForge` | Candidate discovery, scaffolding, material distillation, validation, freezing and auditing for workflow capabilities. |
-| `AppPublisher` | Copies a selection of frozen capabilities beside a base executable as a portable app. |
-| `FrozenFunctions` | Publishes frozen workflows as public or workspace-private Harness functions, lists and runs them offline, and shows them above the composer. |
+| `AppPublisher` | Copies a selection of published frozen functions beside a domain native executable as a portable app, and serves the sidebar publish-desktop-app dialog. |
+| `FrozenFunctions` | Publishes frozen workflows as public or workspace-private Harness functions, lists and runs them offline, shows them above the composer, and opens the publish-desktop-app dialog. |
 | `AlgorithmCatalog` | Library: search, describe and run tools over a domain's Python algorithm package; it registers no row. |
 | [`IAM`](iam/README.md) | Mining and Drawing domain group. |
 | [`IAC`](iac/README.md) | Civil domain group. |

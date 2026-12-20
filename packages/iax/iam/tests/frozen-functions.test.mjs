@@ -675,10 +675,6 @@ test('the icon is deterministic and the client form helpers convert field values
   assert.equal(withSuggested.input, '/workspace/data.iam')
   assert.equal(withSuggested.confirm, 'false')
   assert.equal(withSuggested.dry, '')
-  assert.equal(format.simplifiedCaption('Public demo'), 'demo')
-  assert.equal(format.simplifiedCaption('矿体轮廓线三维重建'), '重建')
-  assert.equal(format.simplifiedCaption('矿体轮廓线三维重建报告'), '报告')
-  assert.equal(format.simplifiedCaption('短'), '短')
   const built = format.buildArguments(item.inputs, {
     input: 'data.txt', mode: 'safe', count: '3', steps: 'read, compute', dry: 'true',
   })
