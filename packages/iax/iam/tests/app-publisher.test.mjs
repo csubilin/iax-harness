@@ -987,6 +987,8 @@ test('lists functions from the public store and every workspace over HTTP', asyn
   const { workspace, otherWorkspace, functionsRoot, otherFunctionsRoot, publicRoot, config } = fixture()
   writeFunction(publicRoot, 'shared-demo', { scope: 'public', title: 'Shared demo' })
   writeFunction(otherFunctionsRoot, 'other-only', { scope: 'private', workspace: otherWorkspace })
+  const staleResult = acceptedFunction(otherWorkspace, otherFunctionsRoot, 'stale-result')
+  writeFileSync(staleResult, '{}')
   const sessions = fakeSessions({ s1: workspace, s2: otherWorkspace })
   let route
   mount(config, {
@@ -1011,6 +1013,9 @@ test('lists functions from the public store and every workspace over HTTP', asyn
   const other = listed.value.functions.find(item => item.name === 'other-only')
   assert.equal(other.workspaceTitle, 'Civil')
   assert.equal(other.publishable, true)
+  const stale = listed.value.functions.find(item => item.name === 'stale-result')
+  assert.equal(stale.publishable, false)
+  assert.match(stale.reason, /acceptance result changed/)
 
   const forbidden = await callRoute(route, { url: '/functions?sessionId=s1', peer: { principal: { kind: 'guest' } } })
   assert.equal(forbidden.status, 403)
