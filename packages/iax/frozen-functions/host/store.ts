@@ -28,6 +28,42 @@ export const SUPPORTED_INPUT_KINDS = new Set([
   'path', 'resource-id', 'enum', 'number', 'list', 'material-label', 'boolean', 'text',
 ])
 
+/**
+ * Map a free-text kind from an older capability package to a kind the dialogs
+ * draw. Unknown descriptions fall back to text, matching the native host.
+ */
+export function canonicalInputKind(kind: string): string {
+  const normalized = kind.trim().toLowerCase()
+  if (SUPPORTED_INPUT_KINDS.has(normalized)) return normalized
+  if (/^path\b/.test(normalized)) return 'path'
+  if (/^(?:positive\s+|non-?negative\s+|negative\s+)?(?:number|integer|int|float|decimal)\b/.test(normalized)) return 'number'
+  if (/^(?:bool|boolean)\b/.test(normalized)) return 'boolean'
+  if (/^enum\b/.test(normalized)) return 'enum'
+  if (/^list\b/.test(normalized) && !/[{\[]/.test(normalized) && !/\b(?:object|dict|record|struct)\b/.test(normalized)) {
+    return 'list'
+  }
+  return 'text'
+}
+
+/** Rewrite free-text input kinds in the manifest copy a publication stores. */
+function canonicalManifest(manifest: Record<string, unknown>): Record<string, unknown> {
+  const inputs = manifest.inputs
+  if (!isObject(inputs)) return manifest
+  const map = (list: unknown): unknown => Array.isArray(list)
+    ? list.map(entry => isObject(entry) && typeof entry.kind === 'string' && entry.kind.trim() !== ''
+      ? { ...entry, kind: canonicalInputKind(entry.kind) }
+      : entry)
+    : list
+  return {
+    ...manifest,
+    inputs: {
+      ...inputs,
+      ...(Object.hasOwn(inputs, 'required') ? { required: map(inputs.required) } : {}),
+      ...(Object.hasOwn(inputs, 'optional') ? { optional: map(inputs.optional) } : {}),
+    },
+  }
+}
+
 export interface FrozenFunctionConfig extends WorkflowRunConfig {
   /** Where public functions live; else `$IAX_FUNCTIONS_DIR`, else `<home>/iax/functions`. */
   publicRoot?: string
@@ -179,7 +215,7 @@ function normalizeDeclaration(entry: unknown, required: boolean): InputDeclarati
     suggested?: unknown
   } = {
     name: entry.name,
-    kind: typeof entry.kind === 'string' && entry.kind.length > 0 ? entry.kind : 'text',
+    kind: typeof entry.kind === 'string' && entry.kind.trim().length > 0 ? canonicalInputKind(entry.kind) : 'text',
     means: typeof entry.means === 'string' ? entry.means : '',
     required,
   }
@@ -230,13 +266,13 @@ export function validatePublishManifest(manifest: Record<string, unknown>, entry
         if (typeof entry.name !== 'string' || entry.name.trim().length === 0) problems.push(`${at}.name is empty`)
         else if (names.has(entry.name)) problems.push(`${at}.name "${entry.name}" is repeated`)
         else names.add(entry.name)
-        if (typeof entry.kind !== 'string' || !SUPPORTED_INPUT_KINDS.has(entry.kind)) {
-          problems.push(`${at}.kind "${String(entry.kind)}" is not one the dialog draws`)
+        if (typeof entry.kind !== 'string' || entry.kind.trim().length === 0) {
+          problems.push(`${at}.kind is empty`)
         }
         requireText(problems, `${at}.means`, entry.means)
         if (kind === 'required') requireText(problems, `${at}.refused_when`, entry.refused_when)
         if (entry.why_not_inferred !== undefined) requireText(problems, `${at}.why_not_inferred`, entry.why_not_inferred)
-        if (entry.kind === 'enum') {
+        if (typeof entry.kind === 'string' && canonicalInputKind(entry.kind) === 'enum') {
           if (!Array.isArray(entry.choices) || entry.choices.length === 0) {
             problems.push(`${at}.choices is empty for an enum`)
           }
@@ -894,7 +930,10 @@ function commitPublication(
     if (manifest.source_sha256 && hash !== manifest.source_sha256) {
       return { ok: false, refused: `capability package ${name} changed during publication; package the capability again before publishing` }
     }
-    writeFileSync(join(staging, 'manifest.json'), `${JSON.stringify({ ...manifest, name, source_sha256: hash }, null, 2)}\n`)
+    writeFileSync(
+      join(staging, 'manifest.json'),
+      `${JSON.stringify({ ...canonicalManifest(manifest), name, source_sha256: hash }, null, 2)}\n`,
+    )
     const metadata: FrozenFunctionMetadata = {
       schema: FUNCTION_SCHEMA,
       name,
@@ -1301,6 +1340,39 @@ export async function invokeFunction(options: InvokeFunctionOptions): Promise<Re
     const resolved = resolveStored(selected.scope, selected.name, options)
     if (typeof resolved === 'string') return { ok: false, refused: resolved }
     return await invokeStoredFunction(resolved, options)
+  } finally {
+    unlock()
+  }
+}
+
+/**
+ * Delete one published private or public function copy under its per-function
+ * lock, so a running invocation finishes first and no concurrent replacement
+ * is removed by mistake. The source capability package is left untouched.
+ * @param options - the function reference, workspace and storage configuration.
+ * @returns a value: `{ ok: true, id, name, scope, title, directory }` or a refusal.
+ */
+export async function deleteFunction(options: InvokeFunctionOptions): Promise<Record<string, unknown>> {
+  const selected = resolveFunction(options)
+  if (typeof selected === 'string') return { ok: false, refused: selected }
+  const locks = join(selected.root, '.locks')
+  mkdirSync(locks, { recursive: true })
+  let unlock: () => void
+  try {
+    unlock = await acquireLock(join(locks, `${selected.name}.lock`), options.config?.lockTimeoutMs, options.signal)
+  } catch (error) {
+    return { ok: false, refused: error instanceof Error ? error.message : String(error) }
+  }
+  try {
+    const resolved = resolveStored(selected.scope, selected.name, options)
+    if (typeof resolved === 'string') return { ok: false, refused: resolved }
+    rmSync(resolved.directory, { recursive: true, force: false })
+    return {
+      ok: true, id: resolved.id, name: resolved.name, scope: resolved.scope,
+      title: resolved.metadata.title, directory: resolved.directory,
+    }
+  } catch (error) {
+    return { ok: false, refused: `could not delete ${selected.id}: ${error instanceof Error ? error.message : String(error)}` }
   } finally {
     unlock()
   }

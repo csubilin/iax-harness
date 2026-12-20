@@ -62,6 +62,7 @@ export interface FrozenFunctionOutputFile {
 
 /** One completed run result shown in the result notice above the composer. */
 export interface FrozenFunctionResultNotice {
+  readonly workspace?: string
   readonly title: string
   readonly summary: string
   readonly text: string

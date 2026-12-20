@@ -1,5 +1,5 @@
 /**
- * The browser routes behind the sidebar's "Desktop app publishing" dialog:
+ * The browser routes behind the sidebar's "Publish app" dialog:
  * list publishable functions from the public store and every workspace's
  * private store, and publish a selection around a native program.
  */

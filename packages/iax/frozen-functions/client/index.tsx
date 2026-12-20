@@ -97,11 +97,14 @@ export function apply(ctx: Context): void {
   }
   const openPublisher = (sessionId: string) => { dialog.set({ kind: 'publish', sessionId }) }
   const openAppPublisher = (sessionId: string) => { dialog.set({ kind: 'app-publish', sessionId }) }
-  const openResultFile = async (sessionId: string | undefined, file: FrozenFunctionOutputFile): Promise<void> => {
+  const openResultFile = async (
+    sessionId: string | undefined, file: FrozenFunctionOutputFile, relativeToCurrentWorkspace: boolean,
+  ): Promise<void> => {
     const lookup = ctx as { get?: (name: string) => unknown }
     const sidebar = lookup.get?.('sidebarRight') as SidebarRightLike | undefined
     if (sessionId !== undefined && typeof sidebar?.openResource === 'function') {
-      sidebar.openResource(sessionFileAddress(sessionId, file.relative ?? file.path))
+      const path = relativeToCurrentWorkspace ? file.relative ?? file.path : file.path
+      sidebar.openResource(sessionFileAddress(sessionId, path))
       return
     }
     const remote = lookup.get?.('remote') as RemoteLike | undefined
@@ -151,7 +154,8 @@ export function apply(ctx: Context): void {
         key={sessionId}
         t={props.t}
         onDismiss={() => { setResultNotice(sessionId) }}
-        onOpenFile={file => openResultFile(sessionId, file)}
+        onOpenFile={file => openResultFile(sessionId, file,
+          visible.workspace !== undefined && visible.workspace === props.workspace)}
       />
     )
   }

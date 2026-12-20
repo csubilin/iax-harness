@@ -234,18 +234,21 @@ describe('dsh web keyless CLI smoke', () => {
     const program = [
       'import os',
       'from pathlib import Path',
-      'def run(label, log=None):',
+      'def run(label, flag=None, log=None):',
       '    root = os.environ.get("IAX_EXECUTION_WORKSPACE") or "."',
       '    path = Path(root) / "result.txt"',
       '    path.write_text(str(label), encoding="utf-8")',
-      '    return {"label": label, "artifacts": [{"role": "result", "path": str(path)}]}',
+      '    return {"label": label, "flag": flag, "artifacts": [{"role": "result", "path": str(path)}]}',
       '',
     ].join('\n')
     const python = process.env.IAM_BRIDGE_PYTHON || process.env.IAX_PYTHON || (process.platform === 'win32' ? 'python' : 'python3')
     const manifest = (name: string, title: string) => ({
       name, title, status: 'active', answers: 'Returns the supplied label.',
       source_sha256: createHash('sha256').update(program).digest('hex'),
-      inputs: { required: [{ name: 'label', kind: 'text', means: 'Label to return.', refused_when: 'Empty label.' }], optional: [] },
+      inputs: {
+        required: [{ name: 'label', kind: 'text', means: 'Label to return.', refused_when: 'Empty label.' }],
+        optional: [{ name: 'flag', kind: 'boolean', means: 'Optional flag to return.' }],
+      },
     })
     const writeWorkflow = (directory: string, name: string, title: string): void => {
       mkdirSync(directory, { recursive: true })
@@ -290,10 +293,14 @@ describe('dsh web keyless CLI smoke', () => {
       if (await signIn.isVisible()) await signIn.getByRole('button', { name: 'Close', exact: true }).click()
       else await keySetup.getByRole('button', { name: 'Configure later', exact: true }).click()
       const dock = page.getByTestId('frozen-function-dock')
-      const run = async (title: string, label: string): Promise<void> => {
+      const run = async (title: string, label: string, flag?: boolean): Promise<void> => {
         await dock.getByRole('button', { name: new RegExp(title) }).click({ timeout: 20_000 })
         const dialog = page.getByRole('dialog', { name: title })
         await dialog.getByRole('textbox', { name: /label/ }).fill(label)
+        if (flag !== undefined) {
+          await dialog.getByText('Optional parameters (1)', { exact: true }).click()
+          await dialog.getByRole('combobox', { name: 'flag', exact: true }).selectOption(String(flag))
+        }
         const [response] = await Promise.all([
           page.waitForResponse(response => new URL(response.url()).pathname === '/iax-functions/run', { timeout: 10_000 }),
           dialog.getByRole('button', { name: 'Run', exact: true }).click({ timeout: 10_000 }),
@@ -303,7 +310,7 @@ describe('dsh web keyless CLI smoke', () => {
           throw new Error(`${String(error)}\n${(await dialog.allTextContents()).join('\n')}\n${JSON.stringify(state)}\n${errors.join('\n')}`)
         })
         const result = await response.json()
-        expect(result, JSON.stringify(result)).toMatchObject({ ok: true })
+        expect(result, JSON.stringify(result)).toMatchObject({ ok: true, report: { flag: flag ?? null } })
         await dialog.waitFor({ state: 'hidden', timeout: 15_000 })
       }
       await run('Public demo', 'public entry without a model')
@@ -333,7 +340,7 @@ describe('dsh web keyless CLI smoke', () => {
       await publisher.getByRole('button', { name: 'Publish function', exact: true }).click()
       await publisher.getByText('Function published', { exact: true }).waitFor()
       await publisher.getByRole('button', { name: 'Close', exact: true }).click()
-      await run('Private demo', 'offline with a workspace')
+      await run('Private demo', 'offline with a workspace', false)
       const privateNotice = page.getByTestId('frozen-function-result-notice')
       await privateNotice.getByText('Ran Private demo', { exact: true }).waitFor({ timeout: 15_000 })
       await privateNotice.getByRole('button', { name: 'Open result.txt' }).click({ timeout: 15_000 })
@@ -341,11 +348,11 @@ describe('dsh web keyless CLI smoke', () => {
         .waitFor({ timeout: 15_000 })
       await privateNotice.getByText('View full result', { exact: true }).click()
       expect(await privateNotice.textContent()).toContain('offline with a workspace')
-      await dock.getByRole('button', { name: 'Publish desktop app', exact: true }).click()
-      const appPublisher = page.getByRole('dialog', { name: 'Desktop app publishing' })
+      await dock.getByRole('button', { name: 'Publish app', exact: true }).click()
+      const appPublisher = page.getByRole('dialog', { name: 'Publish app' })
       await appPublisher.getByText('Public demo', { exact: true }).waitFor({ timeout: 15_000 })
       await appPublisher.getByText('Private demo', { exact: true }).waitFor({ timeout: 15_000 })
-      const publishApp = appPublisher.getByRole('button', { name: 'Publish desktop app', exact: true })
+      const publishApp = appPublisher.getByRole('button', { name: 'Publish app', exact: true })
       expect(await publishApp.isEnabled()).toBe(false)
       await appPublisher.getByRole('checkbox', { name: 'Private demo' }).check()
       expect(await publishApp.isEnabled()).toBe(true)

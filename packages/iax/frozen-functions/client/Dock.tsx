@@ -1,4 +1,5 @@
 import { useEffect, useState, type CSSProperties, type ReactElement } from 'react'
+import { Button, IconTrashOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { FrozenFunctionRunRequest } from './Dialog'
 import type { AssistantDraftActions, FrozenFunctionItem, FrozenFunctionListResponse, Translate } from './types'
 
@@ -87,6 +88,9 @@ export function FrozenFunctionDock(props: FrozenFunctionDockProps): ReactElement
   const [reload, setReload] = useState(0)
   const [query, setQuery] = useState('')
   const [collapsed, setCollapsed] = useState(false)
+  const [pendingDelete, setPendingDelete] = useState<FrozenFunctionItem | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!wide) return
@@ -135,10 +139,47 @@ export function FrozenFunctionDock(props: FrozenFunctionDockProps): ReactElement
     openRun({
       item,
       sessionId,
+      ...(workspace === undefined ? {} : { workspace }),
       canUseComposer: true,
       draft: composer.draft,
       ...(composer.inputActions === undefined ? {} : { inputActions: composer.inputActions }),
     })
+  }
+  const closeDelete = (): void => {
+    if (deleting) return
+    setPendingDelete(null)
+    setDeleteError(null)
+  }
+  const deleteItem = async (item: FrozenFunctionItem): Promise<void> => {
+    if (deleting) return
+    setDeleting(true)
+    setDeleteError(null)
+    try {
+      const response = await fetch('iax-functions/delete', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({ id: item.id, ...(sessionId === undefined ? {} : { sessionId }) }),
+      })
+      const body = await response.json().catch(() => null) as {
+        readonly ok?: unknown
+        readonly refused?: unknown
+        readonly error?: unknown
+      } | null
+      if (!response.ok) {
+        const reason = typeof body?.error === 'string' ? body.error : `HTTP ${String(response.status)}`
+        throw new Error(reason)
+      }
+      if (body?.ok !== true) {
+        const reason = typeof body?.refused === 'string' ? body.refused : t('deleteInvalidResponse')
+        throw new Error(reason)
+      }
+      setPendingDelete(null)
+      setReload(value => value + 1)
+    } catch (failure) {
+      setDeleteError(failure instanceof Error ? failure.message : String(failure))
+    } finally {
+      setDeleting(false)
+    }
   }
 
   return (
@@ -214,28 +255,39 @@ export function FrozenFunctionDock(props: FrozenFunctionDockProps): ReactElement
                     ? `${description}\n${t('defectsTitle')} ${defects.join('; ')}`
                     : description
                   return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className="iax-frozen-function-row"
-                      style={ROW}
-                      title={tooltip}
-                      aria-label={`${item.title} ${scopeLabel}`}
-                      onClick={() => { openItem(item) }}
-                    >
-                      <img
-                        src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(item.iconSvg)}`}
-                        width={20}
-                        height={20}
-                        alt=""
-                        style={ICON}
-                      />
-                      <span style={ROW_TITLE}>{item.title}</span>
-                      <span style={item.scope === 'public' ? SCOPE_PUBLIC : SCOPE_PRIVATE}>{scopeLabel}</span>
-                      {defects.length > 0 && (
-                        <span style={DEFECT} title={`${t('defectsTitle')} ${defects.join('; ')}`}>!</span>
-                      )}
-                    </button>
+                    <div key={item.id} className="iax-frozen-function-row" style={ROW}>
+                      <button
+                        type="button"
+                        className="iax-frozen-function-main"
+                        style={ROW_MAIN}
+                        title={tooltip}
+                        aria-label={`${item.title} ${scopeLabel}`}
+                        onClick={() => { openItem(item) }}
+                      >
+                        <img
+                          src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(item.iconSvg)}`}
+                          width={20}
+                          height={20}
+                          alt=""
+                          style={ICON}
+                        />
+                        <span style={ROW_TITLE}>{item.title}</span>
+                        <span style={item.scope === 'public' ? SCOPE_PUBLIC : SCOPE_PRIVATE}>{scopeLabel}</span>
+                        {defects.length > 0 && (
+                          <span style={DEFECT} title={`${t('defectsTitle')} ${defects.join('; ')}`}>!</span>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        className="iax-frozen-function-delete"
+                        style={DELETE_BUTTON}
+                        title={`${t('delete')} ${item.title}`}
+                        aria-label={`${t('delete')} ${item.name}`}
+                        onClick={() => { setDeleteError(null); setPendingDelete(item) }}
+                      >
+                        <IconTrashOutlineRegular size={14} />
+                      </button>
+                    </div>
                   )
                 })}
               </div>
@@ -243,12 +295,27 @@ export function FrozenFunctionDock(props: FrozenFunctionDockProps): ReactElement
           </>
         )}
       </section>
+      {pendingDelete !== null && (
+        <Modal open title={t('deleteTitle')} closeLabel={t('close')} onClose={closeDelete}>
+          <div style={DELETE_BODY}>{t('deleteConfirm', { title: pendingDelete.title })}</div>
+          {deleteError !== null && <div role="alert" style={DELETE_ERROR}>{t('deleteFailed', { reason: deleteError })}</div>}
+          <div style={DELETE_ACTIONS}>
+            <Button variant="outline" size="md" disabled={deleting} onClick={closeDelete}>
+              {t('cancel')}
+            </Button>
+            <Button variant="primary" size="md" disabled={deleting} onClick={() => { void deleteItem(pendingDelete) }}>
+              {t(deleting ? 'deleting' : 'delete')}
+            </Button>
+          </div>
+        </Modal>
+      )}
     </>
   )
 }
 
 const DOCK_CSS = `
-.iax-frozen-function-row, .iax-frozen-function-header, .iax-frozen-function-action {
+.iax-frozen-function-row, .iax-frozen-function-main, .iax-frozen-function-delete,
+.iax-frozen-function-header, .iax-frozen-function-action {
   box-sizing: border-box;
   cursor: pointer;
   font-family: inherit;
@@ -256,7 +323,12 @@ const DOCK_CSS = `
 .iax-frozen-function-row:hover, .iax-frozen-function-header:hover, .iax-frozen-function-action:hover {
   background-color: var(--dsw-alias-interactive-bg-hover);
 }
-.iax-frozen-function-row:focus-visible, .iax-frozen-function-header:focus-visible, .iax-frozen-function-action:focus-visible {
+.iax-frozen-function-delete:hover {
+  background-color: transparent;
+  color: var(--dsw-alias-state-error-primary, #b42318);
+}
+.iax-frozen-function-main:focus-visible, .iax-frozen-function-delete:focus-visible,
+.iax-frozen-function-header:focus-visible, .iax-frozen-function-action:focus-visible {
   outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: -2px;
 }
@@ -297,10 +369,21 @@ const LIST: CSSProperties = {
   maxHeight: 'min(240px, 32vh)', overflowY: 'auto', overflowX: 'hidden', scrollbarWidth: 'thin',
 }
 const ROW: CSSProperties = {
-  flex: 'none', width: '100%', minWidth: 0, display: 'flex', alignItems: 'center', gap: 8,
-  minHeight: 32, padding: '5px 9px', border: 'none', borderInline: '3px solid transparent',
+  flex: 'none', width: '100%', minWidth: 0, display: 'flex', alignItems: 'center', gap: 2,
+  minHeight: 32, padding: '0 4px 0 0', border: 'none', borderInline: '3px solid transparent',
   borderRadius: 10, background: 'transparent', backgroundClip: 'padding-box',
-  color: 'var(--dsw-alias-label-primary, #1f2328)', fontSize: 13, lineHeight: '20px', textAlign: 'left',
+  color: 'var(--dsw-alias-label-primary, #1f2328)', fontSize: 13, lineHeight: '20px',
+}
+const ROW_MAIN: CSSProperties = {
+  flex: '1 1 auto', minWidth: 0, display: 'flex', alignItems: 'center', gap: 8,
+  minHeight: 32, padding: '5px 4px 5px 9px', border: 'none', borderRadius: 8,
+  background: 'transparent', color: 'inherit', fontSize: 'inherit', lineHeight: 'inherit',
+  textAlign: 'left', cursor: 'pointer',
+}
+const DELETE_BUTTON: CSSProperties = {
+  flex: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+  width: 24, height: 24, padding: 0, border: 'none', borderRadius: 6, background: 'transparent',
+  color: 'var(--dsw-alias-label-tertiary, #667085)', cursor: 'pointer',
 }
 const ICON: CSSProperties = { display: 'block', flex: 'none', borderRadius: 5 }
 const ROW_TITLE: CSSProperties = { flex: '1 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
@@ -328,3 +411,13 @@ const ERROR: CSSProperties = {
   padding: '2px 12px 4px', fontSize: 11, lineHeight: '16px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
   color: 'var(--dsw-alias-state-error-primary, #b42318)',
 }
+const DELETE_BODY: CSSProperties = {
+  marginBottom: 14, fontSize: 13, lineHeight: '20px',
+  color: 'var(--dsw-alias-label-secondary, #475467)',
+}
+const DELETE_ERROR: CSSProperties = {
+  marginBottom: 12, padding: '6px 8px', borderRadius: 6, fontSize: 12, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
+  background: 'var(--dsw-alias-file-diff-deleted-bg, #fdecec)',
+  color: 'var(--dsw-alias-state-error-primary, #b42318)',
+}
+const DELETE_ACTIONS: CSSProperties = { display: 'flex', justifyContent: 'flex-end', gap: 8 }

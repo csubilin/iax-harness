@@ -4,13 +4,13 @@
 #   pnpm run verify-translation-pairing --write packages/bundle/iax/README.md
 /:
   en: 2b7d84f4ce42724d
-  zh: 0b1e5e8585a89ef9
+  zh: bd8e683266735944
 /deepseek-ai-iax-platform-workspace:
   en: 687ae6fb3edd3d4d
   zh: 076e76397045e04e
 /deepseek-ai-iax-platform-workspace/summary:
   en: c5bd4244b72f3771
-  zh: d64d31724da7f3ba
+  zh: 2c52d918e72c59f8
 /deepseek-ai-iax-platform-workspace/table-of-contents:
   en: d152484eb41ac6b4
   zh: f9eec6518f31908c
@@ -21,8 +21,8 @@
   en: 4f31d953762c2eda
   zh: 67cbb510ca65e3a9
 /deepseek-ai-iax-platform-workspace/use-this-package/what-you-get:
-  en: 60c707bdcb0103b9
-  zh: a33fdb0802e87473
+  en: 8cd9ef89a872a040
+  zh: 9715ae9e2ae72024
 /deepseek-ai-iax-platform-workspace/understand-the-implementation:
   en: a0bc855c9565281c
   zh: 6f7383342d87345f

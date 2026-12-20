@@ -185,6 +185,36 @@ test('publishing private generates an icon, metadata and a workspace-scoped copy
   assert.match(badName.value.refused, /not a function name/)
 })
 
+test('publishing maps descriptive input kinds to the kinds the dialogs draw', async () => {
+  const { workspace, config } = fixture()
+  writeWorkflow(workspace, 'legacy-kinds', {
+    manifest: {
+      inputs: {
+        required: [
+          { name: 'input', kind: 'path (.iam)', means: 'Source file.', refused_when: 'Missing.' },
+          { name: 'bodies', kind: 'list of {label,name,geometry_ids}', means: 'Body plan.', refused_when: 'Empty.' },
+        ],
+        optional: [
+          { name: 'resolution_m', kind: 'positive number, metres', means: 'Grid resolution.' },
+          { name: 'project_name', kind: 'string', means: 'Display name.' },
+        ],
+      },
+    },
+  })
+  const { tools } = mount(config)
+  const published = await call(tools, FUNCTION_PUBLISH, {
+    name: 'legacy-kinds', scope: 'private', workspace, frozen_parameters: { resolution_m: 2 },
+  })
+  assert.equal(published.value.ok, true, published.text)
+  const stored = JSON.parse(readFileSync(join(workspace, '.iax', 'functions', 'legacy-kinds', 'manifest.json'), 'utf8'))
+  assert.deepEqual(stored.inputs.required.map(entry => entry.kind), ['path', 'text'])
+  assert.deepEqual(stored.inputs.optional.map(entry => entry.kind), ['number', 'text'])
+  const listed = await call(tools, FUNCTION_LIST, { workspace })
+  const item = listed.value.functions.find(entry => entry.id === 'private:legacy-kinds')
+  assert.deepEqual(item.inputs.required.map(entry => entry.kind), ['path', 'text'])
+  assert.deepEqual(item.inputs.optional.map(entry => entry.kind), ['number', 'text'])
+})
+
 test('a workspace-dependent workflow cannot be published public', async () => {
   const { workspace, other, config } = fixture()
   writeWorkflow(workspace, 'local-only', {
@@ -491,6 +521,46 @@ test('the HTTP routes list by session workspace and run with owner access only',
   const wrongContent = await callRoute(route, { method: 'POST', url: '/run', contentType: 'text/plain',
     body: { id: 'public:route-demo' } })
   assert.equal(wrongContent.status, 415)
+})
+
+test('the delete route removes only the named published copy with owner access', async () => {
+  const { workspace, other, home, config } = fixture()
+  writeWorkflow(workspace, 'delete-demo')
+  const sessions = fakeSessions({ s1: workspace, s2: other })
+  let route
+  const { tools } = mount(config, {
+    sessions,
+    profileContext: { home },
+    webServer: { register: registered => { route = registered; return () => {} } },
+  })
+  assert.ok(route, 'the webServer route was not registered')
+  assert.equal((await call(tools, FUNCTION_PUBLISH, { name: 'delete-demo', scope: 'private', workspace })).value.ok, true)
+  assert.equal((await call(tools, FUNCTION_PUBLISH, { name: 'delete-demo', scope: 'public', workspace })).value.ok, true)
+  const privateDirectory = join(workspace, '.iax', 'functions', 'delete-demo')
+  const publicDirectory = join(config.publicRoot, 'delete-demo')
+  const forbidden = await callRoute(route, {
+    method: 'POST', url: '/delete', body: { sessionId: 's1', id: 'private:delete-demo' },
+    peer: { principal: { kind: 'guest' } },
+  })
+  assert.equal(forbidden.status, 403)
+  const wrongWorkspace = await callRoute(route, {
+    method: 'POST', url: '/delete', body: { sessionId: 's2', id: 'private:delete-demo' },
+  })
+  assert.equal(wrongWorkspace.value.ok, false)
+  assert.ok(existsSync(privateDirectory))
+  const privateDelete = await callRoute(route, {
+    method: 'POST', url: '/delete', body: { sessionId: 's1', id: 'private:delete-demo' },
+  })
+  assert.equal(privateDelete.status, 200, JSON.stringify(privateDelete.value))
+  assert.equal(privateDelete.value.ok, true)
+  assert.equal(existsSync(privateDirectory), false)
+  assert.ok(existsSync(publicDirectory))
+  const publicDelete = await callRoute(route, {
+    method: 'POST', url: '/delete', body: { id: 'public:delete-demo' },
+  })
+  assert.equal(publicDelete.value.ok, true)
+  assert.equal(existsSync(publicDirectory), false)
+  assert.deepEqual((await callRoute(route, { url: '/list?sessionId=s1' })).value.functions, [])
 })
 
 test('a configured model marks the runtime as AI-capable', async () => {

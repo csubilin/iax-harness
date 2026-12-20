@@ -6,6 +6,7 @@
  */
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import {
+  deleteFunction,
   FrozenFunctionUnavailableError,
   invokeFunction,
   listFunctions,
@@ -127,7 +128,7 @@ export function createFunctionRouteHandler(options: FunctionRouteOptions) {
       sendJson(res, 200, listed)
       return
     }
-    if (action === '/run' || action === '/publish' || action === '/suggest') {
+    if (action === '/run' || action === '/publish' || action === '/suggest' || action === '/delete') {
       if (req.method !== 'POST') { sendJson(res, 405, { error: 'POST only' }); return }
       if (req.headers['content-type']?.split(';', 1)[0]?.trim().toLowerCase() !== 'application/json') {
         sendJson(res, 415, { error: 'application/json is required' })
@@ -197,6 +198,19 @@ export function createFunctionRouteHandler(options: FunctionRouteOptions) {
           }
           const result = await publishFunction({ name, scope, workspace, config: options.config, home: options.home(),
             ...(preview === undefined ? {} : { preview }), ...(replace === undefined ? {} : { replace }), signal: controller.signal })
+          if (!controller.signal.aborted) sendJson(res, 200, result)
+          return
+        }
+        if (action === '/delete') {
+          const id = body.id
+          if (typeof id !== 'string' || id.length === 0) { sendJson(res, 400, { error: '"id" is required' }); return }
+          const result = await deleteFunction({
+            ...(workspace === undefined ? {} : { workspace }),
+            id,
+            config: options.config,
+            home: options.home(),
+            signal: controller.signal,
+          })
           if (!controller.signal.aborted) sendJson(res, 200, result)
           return
         }

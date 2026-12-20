@@ -1,5 +1,5 @@
 ---
-description: "IAX 共享组装组合包：一次 profile 安装就把侧栏品牌、能力工坊、应用发布、功能与算法洞察报告器带入 dsh --profile 表层。"
+description: "IAX 共享组装组合包：一次 profile 安装就把侧栏品牌、能力工坊、发布应用、功能与算法洞察报告器带入 dsh --profile 表层。"
 kind: "package-bundle"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 概述
 
-安装本组合包等于装齐平台级 IAX 插件：侧栏品牌、能力工坊、应用发布、功能，以及算法洞察报告器与其 Client 面。本包自身不含代码；`cordis.patch.yml` 插入 `iax-brand`、`iax-capability-forge`、`iax-app-publisher`、`iax-frozen-functions`、`iax-algorithm-insights` 与 `iax-algorithm-insights-client` 六行，每行所属的包负责该插件。三个领域组合包——`@deepseek-ai/iam-mining-workspace`、`@deepseek-ai/iac-civil-workspace` 与 `@deepseek-ai/iaa-architecture-workspace`——安装读取各自原生数据的工具与视图。共享视图宿主与二维页面是独立的 `@deepseek-ai/iax-views` 组合包。`file:` 依赖只适合本地源码安装；发布到制品库时需要改为版本依赖。
+安装本组合包等于装齐平台级 IAX 插件：侧栏品牌、能力工坊、发布应用、功能，以及算法洞察报告器与其 Client 面。本包自身不含代码；`cordis.patch.yml` 插入 `iax-brand`、`iax-capability-forge`、`iax-app-publisher`、`iax-frozen-functions`、`iax-algorithm-insights` 与 `iax-algorithm-insights-client` 六行，每行所属的包负责该插件。三个领域组合包——`@deepseek-ai/iam-mining-workspace`、`@deepseek-ai/iac-civil-workspace` 与 `@deepseek-ai/iaa-architecture-workspace`——安装读取各自原生数据的工具与视图。共享视图宿主与二维页面是独立的 `@deepseek-ai/iax-views` 组合包。`file:` 依赖只适合本地源码安装；发布到制品库时需要改为版本依赖。
 
 ## 目录
 
@@ -35,7 +35,7 @@ pnpm dsh plugin --profile web add <harness>/packages/bundle/iax
 
 ### 得到什么
 
-插入的行：`iax-brand`（侧栏图标与名称）、`iax-capability-forge`（六个 `capability_*` 工具）、`iax-app-publisher`（`iam_app_publish`、`dsh app publish` 命令，以及侧栏桌面应用发布对话框背后的 `/iax-app-publisher` 路由）、`iax-frozen-functions`（`iax_function_*` 工具、`/iax-functions` 路由、带功能发布与桌面应用发布操作的 `sidebar.sections` 列表与对话框上方的结果提示），以及 `iax-algorithm-insights` 与其 Client 行（报告器、outbox、`algorithm_report` 工具、三个命令、设置 → 通用 → 数据行与工具卡片报告操作）。打包后的 Desktop 通过环境变量指定工坊的 Python 半边与发布器的源码树；源码检出则回退到同级的 IAX 构建。报告器在部署指定 endpoint 前只写本地；桌面端可在 **应用 → 共享洞察主机…** 中设置 endpoint 与只写 token。
+插入的行：`iax-brand`（侧栏图标与名称）、`iax-capability-forge`（六个 `capability_*` 工具）、`iax-app-publisher`（`iam_app_publish`、`dsh app publish` 命令，以及侧栏发布应用对话框背后的 `/iax-app-publisher` 路由）、`iax-frozen-functions`（`iax_function_*` 工具、`/iax-functions` 路由、带功能发布与发布应用操作的 `sidebar.sections` 列表与对话框上方的结果提示），以及 `iax-algorithm-insights` 与其 Client 行（报告器、outbox、`algorithm_report` 工具、三个命令、设置 → 通用 → 数据行与工具卡片报告操作）。打包后的 Desktop 通过环境变量指定工坊的 Python 半边与发布器的源码树；源码检出则回退到同级的 IAX 构建。报告器在部署指定 endpoint 前只写本地；桌面端可在 **应用 → 共享洞察主机…** 中设置 endpoint 与只写 token。
 
 -----
 

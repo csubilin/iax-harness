@@ -347,7 +347,7 @@ export function appPublishTool(
     output: { schema: objectSchema, render: renderPublish },
     presentCall: args => ({
       card: 'generic',
-      title: `Publish desktop app: ${(args as { out?: string })?.out ?? ''}`,
+      title: `Publish app: ${(args as { out?: string })?.out ?? ''}`,
     }),
     async execute(args, exec) {
       if (exec.signal.aborted) throw new Error('publishing was cancelled')

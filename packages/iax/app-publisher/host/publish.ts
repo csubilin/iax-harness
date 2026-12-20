@@ -93,7 +93,7 @@ export interface WorkflowSource {
   readonly group?: LocalizedLabel
 }
 
-/** One published function selected for desktop app publishing. */
+/** One published function selected for app publishing. */
 export interface FunctionSelection {
   readonly scope: 'private' | 'public'
   readonly name: string

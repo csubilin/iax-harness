@@ -15,6 +15,7 @@ export const SUGGEST_ROUTE = 'iax-functions/suggest'
 export interface FrozenFunctionDialogProps {
   readonly item: FrozenFunctionItem
   readonly sessionId?: string | undefined
+  readonly workspace?: string
   readonly canUseComposer: boolean
   /** Current composer draft, preserved when the assistant prompt is added. */
   readonly draft?: string
@@ -130,11 +131,20 @@ function Field({
   const id = useId()
   const fileInput = useRef<HTMLInputElement | null>(null)
   const choices = declaration.choices ?? []
-  const isGroup = declaration.kind === 'boolean'
+  const isGroup = (declaration.kind === 'boolean' && declaration.required === true)
     || (declaration.kind === 'list' && choices.length > 0)
   let control
 
-  if (declaration.kind === 'boolean') {
+  if (declaration.kind === 'boolean' && declaration.required !== true) {
+    control = (
+      <select id={id} style={CONTROL} value={value} disabled={disabled}
+        onChange={(event) => { onChange(event.target.value) }}>
+        <option value="">—</option>
+        <option value="true">{t('yes')}</option>
+        <option value="false">{t('no')}</option>
+      </select>
+    )
+  } else if (declaration.kind === 'boolean') {
     const checked = value === 'true'
     control = (
       <div style={CHECK_ROW}>
@@ -402,6 +412,7 @@ export function FrozenFunctionDialog(props: FrozenFunctionDialogProps): ReactEle
       if (body.ok === true) {
         requestRef.current = null
         onCompleted({
+          ...(props.workspace === undefined ? {} : { workspace: props.workspace }),
           title: item.title,
           summary,
           text: JSON.stringify(body, null, 2),

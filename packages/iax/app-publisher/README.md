@@ -1,20 +1,20 @@
-# AppPublisher — 桌面应用发布
+# AppPublisher — 发布应用
 
 ## Summary
 
-A host-only tool package that publishes a selection of published functions (`.iax/functions` private stores and the shared public store) with a domain's native executable, native DLLs, the algorithm bridge, vendored bindings and a portable Python runtime into a portable desktop app, writes the app descriptor, and on Windows outputs only a per-user installer (`<out>-setup.exe`) by default. The same publisher backs `dsh app publish`, the `iam_app_publish` capability and the sidebar's **Desktop app publishing** dialog, so an operator, the model and the browser publish identical bytes. The package is platform-wide: Mining publishes around `IamMining`, Architecture around `IaaArchitecture`, Civil around `IacCivil`, and Drawing around `IaxDrawing`.
+A host-only tool package that publishes a selection of published functions (`.iax/functions` private stores and the shared public store) with a domain's native executable, native DLLs, the algorithm bridge, vendored bindings and a portable Python runtime into a portable desktop app, writes the app descriptor, and on Windows outputs only a per-user installer (`<out>-setup.exe`) by default. The same publisher backs `dsh app publish`, the `iam_app_publish` capability and the sidebar's **App publishing** dialog, so an operator, the model and the browser publish identical bytes. The package is platform-wide: Mining publishes around `IamMining`, Architecture around `IaaArchitecture`, Civil around `IacCivil`, and Drawing around `IaxDrawing`.
 
 ## 概览
 
 一个 host-only `tool` 插件：把**已发布的功能**（公有存储与各工作区 `.iax/functions/<name>/`）连同对应领域的基础可执行文件、`bridge.py`、绑定和 Python 运行时复制成一个可移植桌面应用，并可选把不依赖模型的**内置功能**（导入、渲染）生成为随包工作流。
 
-**功能是数据，桌面应用发布就是一次文件复制。** 第二个桌面应用不需要重新构建，只是换一份选择；已发布的功能已经连同 `function.json`（固定参数、元数据）复制进应用的 `workflows/<name>/`，所以 Harness 和桌面应用的参数字段与预填值一致。Windows 上默认（且 `iam_app_publish` 工具始终）**只输出安装包** `<out>-setup.exe`（组装用的暂存目录编完即删），不生成文件夹或 zip；只有 `dsh app publish` 显式传 `--no-installer`（或非 Windows 平台）才输出可移植文件夹，此时可再加 `--zip`。签名、升级和卸载的其余部分不在发布这一步。
+**功能是数据，发布应用就是一次文件复制。** 第二个桌面应用不需要重新构建，只是换一份选择；已发布的功能已经连同 `function.json`（固定参数、元数据）复制进应用的 `workflows/<name>/`，所以 Harness 和桌面应用的参数字段与预填值一致。Windows 上默认（且 `iam_app_publish` 工具始终）**只输出安装包** `<out>-setup.exe`（组装用的暂存目录编完即删），不生成文件夹或 zip；只有 `dsh app publish` 显式传 `--no-installer`（或非 Windows 平台）才输出可移植文件夹，此时可再加 `--zip`。签名、升级和卸载的其余部分不在发布这一步。
 
 | 工具 | 做什么 | 不做什么 |
 |---|---|---|
 | `iam_app_publish` | 围绕 `IamMining`（默认）、`IaaArchitecture`、`IacCivil` 或 `IaxDrawing` 组装桌面应用并写 `iam-app.json`；`functions` 选择已发布的功能，`builtins` 选择内置功能；Windows 上默认只输出安装包 `<out>-setup.exe` | 不构建、不执行能力封装、不发布功能、不运行能力 |
 
-浏览器左侧栏**功能**区的**桌面应用发布**按钮打开同一个发布器的 HTTP 对话框（`GET /iax-app-publisher/functions` 与 `POST /iax-app-publisher/publish`）：列出公有存储和所有已知工作区私有存储里可发布的功能，选择目标程序（采矿 / 建筑 / 土木），填写输出路径后发布。
+浏览器左侧栏**功能**区的**发布应用**按钮打开同一个发布器的 HTTP 对话框（`GET /iax-app-publisher/functions` 与 `POST /iax-app-publisher/publish`）：列出公有存储和所有已知工作区私有存储里可发布的功能，选择目标程序（采矿 / 建筑 / 土木），填写输出路径后发布。
 
 桌面应用文件夹（`installer: false` / `--no-installer` 或非 Windows）的形状，也是安装包内的内容：
 
@@ -93,7 +93,7 @@ dsh app publish --base mining --workspace <dir> --out <path> [--functions public
 
 `--base` 可选 `mining`、`architecture`、`civil`、`drawing`。Windows 上默认只生成 `<out>-setup.exe`；要输出文件夹或附加 zip，使用 `--no-installer`（此时 `<out>` 为文件夹路径，`--zip` 可同时生成 `<out>.zip`）。
 
-发布的对象是流程作者先做**能力封装**（`.iax/workflows`）、再经**功能发布**进入功能库（`iax_function_publish` / 侧栏**发布功能**）的能力；这条命令、`iam_app_publish` 工具与侧栏**桌面应用发布**对话框共用同一个发布器，不存在第二份实现。 `dsh` 从随安装的共享 bundle（`@deepseek-ai/iax-platform-workspace`）解析发布器， 所以公共 `dsh` 包不新增私有依赖；安装里没有这个 bundle 时，命令明确报错而不是装不上。
+发布的对象是流程作者先做**能力封装**（`.iax/workflows`）、再经**功能发布**进入功能库（`iax_function_publish` / 侧栏**发布功能**）的能力；这条命令、`iam_app_publish` 工具与侧栏**发布应用**对话框共用同一个发布器，不存在第二份实现。 `dsh` 从随安装的共享 bundle（`@deepseek-ai/iax-platform-workspace`）解析发布器， 所以公共 `dsh` 包不新增私有依赖；安装里没有这个 bundle 时，命令明确报错而不是装不上。
 
 ## 测试
 
@@ -105,7 +105,7 @@ node --test packages/iax/iam/tests/app-publisher.test.mjs
 
 ## Model Experience
 
-### Desktop app publishing tool
+### App publishing tool
 
 #### What the model sees
 
