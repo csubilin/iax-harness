@@ -1,10 +1,10 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { Translate } from './types'
 
-/** The browser route that lists publishable frozen functions across workspaces. */
+/** The browser route that lists publishable functions across workspaces. */
 export const FUNCTIONS_ROUTE = 'iax-app-publisher/functions'
-/** The browser route that publishes a desktop app from frozen functions. */
+/** The browser route that publishes a desktop app from published functions. */
 export const APP_PUBLISH_ROUTE = 'iax-app-publisher/publish'
 
 type AppBase = 'mining' | 'architecture' | 'civil'
@@ -34,14 +34,10 @@ async function request<T>(url: string, signal: AbortSignal, body?: Record<string
   }
   const response = await fetch(url, init)
   if (!response.ok) {
-    const payload = await response.json().catch(() => null) as { error?: string } | null
-    throw new Error(typeof payload?.error === 'string' ? payload.error : `HTTP ${response.status}`)
+    const payload = await response.json().catch(() => null) as { error?: string; refused?: string } | null
+    throw new Error(payload?.error ?? payload?.refused ?? `HTTP ${response.status}`)
   }
   return await response.json() as T
-}
-
-function selectionKey(item: PublishableFunction): string {
-  return `${item.scope}|${item.workspace ?? ''}|${item.name}`
 }
 
 function defaultOut(base: AppBase): string {
@@ -55,13 +51,14 @@ interface AppPublisherProps {
 }
 
 /**
- * Publish a desktop app from published frozen functions: public functions and
+ * Publish a desktop app from published functions: public functions and
  * every workspace's private ones, around the Mining, Architecture or Civil
  * native program.
  * @param props - session id, localized strings and close callback.
  * @returns the publication form and its current result.
  */
 export function FrozenFunctionAppPublisher({ sessionId, t, onClose }: AppPublisherProps) {
+  const publishing = useRef(false)
   const [functions, setFunctions] = useState<readonly PublishableFunction[] | null>(null)
   const [warnings, setWarnings] = useState<readonly string[]>([])
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
@@ -103,25 +100,22 @@ export function FrozenFunctionAppPublisher({ sessionId, t, onClose }: AppPublish
     if (right === 'public') return 1
     return left.localeCompare(right)
   })
+  const chosen = (functions ?? []).filter(item => item.publishable && selected.has(item.id))
+  const chosenNames = new Set(chosen.map(item => item.name))
 
   const toggle = (item: PublishableFunction, checked: boolean): void => {
     setSelected((current) => {
       const next = new Set(current)
-      const key = selectionKey(item)
-      if (checked) next.add(key)
-      else next.delete(key)
+      if (checked) next.add(item.id)
+      else next.delete(item.id)
       return next
     })
     setResult(null)
   }
 
   const publish = async (): Promise<void> => {
-    if (busy) return
-    const chosen = (functions ?? []).filter(item => item.publishable && selected.has(selectionKey(item)))
-    if (chosen.length === 0) {
-      setError(t('selectAtLeastOneFunction'))
-      return
-    }
+    if (publishing.current || chosen.length === 0 || out.trim() === '') return
+    publishing.current = true
     setBusy(true)
     setError(null)
     setResult(null)
@@ -148,12 +142,14 @@ export function FrozenFunctionAppPublisher({ sessionId, t, onClose }: AppPublish
       setError(t('appPublishFailed', { reason: failure instanceof Error ? failure.message : String(failure) }))
     }
     finally {
+      publishing.current = false
       setBusy(false)
     }
   }
 
   return (
-    <Modal open title={t('publishAppTitle')} closeLabel={t('close')} onClose={onClose}>
+    <Modal open title={t('publishAppTitle')} closeLabel={t('close')}
+      onClose={() => { if (!publishing.current) onClose() }}>
       <form style={FORM} onSubmit={(event) => { event.preventDefault(); void publish() }}>
         <label style={FIELD_LABEL}>{t('appTarget')}
           <select style={FIELD} value={base} disabled={busy}
@@ -170,7 +166,7 @@ export function FrozenFunctionAppPublisher({ sessionId, t, onClose }: AppPublish
         </label>
         <div style={FIELD_LABEL}>{t('selectFunctions')}</div>
         {functions === null && error === null && <div role="status">{t('loadingAppFunctions')}</div>}
-        {functions !== null && functions.length === 0 && (
+        {functions !== null && !functions.some(item => item.publishable) && (
           <div role="status">{t('noPublishableFunctions')}</div>
         )}
         {functions !== null && orderedGroups.length > 0 && (
@@ -179,18 +175,21 @@ export function FrozenFunctionAppPublisher({ sessionId, t, onClose }: AppPublish
               <fieldset key={groupKey} style={GROUP}>
                 <legend style={LEGEND}>{group.label}</legend>
                 {group.items.map((item) => {
-                  const key = selectionKey(item)
+                  const checked = selected.has(item.id)
+                  const nameTaken = !checked && chosenNames.has(item.name)
+                  const unavailable = !item.publishable || nameTaken
+                  const reason = item.reason ?? (nameTaken ? t('appFunctionNameTaken', { name: item.name }) : undefined)
                   return (
-                    <label key={key} style={ITEM} title={item.publishable ? item.title : item.reason}>
+                    <label key={item.id} style={ITEM} title={reason ?? item.title}>
                       <input
                         type="checkbox"
-                        checked={selected.has(key)}
-                        disabled={!item.publishable || busy}
+                        checked={checked}
+                        disabled={unavailable || busy}
                         onChange={(event) => { toggle(item, event.currentTarget.checked) }}
                       />
-                      <span style={item.publishable ? ITEM_TITLE : ITEM_DISABLED}>{item.title}</span>
-                      {!item.publishable && item.reason !== undefined && (
-                        <span style={REASON}>{item.reason}</span>
+                      <span style={unavailable ? ITEM_DISABLED : ITEM_TITLE}>{item.title}</span>
+                      {reason !== undefined && (
+                        <span style={REASON}>{reason}</span>
                       )}
                     </label>
                   )
@@ -219,7 +218,7 @@ export function FrozenFunctionAppPublisher({ sessionId, t, onClose }: AppPublish
           <div role="status" style={SUCCESS}>{t('appPublished', { path: result.output ?? result.installer ?? '' })}</div>
         )}
         <div style={ACTIONS}>
-          <button type="submit" style={FIELD} disabled={busy || functions === null || functions.length === 0}>
+          <button type="submit" style={FIELD} disabled={busy || chosen.length === 0 || out.trim() === ''}>
             {t(busy ? 'publishingApp' : 'publishAppSubmit')}
           </button>
         </div>

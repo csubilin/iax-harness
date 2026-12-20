@@ -1,7 +1,7 @@
 # Workflows — 流程样板与包格式
 
 **状态：没有出厂能力。** `Examples/ByProductOre/` 是流程格式的样板与回归夹具，
-不参与 `iam_workflow_list`；真实能力由用户在工作区固化得到。
+不参与 `iam_workflow_list`；真实能力由用户在工作区封装成能力包得到。
 
 ## 这里放什么
 
@@ -42,9 +42,9 @@ profile，所以没有东西需要一个 row 去命名。
 <工作区>/.iax/workflows/<名字>/{workflow.py, manifest.json}
 ```
 
-冻结还会在 `<工作区>/.agents/skills/<名字>/SKILL.md` 生成这个能力的调用说明
+封装还会在 `<工作区>/.agents/skills/<名字>/SKILL.md` 生成这个能力的调用说明
 （输入、步骤、结果路径）；`CapabilityForge` scaffold 时写的 `<领域>/SKILL.md`
-是“何时固化”的工坊技能，两者不是同一份。
+是“何时封装”的工坊技能，两者不是同一份。
 
 目录格式完全一样，`iam_workflow_list` 只列这一类（以及 `--directory` 指向的测试夹具）。
 几条规矩：
@@ -52,16 +52,16 @@ profile，所以没有东西需要一个 row 去命名。
 - **同名拒绝，不覆盖**：两个根，或同一个根下的两个目录，如果 manifest 的 `name`
   相同，两个都不跑，报出两条路径让你改名。悄悄跑其中一个就是悄悄藏掉另一个。
 - **来源决定怎么跑**：工作区来的进孙进程；`--directory` 指向的夹具（测试用）在进程内。
-  见 `AlgorithmBridge/README.md` 的「用户流程：发现、隔离、固化」。
-- **点目录不是能力**：目录名以点开头的不参与发现。工坊冻结期间把草稿停在
+  见 `AlgorithmBridge/README.md` 的「用户流程：发现、隔离、能力封装」。
+- **点目录不是能力**：目录名以点开头的不参与发现。工坊封装期间把草稿停在
   `.draft-<name>-<时间戳>`，这个中间状态不会被列成可运行的能力。
-- **固化是两步**：`iam_program_run` 留痕到 `.iax/runs/`，`iam_workflow_freeze`
+- **能力封装是两步**：`iam_program_run` 留痕到 `.iax/runs/`，`iam_workflow_freeze`
   把一次留痕 + 一份 manifest 写成 `.iax/workflows/<名>/`。缺 `inputs`/`steps`/`acceptance`
   就拒绝——门槛在这儿，不在文档里。
 - **草稿与生效**：manifest 可以带 `status: "draft" | "active"`。`CapabilityForge`
   的 scaffold 生成 draft；`iam_workflow_list` 每项都返回 `status`，draft 排在 active
   之后；`iam_workflow_run` 拒绝 draft，并提示填好、先跑、再 freeze。直接
-  `iam_workflow_freeze` 保留 manifest 里的状态；`capability_freeze` 以 draft 冻结，
+  `iam_workflow_freeze` 保留 manifest 里的状态；`capability_freeze` 以 draft 封装，
   锁写好后最后写 active。**没有 `status` 字段按 active 处理**，所以旧流程和
   `Examples/ByProductOre/` 原样工作。
 - manifest 除 `title`/`answers`/`inputs`/`steps`/`acceptance` 外，还接受：`version`（semver，

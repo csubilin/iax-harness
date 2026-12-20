@@ -3,7 +3,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import { useEffect, useSyncExternalStore } from 'react'
+import { useSyncExternalStore } from 'react'
 import { FrozenFunctionDialog, type FrozenFunctionRunRequest } from './Dialog'
 import { FrozenFunctionAppPublisher } from './AppPublisher'
 import {
@@ -12,15 +12,10 @@ import {
 import { FrozenFunctionPublisher } from './Publisher'
 import { FrozenFunctionResultNoticeView } from './ResultNotice'
 import { en, NAMESPACE, zh } from './locales'
-import type { AssistantDraftActions, FrozenFunctionResultNotice, Translate } from './types'
+import type { AssistantDraftActions, FrozenFunctionOutputFile, FrozenFunctionResultNotice, Translate } from './types'
 
 /** Services the dock needs: the slot registry and the locale dictionaries. */
 export const inject = ['slots', 'locale']
-
-interface StoredResultNotice {
-  readonly sessionId?: string
-  readonly notice: FrozenFunctionResultNotice
-}
 
 interface SidebarRightLike {
   openResource?(address: string): void
@@ -77,7 +72,7 @@ type SidebarSectionProps = {
 }
 
 /**
- * Register the frozen-function list in the left sidebar, the result notice
+ * Register the function list in the left sidebar, the result notice
  * above the composer, and the dialog overlay.
  * @param ctx - client plugin context.
  */
@@ -88,28 +83,39 @@ export function apply(ctx: Context): void {
     | { kind: 'app-publish'; sessionId: string }
   const dialog = createSnapshotStore<Dialog | null>(null)
   const revision = createSnapshotStore(0)
-  const resultNotice = createSnapshotStore<StoredResultNotice | null>(null)
+  const resultNotices = createSnapshotStore<ReadonlyMap<string | undefined, FrozenFunctionResultNotice>>(new Map())
+  const setResultNotice = (sessionId: string | undefined, notice?: FrozenFunctionResultNotice): void => {
+    const results = new Map(resultNotices.getSnapshot())
+    if (notice === undefined) results.delete(sessionId)
+    else results.set(sessionId, notice)
+    resultNotices.set(results)
+  }
   const close = () => { dialog.set(null) }
   const refresh = () => { revision.set(revision.getSnapshot() + 1) }
   const openRun = (request: FrozenFunctionRunRequest) => {
-    resultNotice.set(null)
     dialog.set({ kind: 'run', request })
   }
   const openPublisher = (sessionId: string) => { dialog.set({ kind: 'publish', sessionId }) }
   const openAppPublisher = (sessionId: string) => { dialog.set({ kind: 'app-publish', sessionId }) }
-  const openResultFile = (sessionId: string | undefined, path: string): void => {
+  const openResultFile = async (sessionId: string | undefined, file: FrozenFunctionOutputFile): Promise<void> => {
     const lookup = ctx as { get?: (name: string) => unknown }
     const sidebar = lookup.get?.('sidebarRight') as SidebarRightLike | undefined
     if (sessionId !== undefined && typeof sidebar?.openResource === 'function') {
-      sidebar.openResource(sessionFileAddress(sessionId, path))
+      sidebar.openResource(sessionFileAddress(sessionId, file.relative ?? file.path))
       return
     }
     const remote = lookup.get?.('remote') as RemoteLike | undefined
     const desktopFiles = remote?.desktopFiles
     const open = desktopFiles?.open
     if (desktopFiles !== undefined && open !== undefined) {
-      void Promise.resolve(open.call(desktopFiles, { path })).catch(() => undefined)
+      await open.call(desktopFiles, { path: file.path })
+      return
     }
+    const link = document.createElement('a')
+    link.href = `api/file?path=${encodeURIComponent(file.path)}`
+    link.target = '_blank'
+    link.rel = 'noopener'
+    link.click()
   }
   const pickDirectory = async (): Promise<string | null> => {
     const desktop = (globalThis as typeof globalThis & {
@@ -135,18 +141,17 @@ export function apply(ctx: Context): void {
     return { draft, ...(inputActions === undefined ? {} : { inputActions }) }
   }
   function ResultLauncher(props: ResultLauncherProps) {
-    const stored = useSyncExternalStore(resultNotice.subscribe, resultNotice.getSnapshot)
-    useEffect(() => {
-      if (stored !== null && stored.sessionId !== props.sessionId) resultNotice.set(null)
-    }, [stored, props.sessionId])
-    const visible = stored !== null && stored.sessionId === props.sessionId ? stored.notice : null
-    if (visible === null) return null
+    const { sessionId } = props
+    const results = useSyncExternalStore(resultNotices.subscribe, resultNotices.getSnapshot)
+    const visible = results.get(sessionId)
+    if (visible === undefined) return null
     return (
       <FrozenFunctionResultNoticeView
         notice={visible}
+        key={sessionId}
         t={props.t}
-        onDismiss={() => { resultNotice.set(null) }}
-        onOpenFile={(file) => { openResultFile(props.sessionId, file.path) }}
+        onDismiss={() => { setResultNotice(sessionId) }}
+        onOpenFile={file => openResultFile(sessionId, file)}
       />
     )
   }
@@ -182,7 +187,8 @@ export function apply(ctx: Context): void {
           t={t}
           onClose={close}
           onCompleted={(notice) => {
-            resultNotice.set({ ...(sessionId === undefined ? {} : { sessionId }), notice })
+            setResultNotice(sessionId, notice)
+            close()
           }}
         />
       )

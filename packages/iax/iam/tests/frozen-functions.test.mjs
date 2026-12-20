@@ -151,7 +151,7 @@ test('publishing private generates an icon, metadata and a workspace-scoped copy
   assert.equal(item.inputs.required.length, 2)
   assert.equal('iconSvg' in item, false, 'the model-facing list must not carry inline SVG')
   assert.equal(item.offline.aiFree, true)
-  assert.match(listed.text, /frozen parameters: \{"mode":"fast"\}/)
+  assert.match(listed.text, /fixed parameters: \{"mode":"fast"\}/)
   assert.match(listed.text, /required input \(path\): The input file\./)
   assert.ok(!listed.text.includes('<svg'), 'the model-facing text must not carry inline SVG')
   assert.equal(existsSync(join(workspace, '.iax', 'locks', 'workspace.lock')), false, 'publish must release its lock')
@@ -234,7 +234,7 @@ test('offline analysis reports model and network dependencies without blocking p
   assert.match(published.text, /defect without a model/)
 })
 
-test('frozen parameters come from defaults, single-choice enums and publish overrides', async () => {
+test('fixed parameters come from defaults, single-choice enums and publish overrides', async () => {
   const { workspace, config } = fixture()
   writeWorkflow(workspace, 'with-defaults', {
     manifest: {
@@ -299,7 +299,7 @@ test('invoking without required inputs answers needs_input with manifest questio
   assert.ok(wrong.value.findings.some(item => /unknown input/.test(item.message)), wrong.text)
 })
 
-test('children run through the bridge without a model and merge frozen parameters', {
+test('children run through the bridge without a model and merge fixed parameters', {
   skip: hasPython() ? false : 'no Python interpreter is available',
 }, async () => {
   const { workspace, config } = fixture()
@@ -508,7 +508,7 @@ test('a configured model marks the runtime as AI-capable', async () => {
   assert.equal(unavailable.value.runtime.aiAvailable, false)
 })
 
-test('preview checks copied helper files and frozen paths before sharing', async () => {
+test('preview checks copied helper files and fixed paths before sharing', async () => {
   const { workspace, config } = fixture()
   const directory = writeWorkflow(workspace, 'with-helper')
   writeFileSync(join(directory, 'helper.py'), 'import requests\n\npath = ".iax/resources/table.json"\n')
@@ -517,7 +517,7 @@ test('preview checks copied helper files and frozen paths before sharing', async
   const preview = await call(tools, FUNCTION_PUBLISH, { ...args, preview: true })
   assert.equal(preview.value.publicEligible, false)
   assert.match(preview.text, /helper.py:3/)
-  assert.match(preview.text, /frozen path input "input"/)
+  assert.match(preview.text, /fixed path input "input"/)
   assert.match(preview.text, /helper.py:1.*without network/)
   assert.equal(existsSync(config.publicRoot), false)
   const refused = await call(tools, FUNCTION_PUBLISH, { ...args, scope: 'public' })

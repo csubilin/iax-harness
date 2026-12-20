@@ -3,10 +3,10 @@
 这是「一句话 → 一张表」这条通路的第一个实例，也是流程格式的验证用例。
 它现在是 `Workflows/Examples/` 下的**样板与回归夹具**，不是出厂能力：
 `workflow_catalog` 只扫 `Workflows/*/manifest.json`，这里多一层，所以不出现在
-`iam_workflow_list`。真实能力由用户在工作区固化得到。
+`iam_workflow_list`。真实能力由用户在工作区封装成能力包得到。
 
 ```
-一句话 ──①语义──► 选择子 ──②计算──► 本流程 ──③交付──► 表格 ──④固化──► 插件
+一句话 ──①语义──► 选择子 ──②计算──► 本流程 ──③交付──► 表格 ──④封装──► 插件
         词汇表                        C++ 平台算法 + Python 接口   CSV      （确认之后）
 ```
 
@@ -133,11 +133,11 @@ python packages/iax/iam/algorithm-bridge/workflows/Examples/ByProductOre/workflo
 **匹配为空会被拒绝。** 一个匹配不到任何东西的「矿体」会产出一张全是 0 的表，而那张表和
 一座没有矿的矿山长得一模一样。这条纪律和平台自己的 `filter` 一致：不点名任何类别就拒绝。
 
-## 怎么固化成插件
+## 怎么封装成能力包
 
 跑通、确认之后，这个程序不需要改写就能被复用：`Workflows` 的包把它连同
 `manifest.json` 一起发布，`AlgorithmBridge` 的 `iam_workflow_run` 按名字调用它。
-「固化」不是把代码搬一个地方，是让一个已经验证过的契约变成可寻址的名字——
+「能力封装」不是把代码搬一个地方，是让一个已经验证过的契约变成可寻址的名字——
 `manifest.json` 里的 `inputs` / `steps` / `acceptance` 就是那个契约。
 
 ## 这一轮不做

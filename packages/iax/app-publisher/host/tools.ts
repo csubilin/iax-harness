@@ -52,7 +52,7 @@ export interface RawToolDefinition {
 
 const objectSchema = { type: 'object', additionalProperties: true } as const
 const WORKSPACE_DESCRIPTION =
-  'The workspace holding `.iax/functions` and receiving the publish output. Omit it and the ' +
+  'The workspace holding `.iax/functions` and receiving the output. Omit it and the ' +
   'session\'s own working directory is used, which is almost always what you want.'
 const BUILTIN_IDS = ['import-document', 'render-document'] as const
 
@@ -85,7 +85,7 @@ function validFunctionName(name: string): boolean {
 }
 
 /**
- * The selected frozen functions, in ribbon order.
+ * The selected published functions, in ribbon order.
  *
  * Each entry is `public:<name>`, `private:<name>` (resolved in this workspace)
  * or `{ scope, name, workspace? }`.  An explicit empty array means the caller
@@ -95,13 +95,13 @@ function functionSelectionsOf(args: unknown): FunctionSelection[] | undefined {
   const value = (args as Record<string, unknown> | null)?.functions
   if (value === undefined || value === null) return undefined
   if (!Array.isArray(value)) {
-    throw new Error('"functions" must be an array of frozen-function references; [] ships none')
+    throw new Error('"functions" must be an array of function references; [] ships none')
   }
   // Old conversations passed raw workflow names; direct workflow publishing is
   // gone, so say what to do instead of treating them as function references.
   const legacy = (args as Record<string, unknown> | null)?.workflows
   if (legacy !== undefined && legacy !== null) {
-    throw new Error('"workflows" is not published directly; publish frozen functions first and select them with "functions"')
+    throw new Error('"workflows" is not published directly; publish functions first and select them with "functions"')
   }
   const selections: FunctionSelection[] = []
   for (const entry of value) {
@@ -109,7 +109,7 @@ function functionSelectionsOf(args: unknown): FunctionSelection[] | undefined {
       const match = /^(private|public):(.+)$/.exec(entry)
       if (match === null || !validFunctionName(match[2] ?? '')) {
         throw new Error(
-          `"${entry}" is not a frozen function reference; use public:<name> or private:<name>`,
+          `"${entry}" is not a function reference; use public:<name> or private:<name>`,
         )
       }
       selections.push({ scope: match[1] as 'private' | 'public', name: match[2] as string })
@@ -263,17 +263,17 @@ export function appPublishTool(
     description:
       'Publishes a portable desktop app around the platform\'s native program for a domain: ' +
       '`mining` (IamMining, default), `architecture` (IaaArchitecture), `civil` (IacCivil) or ' +
-      '`drawing` (IaxDrawing), plus its companion viewers and DLLs, the selected published frozen ' +
+      '`drawing` (IaxDrawing), plus its companion viewers and DLLs, the selected published ' +
       'functions, bridge.py, the vendored bindings, the Python runtime and an iam-app.json ribbon ' +
-      'descriptor. The selection comes from the frozen-function stores, not directly from ' +
+      'descriptor. The selection comes from the function stores, not directly from ' +
       'workflows: `public:<name>` reads the public store and `private:<name>` the session ' +
       'workspace\'s `.iax/functions` (or pass `{ scope, name, workspace }` for another workspace). ' +
       'This is a file copy, not a build, and publishing the second app is the same call with ' +
-      'another selection. A frozen function whose metadata, manifest or program hash is invalid ' +
+      'another selection. A function whose metadata, manifest or program hash is invalid ' +
       'is refused; a function that declares acceptance_checks must carry passing ' +
       'acceptance_evidence whose recorded result still exists in its workspace and matches its ' +
       'sha256. `functions` and `builtins` together are the selection, and both must be passed on ' +
-      'every publish: the order of `functions` becomes ribbon order, and `[]` means that kind ' +
+      'every call: the order of `functions` becomes ribbon order, and `[]` means that kind ' +
       'ships none. A call that omits either one does not publish; it answers `needs_selection` ' +
       'with the candidates, and that list is what to take to the user (for example with ' +
       'ask_user_question) unless the conversation already determines the choice. `out` is resolved ' +
@@ -281,13 +281,13 @@ export function appPublishTool(
       'unless force is true. The published app runs its functions through python/bridge.py ' +
       'directly: it needs no Harness installation and no model endpoint. Deployment paths ' +
       'come from IAM_NATIVE_DIR / IAM_FONTS_DIR / IAM_BRIDGE_SCRIPT / IAM_BRIDGE_PYTHON (or ' +
-      'the publisher row\'s config), so a packaged Desktop publishes without extra setup; the ' +
+      'the publisher row\'s config), so a packaged Desktop can publish apps without extra setup; the ' +
       'Python runtime must already carry the packages the workflows import (the platform\'s own ' +
       'iam/ and iam_algorithms/ are copied for you). `builtins` adds deterministic built-in ' +
       'functions that need no model or Harness: "import-document" and "render-document". Each ' +
       'is emitted as a workflow the app\'s ribbon runs, and its native tool is copied beside the ' +
-      'executable; a missing tool refuses the publish rather than shipping a button that cannot ' +
-      'work. On Windows the publish outputs only a per-user installer (<out>-setup.exe), never ' +
+      'executable; a missing tool refuses publishing rather than shipping a button that cannot ' +
+      'work. On Windows publishing outputs only a per-user installer (<out>-setup.exe), never ' +
       'an unpacked folder or zip; installing lets the user choose the install folder (default ' +
       '%LOCALAPPDATA%\\Programs), copies the app, adds shortcuts and an uninstall entry, and ' +
       'registers the document types of the bundled viewers with each executable\'s own icon.',
@@ -321,7 +321,7 @@ export function appPublishTool(
               },
             ],
           },
-          description: 'Published frozen functions to ship, in ribbon order. [] ships none. ' +
+          description: 'Published functions to ship, in ribbon order. [] ships none. ' +
             'Omit only to ask the user: the tool then answers with the candidates instead of publishing.',
         },
         builtins: {
@@ -366,7 +366,7 @@ export function appPublishTool(
           && (args as Record<string, unknown> | null)?.workflows !== null) {
         return {
           ok: false,
-          refused: '"workflows" is not published directly; publish frozen functions first and select them with "functions"',
+          refused: '"workflows" is not published directly; publish functions first and select them with "functions"',
         }
       }
       if (rawFunctions === undefined || rawFunctions === null
@@ -375,7 +375,7 @@ export function appPublishTool(
           workspace,
           config,
           home(),
-          'publishing needs an explicit selection. Ask the user which frozen functions and built-in '
+          'publishing needs an explicit selection. Ask the user which functions and built-in '
           + 'functions to ship (the `selection` field lists the candidates), then call again with both '
           + '`functions` and `builtins`; an empty array means none of that kind. Only skip asking '
           + 'when the conversation already determines the choice.',
@@ -388,7 +388,7 @@ export function appPublishTool(
           workspace,
           config,
           home(),
-          'nothing was selected. Ask the user for at least one frozen function or built-in function, '
+          'nothing was selected. Ask the user for at least one function or built-in function, '
           + 'then call again.',
         )
       }

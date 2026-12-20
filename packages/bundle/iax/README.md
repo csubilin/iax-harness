@@ -1,5 +1,5 @@
 ---
-description: "The shared IAX assembly bundle: one profile install brings the sidebar brand, the capability workshop, the app publisher, the frozen-function store, and the algorithm insights reporter into a dsh --profile surface."
+description: "The shared IAX assembly bundle: one profile install brings the sidebar brand, the capability workshop, the app publisher, the function library, and the algorithm insights reporter into a dsh --profile surface."
 kind: "package-bundle"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Installing this bundle installs the platform-wide IAX plugins: sidebar brand, capability forge, app publisher, frozen functions, and the algorithm insights reporter with its Client face. The package carries no code; `cordis.patch.yml` inserts the `iax-brand`, `iax-capability-forge`, `iax-app-publisher`, `iax-frozen-functions`, `iax-algorithm-insights`, and `iax-algorithm-insights-client` rows, each owned by its package. The domain bundles — `@deepseek-ai/iam-mining-workspace`, `@deepseek-ai/iac-civil-workspace` and `@deepseek-ai/iaa-architecture-workspace` — install the domain tools and views. The shared view host is the separate `@deepseek-ai/iax-views` bundle. The `file:` dependencies suit a local source install; a published bundle needs versioned dependencies.
+Installing this bundle installs the platform-wide IAX plugins: sidebar brand, capability forge, app publisher, functions, and the algorithm insights reporter with its Client face. The package carries no code; `cordis.patch.yml` inserts the `iax-brand`, `iax-capability-forge`, `iax-app-publisher`, `iax-frozen-functions`, `iax-algorithm-insights`, and `iax-algorithm-insights-client` rows, each owned by its package. The domain bundles — `@deepseek-ai/iam-mining-workspace`, `@deepseek-ai/iac-civil-workspace` and `@deepseek-ai/iaa-architecture-workspace` — install the domain tools and views. The shared view host is the separate `@deepseek-ai/iax-views` bundle. The `file:` dependencies suit a local source install; a published bundle needs versioned dependencies.
 
 ## Table of Contents
 
@@ -35,7 +35,7 @@ The shipped `web` profile template lists this bundle beside `@deepseek-ai/iax-vi
 
 ### What you get
 
-The inserted rows: `iax-brand` (sidebar mark and name), `iax-capability-forge` (the six `capability_*` tools), `iax-app-publisher` (`iam_app_publish`, the `dsh app publish` command, and the `/iax-app-publisher` routes behind the publish-desktop-app dialog), `iax-frozen-functions` (the `iax_function_*` tools, the `/iax-functions` routes, the `sidebar.sections` list with the publish-desktop-app action, and the result notice above the composer), and `iax-algorithm-insights` plus its Client row (the reporter, the outbox, the `algorithm_report` tool, the three commands, the General → Data settings row, and the tool-card report action). The forge's Python half and the publisher's source trees are named by the packaged Desktop through environment variables; a source checkout falls back to the sibling IAX build. The reporter is local-only until a deployment names an endpoint; the Desktop app can set that endpoint and its write-only token from **Application → Shared Insights Host…**.
+The inserted rows: `iax-brand` (sidebar mark and name), `iax-capability-forge` (the six `capability_*` tools), `iax-app-publisher` (`iam_app_publish`, the `dsh app publish` command, and the `/iax-app-publisher` routes behind the desktop-app-publishing dialog), `iax-frozen-functions` (the `iax_function_*` tools, the `/iax-functions` routes, the `sidebar.sections` list with the function-publishing and desktop-app-publishing actions, and the result notice above the composer), and `iax-algorithm-insights` plus its Client row (the reporter, the outbox, the `algorithm_report` tool, the three commands, the General → Data settings row, and the tool-card report action). The forge's Python half and the publisher's source trees are named by the packaged Desktop through environment variables; a source checkout falls back to the sibling IAX build. The reporter is local-only until a deployment names an endpoint; the Desktop app can set that endpoint and its write-only token from **Application → Shared Insights Host…**.
 
 -----
 
@@ -68,7 +68,7 @@ The bundle itself adds no request prefix; each inserted row's package owns any c
 
 - **The bundle is checkout-local** — its `file:` dependencies install only from a local source checkout; publishing to an artifact repository requires versioned dependencies.
 - **The platform must be built first** — installing without the brand, forge, publisher, frozen-functions, and insights package builds leaves those features unusable.
-- **The forge and publisher still speak the IAM format** — a capability is a `.iax/workflows` directory and a published app wraps an IAM base executable. The packages are shared, but Civil and Architecture data has no workflow or app-publish format yet.
+- **The forge and publisher still speak the IAM format** — a capability is a `.iax/workflows` directory and a published desktop app wraps a domain native executable. The packages are shared, but Civil and Architecture data has no workflow or app-publish format yet.
 - **The view host is separate** — this bundle inserts no view row; a profile also needs `@deepseek-ai/iax-views` and a domain bundle for a page.
 
 <a id="dev-note"></a>

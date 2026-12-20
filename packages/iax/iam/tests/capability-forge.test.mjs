@@ -197,7 +197,7 @@ describe('the plugin as a bundle', () => {
     for (const [toolName, definition] of tools.registered) {
       assert.equal(typeof definition.description, 'string')
       assert.match(definition.description,
-        /does NOT (run|execute|freeze)|does not (run|execute|freeze)/i,
+        /does NOT (run|execute|freeze|package)|does not (run|execute|freeze|package)/i,
         `${toolName}'s description must say it does not run capabilities`)
       assert.match(definition.description, /iam_workflow_run/,
         `${toolName}'s description must name the one execution entry`)
@@ -271,7 +271,7 @@ describe('scaffold', () => {
     assert.match(created.value.next, /freeze/)
     const workshop = readFileSync(
       join(workspace, '.agents', 'skills', 'orebody', 'SKILL.md'), 'utf8')
-    assert.match(workshop, /何时固化 \/ When to freeze/)
+    assert.match(workshop, /何时能力封装 \/ When to package a capability/)
     assert.match(workshop, /Ask three questions/)
     const directory = join(workspace, '.iax', 'workflows', 'orebody-model')
     const manifestPath = join(directory, 'manifest.json')

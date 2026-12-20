@@ -1,18 +1,18 @@
 ---
 name: "{{skill_name}}"
-description: "判断何时把「{{domain}}」的一次性程序固化成能力、如何从参考资料提炼要求，以及何时拒绝固化。 / Decide when a one-off {{domain}} program should become a frozen capability, how to distil reference materials, and when to refuse."
+description: "判断何时把「{{domain}}」的一次性程序封装成能力包、如何从参考资料提炼要求，以及何时拒绝封装。 / Decide when a one-off {{domain}} program should become a capability package, how to distil reference materials, and when to refuse packaging."
 ---
 
-# 何时固化 / When to freeze
+# 何时能力封装 / When to package a capability
 
-同一件事**已经跑通至少两次**，或者用户刚刚认可了一次**还会再需要**的结果，才值得固化。只跑通一次是观察，不是一条可重复的做法。
-Freeze only after the same work succeeded at least twice, or the user accepted a result that will be needed again. One success is an observation, not a procedure.
+同一件事**已经跑通至少两次**，或者用户刚刚认可了一次**还会再需要**的结果，才值得封装成能力包。只跑通一次是观察，不是一条可重复的做法。
+Package a capability only after the same work succeeded at least twice, or the user accepted a result that will be needed again. One success is an observation, not a procedure.
 
-先看 `capability_candidates`：它按程序哈希汇总成功事务、最新 run、产物和是否已冻结。它是**证据，不是结论**；结果是否被认可、下次是否还会问，只有人能回答。
-Start with `capability_candidates`: it groups successful runs by program hash and shows the latest run, products and frozen state. It is evidence, not a decision; only the user can say the result was accepted and the task will recur.
+先看 `capability_candidates`：它按程序哈希汇总成功事务、最新 run、产物和是否已封装成能力包。它是**证据，不是结论**；结果是否被认可、下次是否还会问，只有人能回答。
+Start with `capability_candidates`: it groups successful runs by program hash and shows the latest run, products and packaged state. It is evidence, not a decision; only the user can say the result was accepted and the task will recur.
 
-固化前问三个问题；有一个答不上来就先别固化：
-Ask three questions; if one has no answer, do not freeze yet:
+封装前问三个问题；有一个答不上来就先别封装：
+Ask three questions; if one has no answer, do not package it yet:
 1. 它回答的问题一句话说得清吗？（`manifest.answers`）
    Is the question it answers clear in one sentence? (`manifest.answers`)
 2. 哪些输入是数据里推不出来的？这些必须由人给，不给默认值。
@@ -41,8 +41,8 @@ Hard rules are checkable constraints; soft rules are preferences. When materials
 
 # 只跑需要的步骤 / Run only the steps you need
 
-固化不是每次全跑。`steps[].id` 是可步骤名，`steps` 选择本次步骤，`resume` 提供已认可结果里被跳过先决步骤的产物；先决缺失时工作流拒绝并点名，不静默补跑。
-A frozen capability need not run the whole pipeline. `steps[].id` names a step; `steps` selects, and `resume` carries products of skipped prerequisites from an accepted result. A missing prerequisite is refused by name, never silently re-run.
+能力封装不是每次全跑。`steps[].id` 是可步骤名，`steps` 选择本次步骤，`resume` 提供已认可结果里被跳过先决步骤的产物；先决缺失时工作流拒绝并点名，不静默补跑。
+A packaged capability need not run the whole pipeline. `steps[].id` names a step; `steps` selects, and `resume` carries products of skipped prerequisites from an accepted result. A missing prerequisite is refused by name, never silently re-run.
 
 下一次先 `iam_workflow_list` 找能力，只传需要的 `steps`/`resume`，读它写出的 `result.json`（含 `run.steps`），不要把过程重新贴进上下文。
 Next time, call `iam_workflow_list`, pass only the needed `steps`/`resume`, and read `result.json` (`run.steps`) instead of restating the process.
@@ -50,12 +50,12 @@ Next time, call `iam_workflow_list`, pass only the needed `steps`/`resume`, and 
 必填输入没给时骨架会拒绝并点名；不要用「先给个默认值」把它压过去。
 A missing required input is refused by name; never invent a default.
 
-`iam_workflow_list` 每项带 `status`：draft 在 active 之后，`iam_workflow_run` 拒绝 draft；scaffold 生成 draft，freeze 成功后才 active。
-Every `iam_workflow_list` entry carries `status`: drafts follow active, and `iam_workflow_run` refuses a draft. Scaffold writes draft; only a successful freeze makes it active.
+`iam_workflow_list` 每项带 `status`：draft 在 active 之后，`iam_workflow_run` 拒绝 draft；scaffold 生成 draft，能力封装成功后才 active。
+Every `iam_workflow_list` entry carries `status`: drafts follow active, and `iam_workflow_run` refuses a draft. Scaffold writes draft; only a successful capability packaging makes it active.
 
 **省 token：复用契约与结果，不重述过程。 / Save tokens: reuse the contract and result, not the process.**
 
-# 什么时候拒绝固化 / When to refuse
+# 什么时候拒绝封装 / When to refuse packaging
 
 - **契约不成立**：缺 `inputs` / `steps` / `acceptance`，`acceptance_checks` 与 `acceptance` 不等长，步骤 id 缺失/重复/前向依赖，或程序哈希对不上；用 `capability_validate`，不要绕过。
   **Contract does not hold**: missing sections, misaligned checks, missing/duplicate/forward step ids, or a changed program hash. Run `capability_validate`; do not bypass it.

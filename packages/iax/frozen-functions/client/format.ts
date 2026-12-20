@@ -31,7 +31,7 @@ export function pathPickerKind(
   return DIRECTORY_TEXT.test(text) && !FILE_TEXT.test(text) ? 'directory' : 'file'
 }
 
-/** Render one frozen/default value as the text the dialog field starts with. */
+/** Render one fixed/default value as the text the dialog field starts with. */
 export function stringifyValue(value: unknown): string {
   if (typeof value === 'boolean') return value ? 'true' : 'false'
   if (Array.isArray(value)) return value.map(item => String(item)).join(', ')
@@ -40,10 +40,10 @@ export function stringifyValue(value: unknown): string {
 }
 
 /**
- * The initial text for every declared input: frozen values, manifest defaults
+ * The initial text for every declared input: fixed values, manifest defaults
  * and manifest suggestions are prefilled. A required boolean with no declared
  * value starts unchecked (false) rather than missing.
- * @param item - the frozen function being invoked.
+ * @param item - the function being invoked.
  * @returns field name to initial text.
  */
 export function initialValues(item: FrozenFunctionItem): Record<string, string> {

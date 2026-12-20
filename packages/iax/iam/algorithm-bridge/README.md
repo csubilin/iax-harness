@@ -5,7 +5,7 @@
 [`iam-algorithm-runtime`](../algorithm-runtime/README.md) 注册；本文后半描述共享
 Python half 的执行能力，那些工具属于 runtime 包。
 
-Harness 的[固化功能插件](../../frozen-functions/README.zh.md)共享本包的 Python 运行器和取消协议。`workflow-run --published-function --directory <store> --name <name>` 只读取该名称的发布目录，并执行源代码检查、输入验证和隔离运行。
+Harness 的[功能插件](../../frozen-functions/README.zh.md)共享本包的 Python 运行器和取消协议。`workflow-run --published-function --directory <store> --name <name>` 只读取该名称的发布目录，并执行源代码检查、输入验证和隔离运行。
 
 平行轮廓建模现有原生流程入口 `geometry.surface.build_contour_model`：整理轮廓 → 普通/变分重建 → 保轮廓联合减面 → 单个 IAM 保存及全量几何回读验证。通过 search → describe → program_run 调用，默认使用版本化的 balanced 参数，也可显式调整。全矿体运行设置 `timeoutSeconds=3600`；打印简明 diagnostics，完整过程写入侧车报告。已有网格可分别调用 `geometry.surface.simplify_contour_models` 和 `geometry.surface.save_contour_model`。详细参数、输入映射和例子见[原生流程说明](../../Algorithms/docs/contour_model_native_pipeline_20261106.zh-CN.md)。
 
@@ -221,11 +221,11 @@ config:
   workspace: /data/workspaces         # 无会话目录时的工作区根
 ```
 
-## 用户流程：发现、隔离、固化
+## 用户流程：发现、隔离、能力封装
 
 默认没有内置流程。`packages/iax/iam/algorithm-bridge/workflows/` 里只剩 `Examples/ByProductOre`（样板与
 回归夹具，放在 `*/manifest.json` 扫不到的一层），所以一个全新工作区的
-`iam_workflow_list` 是空的；第一个能力由用户在工作区固化得到。这条线决定三件事。
+`iam_workflow_list` 是空的；第一个能力由用户在工作区封装成能力包得到。这条线决定三件事。
 
 **发现。** 两个根，先仓库后工作区：
 
@@ -247,7 +247,7 @@ const cwd = await ctx.workingDirectory.ensure(exec.agent, exec.signal)
 
 `workingDirectory` 是**可选接缝而不是加载闸门**：写进静态 `inject` 就会让整个插件在
 不挂会话目录的 profile 里装不上，而那正是 `headless` / `acp` 这两个最需要这些工具的 profile。
-拿不到服务就退回配置，没有配置就只剩工作区里已经固化的流程；内置根默认不发现任何东西。
+拿不到服务就退回配置，没有配置就只剩工作区里已经封装的能力包；内置根默认不发现任何东西。
 
 **来源由「在哪儿找到的」决定，不由 manifest 自己声明**——声明的东西可以被写错或写假，
 位置不能。一个流程 = 一个目录 + `manifest.json`，加一个不需要构建、不需要装包、
@@ -284,38 +284,38 @@ const cwd = await ctx.workingDirectory.ensure(exec.agent, exec.signal)
 受沙箱限制的会话遇到别的拒绝（写不进工作区、列不出目录）时，harness 自带
 `diagnose-windows-sandbox-acl` 技能可以诊断：那是沙箱的 ACL，不是这个插件的。
 
-**固化。** 两步，刻意的：
+**能力封装。** 两步，刻意的：
 
 1. **留痕**：`iam_program_run` 带工作区时，把程序与退出码写进
-   `<工作区>/.iax/runs/<id>/`。不这么做，程序文本只活在对话记录里，「固化」就等于
+   `<工作区>/.iax/runs/<id>/`。不这么做，程序文本只活在对话记录里，「能力封装」就等于
    「再要一次」。留痕是**尽力而为**的：写不进去时结果里是 `recorded: false` 加原因，
    运行本身照常返回——实测受沙箱限制的会话写不进 `.iax/runs` 下**新建的**目录，
-   而冻结需要一次留痕成功的运行。`run.json` 写好后还会向
+   而封装需要一次留痕成功的运行。`run.json` 写好后还会向
    `<工作区>/.iax/runs/index.jsonl` 追加一行摘要，供候选发现避免全量解析。
-2. **冻结**：`iam_workflow_freeze` 把一次成功留痕的运行 + 一份 manifest 写成
+2. **封装**：`iam_workflow_freeze` 把一次成功留痕的运行 + 一份 manifest 写成
    `.iax/workflows/<名>/`。源码取自**实际跑过的那次运行**，不是调用方现在给的文本。
    `confirmed: true` 表示运行结果与验收规则已确认。`inputs` / `steps` / `acceptance` 缺一样就拒绝——一份由程序填出来的 manifest
    是一份没人意思过的 manifest（`Workflows/README.md` 立的门槛）。
    manifest 除这五节外还接受 `version` / `status` / `supersedes` / `requires_catalog` / `derived` / `consumes` /
    `produces` / `specs` / `acceptance_checks` / `acceptance_params` / `known_limits` / `deliverable`
    （含义见 `Workflows/README.md`）。**不认识的字段会被拒绝**并给出最接近的拼写：拼错的
-   `acceptance_checks` 曾经能冻结成功，而那条断言从未存在——"验收通过"于是成了一句没人测过的话。
+   `acceptance_checks` 曾经能封装成功，而那条断言从未存在——"验收通过"于是成了一句没人测过的话。
    `specs.*.default` 是相对流程目录的文件；bridge 只写 `workflow.py` 与
-   `manifest.json`，`capability_freeze` 会把这些默认规范一起搬进冻结目录。
+   `manifest.json`，`capability_freeze` 会把这些默认规范一起搬进封装目录。
    工作区里从用户资料提炼出的 `.iax/specs/<domain>.report.json` 即使 manifest
-   没有声明也会被搬进冻结目录并写成 `specs.report.default`；lock 的
+   没有声明也会被搬进封装目录并写成 `specs.report.default`；lock 的
    `spec_files` 记录它的 sha256，生成的调用 SKILL 指向它，所以下一次运行读的是
    同一条要求。
-   **带 `acceptance_checks` 的 manifest 必须附一份结果才能冻结。** bridge 在写任何
+   **带 `acceptance_checks` 的 manifest 必须附一份结果才能封装。** bridge 在写任何
    文件之前，用与运行时相同的受限求值器执行每条断言；任一失败即拒绝并点名 check id。
    结果默认取 `result.json`（先看运行目录，再看这次 run 记录里最新的
    `result.json` 产物），也可以用 `--result` 指定；结果须在 workspace 内，若声明了
-   `capability` / `version` 还须与本次冻结一致。通过后，冻结的 manifest 写下
+   `capability` / `version` 还须与本次封装一致。通过后，封装的 manifest 写下
    `acceptance_evidence: {result: {path, sha256}, passed, checks}`，lock 同字段记录
    同一份证据——验收不是一句「已确认」，而是可复核的结果与哈希。
    同名替换时，整个能力目录（含规范默认文件）与旧 lock 一起归档到
-   `versions/<旧版本>/`；一个停在 draft、源码哈希与版本都相同的失败冻结可以在
-   原版本重试，不必为了补写 lock 而升版本。冻结全程持有
+   `versions/<旧版本>/`；一个停在 draft、源码哈希与版本都相同的失败封装可以在
+   原版本重试，不必为了补写 lock 而升版本。封装全程持有
    `<工作区>/.iax/locks/workspace.lock`；forge 持有它时以 `--lock-held` 调用
    bridge，两者不会互相等待。
 
@@ -323,9 +323,9 @@ const cwd = await ctx.workingDirectory.ensure(exec.agent, exec.signal)
 `iam_workflow_list` 每项返回 `status`，draft 排在 active 之后；`iam_workflow_run`
 拒绝 draft，并提示「填好、先跑一次、再 freeze」。缺 `status` 的 manifest 一律按
 active 处理，这是向后兼容——旧的流程与 `Examples/ByProductOre` 原样工作。
-freeze 本身**保留**调用方给的状态：直接冻结一份 draft manifest，结果仍是 draft；
+freeze 本身**保留**调用方给的状态：直接封装一份 draft manifest，结果仍是 draft；
 `CapabilityForge` 的 `capability_freeze` 先以 draft 交给 bridge，锁写好后最后写
-active。状态不由冻结层替调用方猜。
+active。状态不由封装层替调用方猜。
 
 ### 发布包的完整性检查与隔离
 
@@ -352,13 +352,13 @@ active。状态不由冻结层替调用方猜。
 `acceptance: {passed, checks}`。表达式是受限方言：只允许字面量、比较、集合、
 推导式、属性/下标读取，以及 `all/any/len/sorted/set/sum/min/max/abs/bool/int/float/str/isinstance`
 这些名字；属性调用、导入和 `__` 名字被拒绝。检查失败是 verdict，不是工具错误——
-工作流已经跑完，失败的是验收。同一条断言也是冻结的门控：见上面第 2 步。
+工作流已经跑完，失败的是验收。同一条断言也是封装的门控：见上面第 2 步。
 
-工坊冻结报告规范时，manifest 的 `specs.report` 记录相对路径、版本和 SHA-256。运行器在启动工作流之前读取相应文件，校验哈希和版本。缺失、损坏或修改后的规范会拒绝启动，需要修复文件或重新冻结。
+工坊封装报告规范时，manifest 的 `specs.report` 记录相对路径、版本和 SHA-256。运行器在启动工作流之前读取相应文件，校验哈希和版本。缺失、损坏或修改后的规范会拒绝启动，需要修复文件或重新封装。
 
 显式配置 [DOCX 章节检查](../../capability-forge/README.md#校验-docx-的章节顺序) 的工作流，每次运行需返回恰好一个指定角色的工作区内 DOCX。运行器按顺序读取正文直属段落中的一级标题，识别内置 `Heading1` 样式以及在段落或段落样式中显式设置的大纲级别 0，并折叠标题中的空白。DOCX 上限为 64 MiB，正文和样式 XML 各限 8 MiB。
 
-启用 DOCX 检查时，结果顶层的 `delivery` 给出冻结规范、逐项结果与总判定。成品检查或 `acceptance_checks` 失败都会返回 `ok: false` 和 `delivery.passed: false`，并保留工作流报告与文件供排查。工作流可用独立的报告阶段执行这类检查。其他流程继续在 `acceptance` 查看 JSON 断言的结果。
+启用 DOCX 检查时，结果顶层的 `delivery` 给出封装规范、逐项结果与总判定。成品检查或 `acceptance_checks` 失败都会返回 `ok: false` 和 `delivery.passed: false`，并保留工作流报告与文件供排查。工作流可用独立的报告阶段执行这类检查。其他流程继续在 `acceptance` 查看 JSON 断言的结果。
 
 ## 推不出来的参数：问，不要猜
 
@@ -400,7 +400,7 @@ harness 在 `content.some is not a function` 上炸了：它看见一个带 `con
 | 退出码 0 但 stdout 不是 JSON | 也抛——那是 bridge 的缺陷，不是调用方的 |
 
 测试同时驱动 `execute` 与 `render` 两半，就是为了这个：只读 `result.content[0].text`
-的测试会把上面那个 bug **固化**成契约，而不是抓住它。
+的测试会把上面那个 bug **固定**成契约，而不是抓住它。
 
 ## 四个刻意的取舍
 

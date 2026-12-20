@@ -225,7 +225,7 @@ const notReady = UI_PLUGIN_DIRS.filter((dir) => {
 if (notReady.length > 0) console.warn(`[smoke-real] skipped — client bundles not ready: ${notReady.join(', ')}`)
 
 describe('dsh web keyless CLI smoke', () => {
-  it('publishes and runs IAX frozen functions in the shipped Web composition without a model', async () => {
+  it('publishes and runs IAX functions in the shipped Web composition without a model', async () => {
     requireDist()
     const root = mkdtempSync(join(tmpdir(), 'dsh-iax-functions-web-'))
     const home = join(root, 'home')
@@ -324,14 +324,14 @@ describe('dsh web keyless CLI smoke', () => {
       await expect.poll(async () => await conversation.getAttribute('data-conversation-session')).not.toBe(previousSession)
       const [sources] = await Promise.all([
         page.waitForResponse(response => new URL(response.url()).pathname === '/iax-functions/workflows'),
-        dock.getByRole('button', { name: 'Publish', exact: true }).click(),
+        dock.getByRole('button', { name: 'Publish function', exact: true }).click(),
       ])
       const available = await sources.json()
       expect(available, JSON.stringify(available)).toMatchObject({ workflows: [{ name: 'private-demo' }] })
-      const publisher = page.getByRole('dialog', { name: 'Publish a frozen function' })
-      await publisher.getByRole('combobox', { name: 'Frozen workflow' }).selectOption('private-demo')
-      await publisher.getByRole('button', { name: 'Publish', exact: true }).click()
-      await publisher.getByText('Frozen function published', { exact: true }).waitFor()
+      const publisher = page.getByRole('dialog', { name: 'Function publishing' })
+      await publisher.getByRole('combobox', { name: 'Capability package' }).selectOption('private-demo')
+      await publisher.getByRole('button', { name: 'Publish function', exact: true }).click()
+      await publisher.getByText('Function published', { exact: true }).waitFor()
       await publisher.getByRole('button', { name: 'Close', exact: true }).click()
       await run('Private demo', 'offline with a workspace')
       const privateNotice = page.getByTestId('frozen-function-result-notice')
@@ -340,7 +340,7 @@ describe('dsh web keyless CLI smoke', () => {
       await privateNotice.getByText('View full result', { exact: true }).click()
       expect(await privateNotice.textContent()).toContain('offline with a workspace')
       await dock.getByRole('button', { name: 'Publish desktop app', exact: true }).click()
-      const appPublisher = page.getByRole('dialog', { name: 'Publish desktop app' })
+      const appPublisher = page.getByRole('dialog', { name: 'Desktop app publishing' })
       await appPublisher.getByText('Public demo', { exact: true }).waitFor({ timeout: 15_000 })
       await appPublisher.getByText('Private demo', { exact: true }).waitFor({ timeout: 15_000 })
       await appPublisher.getByRole('button', { name: 'Close', exact: true }).click()

@@ -1,6 +1,6 @@
 /**
  * The HTTP surface the browser half reads: list public + workspace private
- * frozen functions, and run one with the user-supplied arguments. An optional
+ * functions, and run one with the user-supplied arguments. An optional
  * session ID selects a Host-owned workspace. Without one only public functions
  * are visible and runnable.
  */
@@ -17,7 +17,7 @@ import {
 /** Prefix route the host registers. */
 export const FUNCTION_ROUTE = '/iax-functions'
 
-/** The AI capability facts the browser shows next to the frozen functions. */
+/** The AI capability facts the browser shows next to the functions. */
 export interface RuntimeStatus {
   readonly aiAvailable: boolean
   readonly mode: 'ai' | 'offline'
@@ -192,7 +192,7 @@ export function createFunctionRouteHandler(options: FunctionRouteOptions) {
           const { name, scope, preview, replace } = body
           if (typeof name !== 'string' || (scope !== 'private' && scope !== 'public')
               || (preview !== undefined && typeof preview !== 'boolean') || (replace !== undefined && typeof replace !== 'boolean')) {
-            sendJson(res, 400, { error: 'provide a workflow name and a private or public scope' })
+            sendJson(res, 400, { error: 'provide a capability package name and a private or public scope' })
             return
           }
           const result = await publishFunction({ name, scope, workspace, config: options.config, home: options.home(),

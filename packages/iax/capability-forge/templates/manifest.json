@@ -124,7 +124,7 @@
   "comment": [
     "字段名是英文契约键；给人读的内容可以用中文或英文。 / Field names are English contract keys; human-facing values may be Chinese or English.",
     "TODO: 是给人和机器看的占位标记。capability_validate 会拒绝它，capability_freeze 不会调用 bridge—— / TODO: is a placeholder marker for humans and machines; validate refuses it and freeze does not call the bridge.",
-    "填完再冻结；冻结一个占位符等于把「还不知道」写成契约。",
+    "填完再封装；封装一个占位符等于把「还不知道」写成契约。",
     "scaffold 写 status=draft；iam_workflow_run 拒绝 draft，capability_freeze 在锁写好后改成 active。",
     "每一节都有一个读者，所以每一节都有存在的理由：",
     "title/answers 给人从列表里选；inputs 给 iam_workflow_run 决定跑前问什么；",
@@ -133,7 +133,7 @@
     "run.steps 记录 requested / executed / skipped，部分执行不会被读成整条完成；",
     "acceptance 是给人读的契约，acceptance_checks 是给机器跑的断言，两者必须等长且 id 顺序一致——",
     "一条没有断言对应的验收规则，永远不会失败。模板只固定形状，不写具体阈值。",
-    "不认识的字段在冻结时会被拒绝：拼错的 acceptance_checks 不会成为一个被忽略的字段。"
+    "不认识的字段在封装时会被拒绝：拼错的 acceptance_checks 不会成为一个被忽略的字段。"
   ],
   "name": "{{capability}}",
   "status": "draft"

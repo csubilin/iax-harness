@@ -55,7 +55,7 @@ function sha256Text(text) {
 }
 
 /**
- * Write one published frozen function into a function store, the way
+ * Write one published function into a function store, the way
  * `publishFunction` does: manifest.json, workflow.py, function.json, icon.svg.
  */
 function writeFunction(storeRoot, label, {
@@ -124,7 +124,7 @@ function writePe(file, imports) {
   writeFileSync(file, buffer)
 }
 
-/** A function whose manifest carries the acceptance evidence it was frozen against. */
+/** A function whose manifest carries the acceptance evidence it was packaged against. */
 function acceptedFunction(workspace, storeRoot, label, checks = [{ id: 'one', assert: 'True' }]) {
   const resultPath = join(workspace, '.iax', 'runs', `run-20261101-120000-${label}`, 'result.json')
   mkdirSync(dirname(resultPath), { recursive: true })
@@ -148,7 +148,7 @@ function acceptedFunction(workspace, storeRoot, label, checks = [{ id: 'one', as
   return resultPath
 }
 
-/** A workspace with two private frozen functions, a public store, and the trees publishing copies. */
+/** A workspace with two private functions, a public store, and the trees publishing copies. */
 function fixture() {
   const root = mkdtemp('iam-app-publisher-')
   const workspace = join(root, 'workspace')
@@ -246,7 +246,7 @@ test('registers the one publish tool behind the tools registry', () => {
 })
 
 for (const base of ['mining', 'architecture', 'civil']) {
-  test(`publishes selected frozen functions around the ${base} native program`, async () => {
+  test(`publishes selected functions around the ${base} native program`, async () => {
     const { workspace, config } = fixture()
     const tools = mount(config, { workingDirectory: { ensure: async () => workspace } })
     const { value, text } = await call(tools, APP_PUBLISH, {
@@ -281,7 +281,7 @@ for (const base of ['mining', 'architecture', 'civil']) {
   })
 }
 
-test('publishes public frozen functions from the shared store', async () => {
+test('publishes public functions from the shared store', async () => {
   const { workspace, publicRoot, config } = fixture()
   writeFunction(publicRoot, 'shared-demo', { scope: 'public', title: 'Shared demo' })
   const tools = mount(config, { workingDirectory: { ensure: async () => workspace } })
@@ -408,7 +408,7 @@ test('refuses a draft rather than publishing it, and writes nothing', async () =
   assert.equal(existsSync(join(root, 'dist')), false)
 })
 
-test('refuses a frozen function whose metadata is missing or belongs to another workspace', async () => {
+test('refuses a function whose metadata is missing or belongs to another workspace', async () => {
   const { workspace, functionsRoot, root, config } = fixture()
   writeFunction(functionsRoot, 'foreign', { scope: 'private', workspace: join(root, 'elsewhere') })
   const tools = mount(config, { workingDirectory: { ensure: async () => workspace } })
@@ -442,7 +442,7 @@ test('refuses a function that declares acceptance checks with no evidence', asyn
   assert.equal(existsSync(join(root, 'dist')), false)
 })
 
-test('refuses acceptance evidence whose result changed after the freeze', async () => {
+test('refuses acceptance evidence whose result changed after capability packaging', async () => {
   const { workspace, functionsRoot, config } = fixture()
   const resultPath = acceptedFunction(workspace, functionsRoot, 'orebody-model')
   writeFileSync(resultPath, JSON.stringify({ value: 2, artifacts: [], verdicts: [] }))
@@ -453,7 +453,7 @@ test('refuses acceptance evidence whose result changed after the freeze', async 
     builtins: [],
   })
   assert.equal(value.ok, false)
-  assert.match(value.refused, /changed after the freeze/)
+  assert.match(value.refused, /changed after packaging/)
 })
 
 test('publishes a function whose acceptance evidence still matches its result', async () => {
@@ -501,7 +501,7 @@ test('refuses the capability and agent directories, at any depth', async () => {
   }
 })
 
-test('refuses a target that would replace the public frozen-function store', async () => {
+test('refuses a target that would replace the public function store', async () => {
   const { workspace, config } = fixture()
   const sources = resolvePublishSources(process.env, {
     nativeDir: config.nativeDir,
@@ -519,7 +519,7 @@ test('refuses a target that would replace the public frozen-function store', asy
     functions: ['private:orebody-model'],
     outputDirectory: config.publicRoot,
     installer: false,
-  }), /frozen function store/)
+  }), /function store/)
 })
 
 test('a failed force publish leaves the previous app untouched', async () => {
@@ -559,7 +559,7 @@ test('carries the capability lock beside the published function', async () => {
   )
 })
 
-test('refuses a program changed after it was frozen', async () => {
+test('refuses a program changed after it was packaged', async () => {
   const { workspace, functionsRoot, config } = fixture()
   const workflow = join(functionsRoot, 'orebody-model', 'workflow.py')
   writeFileSync(workflow, 'def run(**kwargs):\n    return {"tampered": True}\n')
@@ -570,7 +570,7 @@ test('refuses a program changed after it was frozen', async () => {
     builtins: [],
   })
   assert.equal(value.ok, false)
-  assert.match(value.refused, /changed after it was frozen/i)
+  assert.match(value.refused, /changed after it was packaged/i)
 })
 
 test('refuses while another capability operation holds the workspace lock', async () => {
@@ -607,7 +607,7 @@ test('refuses a function name that is a path, not a store directory', async () =
     () => tools.registered.get(APP_PUBLISH).execute(
       { out: 'dist/app', functions: ['private:../escape'], builtins: [], __folderOutput: true },
       { signal: new AbortController().signal }),
-    /not a frozen function reference/)
+    /not a function reference/)
 })
 
 test('requires force to replace a non-empty output', async () => {
@@ -740,7 +740,7 @@ test('publishes built-in app functions as workflows that carry their native tool
     ['import-document', 'render-document'])
 })
 
-test('publishes built-ins into a workspace that has no frozen functions', async () => {
+test('publishes built-ins into a workspace that has no functions', async () => {
   const { root, config } = fixture()
   addFunctionTools(config.nativeDir)
   const empty = join(root, 'empty-workspace')
@@ -778,7 +778,7 @@ test('refuses an unknown built-in and a missing native tool', async () => {
     /render-document tool/)
 })
 
-test('refuses a frozen function whose name a built-in already uses', async () => {
+test('refuses a function whose name a built-in already uses', async () => {
   const { workspace, functionsRoot, config } = fixture()
   addFunctionTools(config.nativeDir)
   writeFunction(functionsRoot, 'import-document', { scope: 'private', workspace })
@@ -983,7 +983,7 @@ test('leaves browser fonts and Python development payload out of the published a
   assert.equal(existsSync(join(output, 'python', 'vendor', 'iam_algorithms', '__pycache__')), false)
 })
 
-test('lists frozen functions from the public store and every workspace over HTTP', async () => {
+test('lists functions from the public store and every workspace over HTTP', async () => {
   const { workspace, otherWorkspace, functionsRoot, otherFunctionsRoot, publicRoot, config } = fixture()
   writeFunction(publicRoot, 'shared-demo', { scope: 'public', title: 'Shared demo' })
   writeFunction(otherFunctionsRoot, 'other-only', { scope: 'private', workspace: otherWorkspace })

@@ -1,10 +1,10 @@
 /**
- * Frozen functions published to the Harness: the publishing gate, the public
+ * Functions published to the Harness: the publishing gate, the public
  * and per-workspace stores, deterministic icon generation, offline analysis
  * and invocation.
  *
- * A frozen function is a copy of one active `.iax/workflows/<name>` capability
- * plus `function.json` metadata and an `icon.svg`. Public functions live under
+ * A published function is a copy of one active `.iax/workflows/<name>` capability
+ * package plus `function.json` metadata and an `icon.svg`. Public functions live under
  * the Harness home; private ones live under `<workspace>/.iax/functions`.
  * The store and the AlgorithmBridge launcher need no model or network.
  */
@@ -194,7 +194,7 @@ function normalizeDeclaration(entry: unknown, required: boolean): InputDeclarati
   return declaration
 }
 
-/** Read and normalize the workflow's input declarations. */
+/** Read and normalize the capability package's input declarations. */
 export function declarationsOf(manifest: unknown): DeclarationList {
   const inputs = isObject(manifest) ? manifest.inputs : undefined
   const read = (value: unknown, required: boolean): InputDeclaration[] => {
@@ -257,12 +257,12 @@ export function validatePublishManifest(manifest: Record<string, unknown>, entry
   const entry = typeof manifest.entry === 'string' && manifest.entry.length > 0 ? manifest.entry : 'workflow.py'
   const resolved = resolve(directory, entry)
   if (!/^[\p{L}\p{N}_.-]+\.py$/u.test(entry) || resolved !== entryPath) {
-    problems.push(`entry ${entry} must name one Python file in the workflow directory`)
+    problems.push(`entry ${entry} must name one Python file in the capability package directory`)
   } else if (!existsSync(resolved)) {
     problems.push(`entry ${entry} is missing`)
   } else if (typeof manifest.source_sha256 === 'string' && manifest.source_sha256.length > 0
       && workflowSourceSha256(resolved) !== manifest.source_sha256) {
-    problems.push('the program changed after it was frozen; freeze it again before publishing')
+    problems.push('the program changed after it was packaged; package the capability again before publishing')
   }
   return problems
 }
@@ -305,7 +305,7 @@ function definedEntries(value: Record<string, unknown>): Record<string, unknown>
   return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined))
 }
 
-/** Deterministic frozen parameters: manifest defaults, single-choice enums, then the publisher's overrides. */
+/** Deterministic fixed parameters: manifest defaults, single-choice enums, then the publisher's overrides. */
 export function computeFrozenParameters(
   declarations: DeclarationList,
   overrides: Record<string, unknown>,
@@ -326,11 +326,11 @@ export function computeFrozenParameters(
   for (const [name, value] of Object.entries(overrides)) {
     const declaration = byName.get(name)
     if (declaration === undefined) {
-      problems.push(`frozen parameter "${name}" is not a declared input`)
+      problems.push(`fixed parameter "${name}" is not a declared input`)
       continue
     }
     const issues = valueProblems(declaration, value)
-    if (issues.length > 0) problems.push(`frozen parameter ${name}: ${issues.join('; ')}`)
+    if (issues.length > 0) problems.push(`fixed parameter ${name}: ${issues.join('; ')}`)
     else frozen.set(name, value)
   }
   return { frozenParameters: Object.fromEntries(frozen), problems }
@@ -707,8 +707,8 @@ async function acquireLock(lock: string, timeoutMs = 60_000, signal?: AbortSigna
 }
 
 /**
- * Publish one active frozen workflow as a private or public Harness function.
- * @param options - the source workspace, function name, scope and frozen parameters.
+ * Publish one active capability package as a private or public Harness function.
+ * @param options - the source workspace, function name, scope and fixed parameters.
  * @returns a value: `{ ok: true, ... }`, a refusal with findings, or a public-eligibility refusal with reasons.
  */
 export async function publishFunction(options: PublishFunctionOptions): Promise<Record<string, unknown>> {
@@ -749,7 +749,7 @@ function packageSources(directory: string, root = directory): Map<string, string
     if (entry.isDirectory()) {
       for (const [name, source] of packageSources(path, root)) sources.set(name, source)
     } else if (!entry.isFile()) {
-      throw new Error(`A published workflow requires regular files and directories: ${relative(root, path)}`)
+      throw new Error(`A published function requires regular files and directories: ${relative(root, path)}`)
     } else if (PACKAGE_SOURCE_EXTENSIONS.has(extname(entry.name).toLowerCase())) {
       sources.set(relative(root, path), readFileSync(path, 'utf8'))
     }
@@ -766,26 +766,26 @@ async function publishFunctionLocked(
   const sourceDirectory = join(workspace, '.iax', 'workflows', name)
   const manifestPath = join(sourceDirectory, 'manifest.json')
   if (!existsSync(manifestPath)) {
-    return { ok: false, refused: `no frozen workflow named "${name}" under ${join(workspace, '.iax', 'workflows')}` }
+    return { ok: false, refused: `no capability package named "${name}" under ${join(workspace, '.iax', 'workflows')}` }
   }
   let manifestText: string
   let manifest: Record<string, unknown>
   let sources: Map<string, string>
   try {
-    if (realpathSync(sourceDirectory) !== sourceDirectory) throw new Error('The workflow must be in its workspace workflow store')
+    if (realpathSync(sourceDirectory) !== sourceDirectory) throw new Error('The capability package must be in its workspace workflow store')
     sources = packageSources(sourceDirectory)
     manifestText = sources.get('manifest.json') ?? ''
     const parsed: unknown = JSON.parse(manifestText)
-    if (!isObject(parsed)) return { ok: false, refused: `workflow ${name}: manifest.json must be a JSON object` }
+    if (!isObject(parsed)) return { ok: false, refused: `capability package ${name}: manifest.json must be a JSON object` }
     manifest = parsed
   } catch (error) {
-    return { ok: false, refused: `workflow ${name} could not be read (${String(error)})` }
+    return { ok: false, refused: `capability package ${name} could not be read (${String(error)})` }
   }
   if (manifest.status === 'draft') {
-    return { ok: false, refused: `workflow ${name} is a draft; freeze it before publishing` }
+    return { ok: false, refused: `capability package ${name} is a draft; package it before publishing` }
   }
   if (manifest.name !== undefined && manifest.name !== name) {
-    return { ok: false, refused: `workflow ${name}: the manifest name must match the directory` }
+    return { ok: false, refused: `capability package ${name}: the manifest name must match the directory` }
   }
   const entry = typeof manifest.entry === 'string' && manifest.entry.length > 0 ? manifest.entry : 'workflow.py'
   const entryPath = resolve(sourceDirectory, entry)
@@ -793,7 +793,7 @@ async function publishFunctionLocked(
   if (problems.length > 0) {
     return {
       ok: false,
-      refused: `workflow ${name} cannot be published`,
+      refused: `capability package ${name} cannot be published`,
       findings: problems.map(message => ({ severity: 'error', where: name, message })),
     }
   }
@@ -807,7 +807,7 @@ async function publishFunctionLocked(
   if (computed.problems.length > 0) {
     return {
       ok: false,
-      refused: `workflow ${name} has invalid frozen parameters`,
+      refused: `capability package ${name} has invalid fixed parameters`,
       findings: computed.problems.map(message => ({ severity: 'error', where: 'frozen_parameters', message })),
     }
   }
@@ -824,7 +824,7 @@ async function publishFunctionLocked(
   const reasons = [...new Set([
     ...dependency.reasons,
     ...[...dependency.evidence, ...extraEvidence].map(item => `${item.source}:${item.line} uses ${item.label}`),
-    ...frozenPaths.map(declaration => `frozen path input "${declaration.name}" must be supplied at run time for public use`),
+    ...frozenPaths.map(declaration => `fixed path input "${declaration.name}" must be supplied at run time for public use`),
   ])]
   const offline = analyzeOffline(manifest, manifestText, sourceText, entry, declarations, computed.frozenParameters, sources)
   const summary: OfflineSummary = {
@@ -892,7 +892,7 @@ function commitPublication(
     }
     const hash = workflowSourceSha256(join(staging, entry))
     if (manifest.source_sha256 && hash !== manifest.source_sha256) {
-      return { ok: false, refused: `workflow ${name} changed during publication; freeze it again before publishing` }
+      return { ok: false, refused: `capability package ${name} changed during publication; package the capability again before publishing` }
     }
     writeFileSync(join(staging, 'manifest.json'), `${JSON.stringify({ ...manifest, name, source_sha256: hash }, null, 2)}\n`)
     const metadata: FrozenFunctionMetadata = {
@@ -1010,9 +1010,9 @@ export function listFunctions(options: ListFunctionsOptions = {}): { functions: 
 }
 
 /**
- * List source workflows available for publication from a local workspace.
+ * List source capability packages available for publication from a local workspace.
  * @param workspace - workspace that owns the source workflow store.
- * @returns active workflow names and display titles, ordered by name.
+ * @returns active capability package names and display titles, ordered by name.
  */
 export function listPublishableWorkflows(workspace: string): { name: string; title: string }[] {
   const root = join(workspace, '.iax', 'workflows')
@@ -1068,12 +1068,12 @@ function resolveStored(
   const directory = join(root, name)
   if (!existsSync(join(directory, 'function.json'))) {
     return scope === 'private'
-      ? `no private frozen function named "${name}" in this workspace`
-      : `no public frozen function named "${name}"`
+      ? `no private function named "${name}" in this workspace`
+      : `no public function named "${name}"`
   }
   const read = metadataOf(directory)
   if (read === null || !matchesStore(read.metadata, scope, name, options.workspace)) {
-    return `frozen function "${scope}:${name}" is unreadable or belongs to a different workspace`
+    return `function "${scope}:${name}" is unreadable or belongs to a different workspace`
   }
   return { id: `${scope}:${name}`, scope, name, root, directory, metadata: read.metadata, manifest: read.manifest }
 }
@@ -1126,7 +1126,7 @@ export interface SuggestFunctionOptions {
 }
 
 const SUGGEST_SYSTEM_PROMPT = [
-  'You infer declared input values for a frozen workflow function from the conversation context.',
+  'You infer declared input values for a published function from the conversation context.',
   'Return ONLY one JSON object mapping declared input names to inferred values. Omit inputs you cannot determine. Never guess paths, numbers or choices not supported by the context.',
   'Match each input kind: text/path/resource-id/material-label -> string; number -> JSON number; boolean -> true or false; enum -> one of its choices; list -> array of strings (a list with choices accepts only those choices).',
   'An input carrying why_not_inferred may be filled only when the conversation or unsent draft explicitly states its value.',
@@ -1282,7 +1282,7 @@ function questionOf(declaration: InputDeclaration): Record<string, unknown> {
 }
 
 /**
- * Run one published frozen function, merging its frozen parameters first.
+ * Run one published function, merging its fixed parameters first.
  * @param options - the function reference, supplied arguments, workspace and deployment config.
  * @returns a value: `needs_input` with questions, a refusal, or the bridge's report.
  */

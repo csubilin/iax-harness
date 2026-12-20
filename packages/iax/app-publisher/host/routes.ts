@@ -1,7 +1,7 @@
 /**
- * The browser routes behind the sidebar's "Publish desktop app" dialog:
- * list publishable frozen functions from the public store and every
- * workspace's private store, and publish a selection around a native program.
+ * The browser routes behind the sidebar's "Desktop app publishing" dialog:
+ * list publishable functions from the public store and every workspace's
+ * private store, and publish a selection around a native program.
  */
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { basename } from 'node:path'
@@ -35,7 +35,7 @@ export interface AppPublisherRouteOptions {
   readonly home: () => string | undefined
   readonly sessions: () => { get(id: string): PublisherSession | undefined } | undefined
   readonly workspaceOf?: (session: PublisherSession) => string | undefined
-  /** All known workspaces, so private frozen functions are listed everywhere. */
+  /** All known workspaces, so private functions are listed everywhere. */
   readonly workspaces: () => readonly PublisherWorkspace[]
 }
 
@@ -85,7 +85,7 @@ function parseSelections(value: unknown): FunctionSelection[] | string {
   for (const entry of value) {
     if (typeof entry === 'string') {
       const match = /^(private|public):(.+)$/.exec(entry)
-      if (match === null || !validName(match[2] ?? '')) return `"${entry}" is not a frozen function reference`
+      if (match === null || !validName(match[2] ?? '')) return `"${entry}" is not a function reference`
       selections.push({ scope: match[1] as 'private' | 'public', name: match[2] as string })
       continue
     }
@@ -198,7 +198,7 @@ export function createAppPublisherRouteHandler(options: AppPublisherRouteOptions
         return
       }
       if (selections.length === 0 && builtins.length === 0) {
-        sendJson(res, 400, { error: 'select at least one frozen function' })
+        sendJson(res, 400, { error: 'select at least one function' })
         return
       }
       try {

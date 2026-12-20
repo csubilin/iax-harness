@@ -34,7 +34,7 @@ interface PublisherProps {
 }
 
 /**
- * Publish a workspace workflow using the same preflight and store as the tool.
+ * Publish a workspace capability package using the same preflight and store as the tool.
  * @param props - session id, localized strings and dialog callbacks.
  * @returns the publication form and its current preflight or result.
  */

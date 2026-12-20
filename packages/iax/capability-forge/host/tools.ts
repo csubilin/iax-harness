@@ -134,7 +134,7 @@ function renderFindings(_args: unknown, value: unknown): TextBlock[] {
   const lines: string[] = []
   if (typeof record.refused === 'string') lines.push(`refused: ${record.refused}`)
   else if (record.ok === false) lines.push('refused')
-  else if (record.frozen === true) lines.push(`frozen: ${String(record.directory ?? '')}`)
+  else if (record.frozen === true) lines.push(`packaged: ${String(record.directory ?? '')}`)
   for (const finding of findings) {
     lines.push(`${String(finding.severity ?? 'error')} ${String(finding.where ?? '')}: ${String(finding.message ?? '')}`)
   }
@@ -172,7 +172,7 @@ function renderFreeze(_args: unknown, value: unknown): TextBlock[] {
   if (record.frozen !== true) return renderFindings(_args, value)
   const lock = (record.lock ?? {}) as Record<string, unknown>
   const lines = [
-    `frozen: ${String(record.directory ?? '')}`,
+    `packaged: ${String(record.directory ?? '')}`,
     `version: ${String(lock.version ?? 'null')}  catalog: ${String(lock.catalog ?? 'null')}  abi: ${String(lock.abi ?? 'null')}`,
   ]
   if (record.replaced_scaffold === true) lines.push('the scaffold draft was archived under versions/')
@@ -212,7 +212,7 @@ function renderCandidates(_args: unknown, value: unknown): TextBlock[] {
   const lines = candidates.map((candidate) => {
     const artifacts = Array.isArray(candidate.artifacts) ? candidate.artifacts.length : 0
     const frozen = Array.isArray(candidate.frozen_as) && candidate.frozen_as.length > 0
-      ? `  frozen as ${(candidate.frozen_as as string[]).join(', ')}` : ''
+      ? `  packaged as ${(candidate.frozen_as as string[]).join(', ')}` : ''
     return `${String(candidate.latest_run)}  ${String(candidate.successes)} success(es)  ` +
       `${candidate.recommended ? 'recommended' : 'not yet recommended'}  ` +
       `${artifacts} artifact(s)${frozen}`
@@ -233,11 +233,11 @@ export function capabilityScaffoldTool(
       'stage, a skill, and the report/figure spec defaults. The workflow template carries ' +
       'selectable step ids and the reserved steps/resume inputs, so a later call can run only ' +
       'the steps it needs. Distill the reference materials the user showed into the report ' +
-      'spec with capability_distill before freezing; freeze carries that spec into the ' +
-      'package. The manifest starts as status "draft": iam_workflow_list shows it, ' +
-      'but iam_workflow_run refuses it until capability_freeze has frozen it. It does NOT run ' +
-      'the capability and does NOT freeze it; execution is ' +
-      'iam_workflow_run and freezing is capability_freeze. Refuses when a target already exists ' +
+      'spec with capability_distill before packaging; capability_freeze carries that spec into the ' +
+      'capability package. The manifest starts as status "draft": iam_workflow_list shows it, ' +
+      'but iam_workflow_run refuses it until capability_freeze has packaged it. It does NOT run ' +
+      'or package the capability; execution is iam_workflow_run and packaging is ' +
+      'capability_freeze. Refuses when a target already exists ' +
       'unless force is true, in which case the old files are archived under versions/<timestamp>/ first.',
     parameters: {
       type: 'object',
@@ -299,8 +299,8 @@ export function capabilityDistillTool(
       'and supply the rules. In a merge, cite saved materials by id and give each new ' +
       'file or revision a new id. A conflicting hard rule leaves the saved spec intact. ' +
       'Use merge: false with the full spec after the user approves the revision. It ' +
-      'writes <workspace>/.iax/specs/<name>.report.json and does NOT freeze or execute; ' +
-      'freeze carries the spec into the capability package and execution is ' +
+      'writes <workspace>/.iax/specs/<name>.report.json and does NOT package or execute; ' +
+      'capability_freeze carries the spec into the capability package and execution is ' +
       'iam_workflow_run. A rule whose threshold is executable belongs in ' +
       'acceptance_checks. To check the DOCX chapter order at delivery, add check ' +
       '{kind: "docx_heading_order", artifact_role: "report"} to a hard outline rule ' +
@@ -419,19 +419,20 @@ export function capabilityFreezeTool(
   return {
     name: 'capability_freeze',
     description:
-      'Freezes a successful recorded run and a manifest into a named workflow by calling the ' +
-      'AlgorithmBridge\'s own freeze, then records a lock with the catalog/algorithm/ABI versions ' +
-      'and the schema hashes, and writes the capability\'s usage SKILL.md (unless a ' +
-      'user-authored skill already owns that path). The target is frozen as a draft and marked ' +
-      'active only after the lock and skill are written, so an interrupted freeze is never ' +
-      'addressable. The manifest\'s step ids and prerequisite contract are validated ' +
-      'first, so a partial-run selection cannot be frozen into an ambiguous shape. When the ' +
-      'manifest declares acceptance_checks, they are evaluated against the recorded result and ' +
-      'freezing is refused unless every one passes; the result and its hash are recorded in the ' +
-      'manifest and lock. A report spec in the workspace is carried into the frozen package ' +
-      'even when the manifest does not declare it, and its hash is recorded in the lock, so ' +
-      'the next run reads the same learned requirements. It does NOT execute the capability; ' +
-      'execution is iam_workflow_run. confirmed must be true only after the run, the distilled ' +
+      'Packages a successful recorded run and a manifest into a named capability package by ' +
+      'calling the AlgorithmBridge\'s own freeze, then records a lock with the ' +
+      'catalog/algorithm/ABI versions and the schema hashes, and writes the capability\'s usage ' +
+      'SKILL.md (unless a user-authored skill already owns that path). The target starts as a ' +
+      'draft and is marked active only after the lock and skill are written, so an interrupted ' +
+      'packaging is never addressable. The manifest\'s step ids and prerequisite contract are ' +
+      'validated first, so a partial-run selection cannot be packaged into an ambiguous shape. ' +
+      'When the manifest declares acceptance_checks, they are evaluated against the recorded ' +
+      'result and packaging is refused unless every one passes; the result and its hash are ' +
+      'recorded in the manifest and lock. A report spec in the workspace is carried into the ' +
+      'packaged capability even when the manifest does not declare it, and its hash is recorded ' +
+      'in the lock, so the next run reads the same learned requirements. It does NOT execute ' +
+      'the capability; execution is iam_workflow_run. confirmed must be true only after the run, ' +
+      'the distilled ' +
       'spec and its acceptance rules were reviewed by the user.',
     parameters: {
       type: 'object',
@@ -465,7 +466,7 @@ export function capabilityFreezeTool(
       additionalProperties: false,
     },
     output: { schema: objectSchema, render: renderFreeze },
-    presentCall: args => ({ card: 'generic', title: `Freeze capability: ${(args as { name?: string })?.name ?? ''}` }),
+    presentCall: args => ({ card: 'generic', title: `Package capability: ${(args as { name?: string })?.name ?? ''}` }),
     async execute(args, exec) {
       const record = (args ?? {}) as Record<string, unknown>
       const manifest = record.manifest
@@ -507,10 +508,10 @@ export function capabilityAuditTool(
   return {
     name: 'capability_audit',
     description:
-      'Audits the capabilities frozen in a workspace: does workflow.py still match the hash the ' +
+      'Audits the capability packages in a workspace: does workflow.py still match the hash the ' +
       'manifest recorded, did the lock drift from the manifest or the platform catalog, do the ' +
       'result artifacts and figures still exist and match their hashes, and is every manual ' +
-      'figure registered? It does NOT run, repair or re-freeze anything; execution is ' +
+      'figure registered? It does NOT run, repair or re-package anything; execution is ' +
       'iam_workflow_run. An empty workspace is an empty answer, not an error.',
     parameters: {
       type: 'object',
@@ -546,10 +547,11 @@ export function capabilityCandidatesTool(
     description:
       'Finds recent successful runs in the workspace that look like reusable capabilities: ' +
       'the same program succeeded more than once, or a run produced accepted-looking products, ' +
-      'and no frozen workflow carries its source hash yet. It returns the latest run, the product ' +
-      'list and the reasons -- enough for you to ASK THE USER whether the result was accepted and ' +
-      'will be needed again. It does NOT freeze, scaffold or run anything; freezing is ' +
-      'capability_freeze with confirmed: true, and execution is iam_workflow_run. Propose a ' +
+      'and no capability package carries its source hash yet. It returns the latest run, the ' +
+      'product list and the reasons -- enough for you to ASK THE USER whether the result was ' +
+      'accepted and will be needed again. It does NOT package, scaffold or run anything; ' +
+      'packaging is capability_freeze with confirmed: true, and execution is iam_workflow_run. ' +
+      'Propose a ' +
       'candidate only with its evidence, never as a decision already made.',
     parameters: {
       type: 'object',
@@ -557,7 +559,7 @@ export function capabilityCandidatesTool(
         workspace: { type: 'string', description: WORKSPACE_DESCRIPTION },
         limit: { type: 'integer', minimum: 1, description: 'How many proposals to return; default 10.' },
         includeFrozen: { type: 'boolean', default: false,
-          description: 'Also list programs a workflow already froze.' },
+          description: 'Also list programs a capability package already packaged.' },
       },
       required: [],
       additionalProperties: false,

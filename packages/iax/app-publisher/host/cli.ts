@@ -46,7 +46,7 @@ function parseArguments(argv: readonly string[]): ParsedArguments {
   return { values, flags }
 }
 
-const HELP = `Publish a standalone native app: the base view executable plus selected published frozen functions.
+const HELP = `Publish a standalone desktop app: the domain native program plus selected published functions.
 
   dsh app publish --base mining --workspace <dir> --out <path> [options]
 
@@ -63,7 +63,7 @@ Required
 Optional
   --python <dir>            A portable Python install to bundle (python.exe, bin/python.exe or bin/python3).
                             Default IAX_APP_PYTHON_DIR or IAM_BRIDGE_PYTHON.
-  --functions <a,b>         Frozen function references to publish, in ribbon order: public:<name> or
+  --functions <a,b>         Published function references to publish, in ribbon order: public:<name> or
                             private:<name>. All published functions otherwise.
   --workspaces <a,b>        Additional workspaces whose .iax/functions private stores are searched.
   --builtins <a,b>          Built-in app functions to add (import-document, render-document).
@@ -74,7 +74,7 @@ Optional
                             the bridge's sibling vendor/, or the IAX build.
   --iam <dir>               Directory holding iam/. Default IAM_MINING_PYTHON_DIR, the bridge's
                             sibling vendor/, or <IAX>/Mining/Host/python.
-  --functions-root <dir>    Public frozen-function store. Default IAX_FUNCTIONS_DIR or
+  --functions-root <dir>    Public function store. Default IAX_FUNCTIONS_DIR or
                             $DSH_HOME/iax/functions (or ~/.dsh/iax/functions).
   --fonts <dir>             Default IAM_FONTS_DIR / ACAD / <IAX>/Fonts.
   --resource <dir>          Default IAX_RESOURCE or the native directory's resource/.
@@ -92,7 +92,7 @@ The Python directory must be portable and must already contain the packages the
 functions import (numpy, the IAM bindings' dependencies). Only the platform's own
 iam/ and iam_algorithms/ are copied by this command.
 
-The published app runs functions through python/bridge.py directly; it needs no
+The published desktop app runs functions through python/bridge.py directly; it needs no
 model endpoint, agent session or Harness installation. The Python runtime must
 match the ABI of the bundled iam_algorithms build. Ribbon items default to the
 drawn flow glyph; an "icon" key in iam-app.json draws one of the app's own icons
@@ -121,7 +121,7 @@ function main(argv: readonly string[], environment: NodeJS.ProcessEnv): void {
     return
   }
   if (values.has('workflows')) {
-    throw new Error('--workflows is gone: publish frozen functions first and pass --functions public:<name> or private:<name>')
+    throw new Error('--workflows is gone: publish functions first and pass --functions public:<name> or private:<name>')
   }
   const base = parseBase(values.get('base'))
   const workspace = values.get('workspace')

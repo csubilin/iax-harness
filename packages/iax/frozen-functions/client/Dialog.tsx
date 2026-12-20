@@ -23,7 +23,7 @@ export interface FrozenFunctionDialogProps {
   /** Opens the host/desktop directory chooser; returns the chosen path or null. */
   readonly pickDirectory?: () => Promise<string | null>
   readonly onClose: () => void
-  /** Receives the result when no Session recorded it in the conversation. */
+  /** Displays the completed result and closes the parameter form. */
   readonly onCompleted: (notice: FrozenFunctionResultNotice) => void
 }
 
@@ -284,7 +284,7 @@ function Field({
 }
 
 /**
- * Parameter form for one frozen function. Rendered into a body portal so the
+ * Parameter form for one function. Rendered into a body portal so the
  * composer's stacking context cannot clip it. A completed run closes the
  * dialog and leaves its result in the conversation or the launcher notice.
  * @param props - the function, runtime facts, session id, locale and callbacks.
@@ -409,7 +409,6 @@ export function FrozenFunctionDialog(props: FrozenFunctionDialogProps): ReactEle
           files: resultFiles(body),
         })
         closed = true
-        onClose()
         return
       }
       setError(resultError(body, t))

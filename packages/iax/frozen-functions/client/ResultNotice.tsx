@@ -1,4 +1,4 @@
-import { type CSSProperties, type ReactElement } from 'react'
+import { useState, type CSSProperties, type ReactElement } from 'react'
 import { FileTypeIcon } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { FrozenFunctionOutputFile, FrozenFunctionResultNotice, Translate } from './types'
 
@@ -29,8 +29,9 @@ export function FrozenFunctionResultNoticeView({ notice, t, onDismiss, onOpenFil
   readonly notice: FrozenFunctionResultNotice
   readonly t: Translate
   readonly onDismiss: () => void
-  readonly onOpenFile: (file: FrozenFunctionOutputFile) => void
+  readonly onOpenFile: (file: FrozenFunctionOutputFile) => Promise<void>
 }): ReactElement {
+  const [failedPath, setFailedPath] = useState<string | null>(null)
   const icon = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(notice.iconSvg)}`
   return (
     <>
@@ -60,7 +61,10 @@ export function FrozenFunctionResultNoticeView({ notice, t, onDismiss, onOpenFil
                     style={FILE_ROW}
                     title={file.path}
                     aria-label={t('openFileAria', { name })}
-                    onClick={() => { onOpenFile(file) }}
+                    onClick={() => {
+                      setFailedPath(null)
+                      void onOpenFile(file).catch(() => { setFailedPath(file.path) })
+                    }}
                   >
                     <span style={FILE_ICON}><FileTypeIcon path={file.path} size={16} /></span>
                     <span style={FILE_BODY}>
@@ -73,6 +77,7 @@ export function FrozenFunctionResultNoticeView({ notice, t, onDismiss, onOpenFil
               })}
             </div>
           )}
+          {failedPath !== null && <div role="alert">{t('openFileFailed', { path: failedPath })}</div>}
           <details style={DETAILS}>
             <summary style={DETAILS_SUMMARY}>{t('resultDetails')}</summary>
             <pre style={PRE}>{notice.text}</pre>
@@ -119,6 +124,7 @@ const DISMISS: CSSProperties = {
 const FILES: CSSProperties = {
   display: 'flex', flexDirection: 'column', gap: 4, marginTop: 4, paddingTop: 6,
   borderTop: '0.5px solid var(--dsw-alias-border-l1, #e4e7ec)',
+  maxHeight: 'min(28vh, 240px)', overflowY: 'auto',
 }
 const FILES_TITLE: CSSProperties = {
   padding: '0 2px', fontSize: 11, lineHeight: '16px', color: 'var(--dsw-alias-label-tertiary, #667085)',

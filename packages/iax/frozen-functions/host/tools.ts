@@ -1,6 +1,6 @@
 /**
- * The three model-facing tools beside the browser dock: publish a frozen
- * workflow as a Harness function, list the visible functions, and run one.
+ * The three model-facing tools beside the browser dock: publish a capability
+ * package as a Harness function, list the visible functions, and run one.
  * `iax_function_run` is what a model calls when it can infer parameters from
  * the conversation; the same function runs from the browser dock without a
  * model when none is configured.
@@ -132,7 +132,7 @@ function renderList(_args: unknown, value: unknown): TextBlock[] {
     lines.push(`- ${String(item.id ?? '')}: ${String(item.title ?? '')} — ${String(item.answers ?? '')}`)
     const frozen = item.frozenParameters
     if (frozen !== null && typeof frozen === 'object' && Object.keys(frozen).length > 0) {
-      lines.push(`  frozen parameters: ${JSON.stringify(frozen)}`)
+      lines.push(`  fixed parameters: ${JSON.stringify(frozen)}`)
     }
     const inputs = (item.inputs ?? {}) as Record<string, unknown>
     for (const kind of ['required', 'optional'] as const) {
@@ -186,7 +186,7 @@ function renderRun(_args: unknown, value: unknown): TextBlock[] {
 }
 
 /**
- * Publish a frozen workflow into the Harness function stores.
+ * Publish a capability package into the Harness function stores.
  * @param config - deployment storage and runtime configuration.
  * @param probe - session workspace lookup.
  * @param home - the Harness home used for the public store.
@@ -200,26 +200,26 @@ export function functionPublishTool(
   return {
     name: FUNCTION_PUBLISH,
     description:
-      'Publish one active frozen workflow (`.iax/workflows/<name>`) as a frozen function of ' +
-      'this Harness, beside the Desktop app publisher (`iam_app_publish`). A frozen function ' +
-      'can start before a conversation. Use preview: true to inspect scope eligibility, frozen inputs, ' +
+      'Publish one active capability package (`.iax/workflows/<name>`) as a function of ' +
+      'this Harness, beside desktop app packaging (`iam_app_publish`). A published function ' +
+      'can start before a conversation. Use preview: true to inspect scope eligibility, fixed inputs, ' +
       'and model or network dependencies without publishing. Ask the user to choose an eligible scope. ' +
       'Replace model-dependent steps with deterministic steps or explicit inputs when feasible, then ' +
-      'freeze the revised workflow and preview again. Explain remaining limitations before publishing. ' +
+      'package the revised capability and preview again. Explain remaining limitations before publishing. ' +
       'Publishing: (1) generates a deterministic icon from the title ' +
-      'and name; (2) copies the workflow and metadata into the chosen store -- `private` under ' +
+      'and name; (2) copies the capability package and metadata into the chosen store -- `private` under ' +
       '`<workspace>/.iax/functions/` (only this workspace), `public` under the Harness home (all ' +
-      'workspaces); a public publish is REFUSED with reasons when the workflow depends on its ' +
+      'workspaces); a public publish is REFUSED with reasons when the capability package depends on its ' +
       'workspace (absolute paths, `.iax` paths, cwd reads, workspace env bindings, or a manifest ' +
       'workspace declaration), in which case publish it as private; (3) freezes parameters and ' +
-      'reports what breaks without a model. `frozen_parameters` fixes values (manifest `default` ' +
-      'and single-choice enums are frozen automatically); results with `offline.defectsWithoutLlm` ' +
+      'reports what breaks without a model. `frozen_parameters` fixes values at publication (manifest `default` ' +
+      'and single-choice enums are fixed automatically); results with `offline.defectsWithoutLlm` ' +
       'name the steps that still need a model or the network, and the publish still succeeds so ' +
-      'the user can decide. Only active workflows publish; drafts and TODO placeholders are refused.',
+      'the user can decide. Only active capability packages publish; drafts and TODO placeholders are refused.',
     parameters: {
       type: 'object',
       properties: {
-        name: { type: 'string', description: 'The frozen workflow name under .iax/workflows.' },
+        name: { type: 'string', description: 'The capability package name under .iax/workflows.' },
         scope: {
           type: 'string',
           enum: ['private', 'public'],
@@ -247,7 +247,7 @@ export function functionPublishTool(
         return {
           ok: false,
           needs_selection: true,
-          refused: 'choose whether this frozen function is private (this workspace only) or public (every workspace)',
+          refused: 'choose whether this function is private (this workspace only) or public (every workspace)',
           options: ['private', 'public'],
         }
       }
@@ -256,7 +256,7 @@ export function functionPublishTool(
       }
       const workspace = await workspaceOf(args, config, probe, exec)
       if (workspace === undefined) {
-        throw new Error('Publishing a frozen function needs a workspace; pass "workspace" or run in a session with one')
+        throw new Error('Function publishing needs a workspace; pass "workspace" or run in a session with one')
       }
       const frozenParameters = (args as { frozen_parameters?: unknown } | null)?.frozen_parameters
       if (frozenParameters !== undefined
@@ -282,7 +282,7 @@ export function functionPublishTool(
 }
 
 /**
- * List the frozen functions visible in the current workspace plus runtime facts.
+ * List the functions visible in the current workspace plus runtime facts.
  * @param config - deployment storage and runtime configuration.
  * @param probe - session workspace lookup.
  * @param home - the Harness home used for the public store.
@@ -298,11 +298,11 @@ export function functionListTool(
   return {
     name: FUNCTION_LIST,
     description:
-      'List every frozen function of this Harness visible from the session workspace: the ' +
+      'List every function of this Harness visible from the session workspace: the ' +
       'workspace\'s private functions plus all public ones, each with its id (`private:<name>` ' +
-      'or `public:<name>`), title, input declarations, frozen parameters and offline defects. ' +
-      'Also reports whether a usable model is available: without one, frozen ' +
-      'functions still run offline but every required input must be supplied by the user and ' +
+      'or `public:<name>`), title, input declarations, fixed parameters and offline defects. ' +
+      'Also reports whether a usable model is available: without one, functions ' +
+      'still run offline but every required input must be supplied by the user and ' +
       'model-backed capabilities such as skills are unavailable.',
     parameters: {
       type: 'object',
@@ -310,7 +310,7 @@ export function functionListTool(
       additionalProperties: false,
     },
     output: { schema: objectSchema, render: renderList },
-    presentCall: () => ({ card: 'generic', title: 'List frozen functions' }),
+    presentCall: () => ({ card: 'generic', title: 'List functions' }),
     async execute(args, exec) {
       const workspace = await workspaceOf(args, config, probe, exec)
       const listed = listFunctions({
@@ -332,7 +332,7 @@ export function functionListTool(
 }
 
 /**
- * Run one frozen function, taking any missing arguments from the caller.
+ * Run one function, taking any missing arguments from the caller.
  * @param config - deployment storage and runtime configuration.
  * @param probe - session workspace lookup.
  * @param home - the Harness home used for the public store.
@@ -346,7 +346,7 @@ export function functionRunTool(
   return {
     name: FUNCTION_RUN,
     description:
-      'Run one frozen function published to this Harness and return its report. WHEN A MODEL ' +
+      'Run one function published to this Harness and return its report. WHEN A MODEL ' +
       'IS AVAILABLE, infer the function\'s inputs from the conversation context, workspace facts ' +
       'and the function\'s input declarations from iax_function_list, then call this tool with ' +
       'the inferred `arguments`. A required input the manifest marks with why_not_inferred (or ' +
@@ -354,7 +354,7 @@ export function functionRunTool(
       'return `needs_input: true` with `questions[]`, then ask the user with ask_user_question in ' +
       'the manifest\'s order and call again with the answers, or ask first. A refusal comes back ' +
       'as a normal `{ok:false, refused}` value naming what was wrong; do not retry with guessed ' +
-      'values. Execution starts the published workflow locally. Check the listed dependency report ' +
+      'values. Execution runs the published function locally. Check the listed dependency report ' +
       'for any steps that still require a model or network. Pass `function` as `private:<name>`/`public:<name>` or a bare ' +
       'name plus optional `scope`.',
     parameters: {
@@ -363,7 +363,7 @@ export function functionRunTool(
         function: { type: 'string', description: 'Function id `private:<name>`/`public:<name>`, or its name.' },
         arguments: {
           type: 'object',
-          description: 'Run keywords keyed by the declared input names; frozen parameters are merged automatically.',
+          description: 'Run keywords keyed by the declared input names; fixed parameters are merged automatically.',
           additionalProperties: true,
         },
         scope: {

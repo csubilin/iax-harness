@@ -69,7 +69,7 @@ function workspacePathOf(
 }
 
 /**
- * Frozen-function section in the left sidebar: collapsible header with refresh
+ * Function section in the left sidebar: collapsible header with refresh
  * and Publish actions, an optional search field, and a bounded vertical list of
  * functions that launch the run dialog. Hidden in the collapsed rail.
  * @param props - sidebar column state, locale, hooks, dialog actions and composer context.

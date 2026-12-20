@@ -1,4 +1,4 @@
-/** Browser-side view of one frozen function's wire record. */
+/** Browser-side view of one function's wire record. */
 import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 

@@ -3,41 +3,41 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/iax/frozen-functions/README.md
 /:
-  en: 02cea58c94076438
-  zh: 2e14c8ffcfb94d78
+  en: ca64f6b9055e1673
+  zh: f2b5575da3df88d0
 /deepseek-ai-iax-frozen-functions:
   en: 24663a863dc686ae
   zh: fffc317eb3a96a3a
 /deepseek-ai-iax-frozen-functions/summary:
-  en: abeb15354aac0d95
-  zh: 8db4ae18c31d173e
+  en: 2d2fc488fdd2ea8a
+  zh: b6449e2861b9cdd3
 /deepseek-ai-iax-frozen-functions/table-of-contents:
   en: 3a04aa72d8dd534e
   zh: 638e7b5a50b4c8e8
 /deepseek-ai-iax-frozen-functions/use-this-package:
-  en: 556633fdd0fdc56a
-  zh: 2c7cb21171fc6478
+  en: 5e96625c5e48d424
+  zh: 99ca3dfec96d5907
 /deepseek-ai-iax-frozen-functions/understand-the-implementation:
-  en: e3afbbe3ddc27280
-  zh: d7bce9493fb58d32
+  en: 4ec5108cab74a47a
+  zh: 4c161eab26408c69
 /deepseek-ai-iax-frozen-functions/dev-note:
   en: 448734639bdacf45
   zh: 0c0c624ff121c847
 /deepseek-ai-iax-frozen-functions/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/deepseek-ai-iax-frozen-functions/model-experience/frozen-functions:
-  en: c8c4e8f4bf05e369
-  zh: 132ceca79b466f1e
-/deepseek-ai-iax-frozen-functions/model-experience/frozen-functions/what-the-model-sees:
+/deepseek-ai-iax-frozen-functions/model-experience/functions:
+  en: 5ee4ba619c6e69fc
+  zh: b91fd47df5aabe2d
+/deepseek-ai-iax-frozen-functions/model-experience/functions/what-the-model-sees:
   en: 2b75f75759d206da
   zh: 35e596f32a92a69c
-/deepseek-ai-iax-frozen-functions/model-experience/frozen-functions/token-effect:
+/deepseek-ai-iax-frozen-functions/model-experience/functions/token-effect:
   en: c494ea284cf7b334
   zh: 79224fbd405d9e31
-/deepseek-ai-iax-frozen-functions/model-experience/frozen-functions/kv-cache-effect:
+/deepseek-ai-iax-frozen-functions/model-experience/functions/kv-cache-effect:
   en: de2a16beef81060a
   zh: 24313327b3e08f02
 /deepseek-ai-iax-frozen-functions/known-limitations-and-deferred-work:
-  en: 642bc11e34e7f936
-  zh: a06035fff855cb5d
+  en: 12a7487a3068987b
+  zh: bd8ae3e8f1e313c4
