@@ -117,7 +117,7 @@ export class ViewEventBridge {
   private drawingQueryInFlight = false
   private readonly onMessage: (event: MessageEvent) => void
   private disposed = false
-  private flushing = false
+  private flushing: Promise<void> | null = null
   /** Events admitted from the view, ever. A positive signal for a startup watchdog. */
   private received = 0
   /** Consecutive failed attempts at the batch in hand. */
@@ -225,7 +225,17 @@ export class ViewEventBridge {
    * to press: a selection change never does. The distinction is the whole reason
    * the analyse actions are buttons rather than automatic.
    */
-  async wake(request: 'selection' | 'edits'): Promise<{ ok: boolean; reason?: string }> {
+  async wake(request: 'selection' | 'edits' | 'learn'): Promise<PostAnswer> {
+    if (request === 'learn') {
+      // The snapshot must include operations still waiting in the browser batch.
+      for (let batch = 0; batch <= QUEUE_MAX && (this.flushing !== null || this.queue.length > 0 || this.dropped !== null); batch++) {
+        if (this.capability === null) break
+        await this.flushNow()
+        if (this.nextAttemptAt > Date.now() || this.disposed) break
+      }
+      if (this.queue.length > 0 || this.dropped !== null || this.disposed)
+        return { ok: false, reason: this.options.t('learningEventsPending') }
+    }
     return this.post('/agent/analyze', { request }, this.options.t('channelCannotWakeAgent'))
   }
 
@@ -395,58 +405,31 @@ export class ViewEventBridge {
     return this.received
   }
 
-  /**
-   * Queue one event, superseding what it replaces and counting what it cannot.
-   *
-   * THE PAGES OF ONE SELECTION ARE NOT SUPERSEDED BY EACH OTHER. A large
-   * selection arrives as several events sharing a version and differing in
-   * offset; keeping only the newest of them would throw away every page but the
-   * last and the host would assemble a selection out of the middle. So the rule
-   * is by version: an event supersedes the queued ones of an EARLIER version and
-   * a queued one of the SAME version and offset, and nothing else.
-   */
+  /** Keep selection versions in order so a demonstration can cite earlier selections. */
   private enqueue(event: QueuedEvent): void {
     if (event.kind === 'selection.changed') {
       const { version, offset } = selectionPage(event)
-      for (let index = this.queue.length - 1; index >= 0; index -= 1) {
-        const queued = this.queue[index]
-        if (queued.kind !== 'selection.changed') continue
+      const index = this.queue.findIndex((queued) => {
+        if (queued.kind !== 'selection.changed') return false
         const other = selectionPage(queued)
-        if (other.version < version || (other.version === version && other.offset === offset)) {
-          this.queue.splice(index, 1)
-        }
+        return other.version === version && other.offset === offset
+      })
+      if (index >= 0) {
+        this.queue[index] = event
+        return
       }
     }
     if (this.queue.length >= QUEUE_MAX) this.makeRoom()
     this.queue.push(event)
   }
 
-  /**
-   * Free one slot, preferring the event that says the least.
-   *
-   * A selection snapshot is the one event whose successor is already in the
-   * queue, so it goes first. When there is none -- a burst of edits with the host
-   * unreachable -- the oldest fact goes, and it is COUNTED. That count is the
-   * whole point: it is what turns a silent hole in the history into something an
-   * agent can be told about and can go and look up.
-   */
+  /** Preserve edits ahead of selections when the queue fills, accounting for every drop. */
   private makeRoom(): void {
     const selection = this.queue.findIndex(queued => queued.kind === 'selection.changed')
-    if (selection >= 0) {
-      this.queue.splice(selection, 1)
-      return
-    }
-    const dropped = this.queue.shift()
-    if (dropped === undefined) return
-    const kind = typeof dropped.kind === 'string' ? dropped.kind : 'unknown'
-    const now = Date.now()
-    const tally = this.dropped ?? { droppedFacts: 0, droppedByKind: {}, firstAt: now, lastAt: now }
-    tally.droppedFacts += 1
-    tally.droppedByKind[kind] = (tally.droppedByKind[kind] ?? 0) + 1
-    tally.lastAt = now
-    this.dropped = tally
+    const [dropped] = this.queue.splice(Math.max(0, selection), 1)
+    this.countDirectDrop(dropped)
     this.options.report(
-      this.options.t('queueFull', { count: tally.droppedFacts }),
+      this.options.t('queueFull', { count: this.dropped?.droppedFacts ?? 0 }),
       'status',
     )
   }
@@ -473,17 +456,27 @@ export class ViewEventBridge {
 
   /** Send what is queued, once at a time. */
   private async flush(): Promise<void> {
-    if (this.disposed || this.flushing || this.queue.length === 0) return
+    if (this.flushing !== null) return this.flushing
+    if (this.disposed || (this.queue.length === 0 && this.dropped === null)) return
     if (Date.now() < this.nextAttemptAt) return
     const capability = this.capability
     if (capability === null) return
+    this.flushing = this.sendBatch(capability)
+    try {
+      await this.flushing
+    } finally {
+      this.flushing = null
+    }
+  }
 
-    this.flushing = true
+  private async sendBatch(capability: CapabilityAnswer): Promise<void> {
     const batch = this.queue.splice(0, this.batchLimit)
     // The tally is snapshotted so that it is cleared only when the POST that
     // CARRIED it succeeds -- a gap reported into a request that failed is a gap
     // reported to nobody.
     const carried = this.dropped
+    this.dropped = null
+    let delivered = false
     const body: Record<string, unknown> = { events: batch }
     if (carried !== null) body.gaps = carried
 
@@ -514,7 +507,7 @@ export class ViewEventBridge {
         return
       }
       if (!response.ok) {
-        if (response.status >= 500 || response.status === 429) {
+        if (response.status >= 500 || response.status === 429 || batch.length === 0) {
           // The host is there and unhappy. That is temporary until it is not, and
           // the batch is worth exactly as much next time.
           this.requeue(batch, `answered ${response.status}`)
@@ -546,7 +539,7 @@ export class ViewEventBridge {
       this.attempts = 0
       this.nextAttemptAt = 0
       this.batchLimit = FLUSH_MAX
-      if (carried !== null && this.dropped === carried) this.dropped = null
+      delivered = true
       const answer = (await response.json().catch(() => null)) as { rejected?: number } | null
       if (answer !== null && typeof answer.rejected === 'number' && answer.rejected > 0) {
         this.options.report(this.options.t('sessionRejected', { count: answer.rejected }), 'failure')
@@ -561,7 +554,17 @@ export class ViewEventBridge {
       }
       this.requeue(batch, 'the host is unreachable')
     } finally {
-      this.flushing = false
+      if (!delivered && carried !== null) {
+        const later = this.dropped
+        if (later !== null) {
+          carried.droppedFacts += later.droppedFacts
+          carried.lastAt = later.lastAt
+          for (const [kind, count] of Object.entries(later.droppedByKind)) {
+            carried.droppedByKind[kind] = (carried.droppedByKind[kind] ?? 0) + count
+          }
+        }
+        this.dropped = carried
+      }
     }
   }
 

@@ -29,6 +29,7 @@ import { NativeEditorBridge } from './native.js'
 import { unsavedCount, viewRecentEditsTool, viewSelectionTool } from './tools.js'
 import { drawingDomain, pdfDomain, type ViewDomain } from './domains.js'
 import { BrowserDrawingEntityQueryQueue, parseDrawingEntityQueryParameters } from './drawing-entity-query.js'
+import { ViewBusinessReferences } from './business-references.ts'
 
 export { drawingDomain, pdfDomain } from './domains.js'
 export type { ViewDomain } from './domains.js'
@@ -80,9 +81,17 @@ interface SessionLike {
   get: (id: string) => { header?: { cwd?: string } } | undefined
 }
 
-/** The slice of the agent the announcer uses. */
+interface ViewAgentMessage {
+  id: string
+  role: 'user'
+  content: { type: 'text'; text: string }[]
+  source: Record<string, unknown>
+}
+
+/** Agent operations used by view notices and user-requested analysis. */
 interface AgentLike {
-  inject(message: { id: string; role: 'user'; content: { type: 'text'; text: string }[]; source: Record<string, unknown> }): void
+  inject(message: ViewAgentMessage): void
+  followup?(message: ViewAgentMessage): void
 }
 
 /** The slice of `ctx.agents` this half uses. */
@@ -140,6 +149,22 @@ export function apply(ctx: {
   })
   const nativeEnabled = (): boolean => profileName === 'desktop'
 
+  const businessReferences = new ViewBusinessReferences()
+  const sessionRootOf: SessionRootLookup = sessionId => sessions?.get(sessionId)?.header?.cwd
+  let referenceToolsReady = false
+  ctx.inject?.(['tools'], (scope) => {
+    const registry = scope.tools
+    if (registry === undefined) return
+    const disposers = businessReferences.tools(sessionRootOf).map(tool => registry.register(tool))
+    referenceToolsReady = true
+    return () => {
+      referenceToolsReady = false
+      for (const dispose of disposers) {
+        if (typeof dispose === 'function') dispose()
+      }
+    }
+  })
+
   const registerDomain = (domain: ViewDomain): (() => void) => {
     const DOMAIN = domain.id
     const ROUTE = domain.route
@@ -180,8 +205,6 @@ export function apply(ctx: {
         state.lastError = `无法把视图状态注入会话：${error instanceof Error ? error.message : String(error)}`
       }
     })
-
-    const sessionRootOf: SessionRootLookup = sessionId => sessions?.get(sessionId)?.header?.cwd
 
     /**
      * The one place an address becomes a file, with the session lookup bound.
@@ -462,7 +485,7 @@ export function apply(ctx: {
       }
       const body = await readJson(req, LIMITS.bodyBytes)
       if (body === null) return sendJson(res, 413, { error: 'the event body is too large or not JSON' })
-      const events = Array.isArray(body.events) ? body.events.slice(0, LIMITS.eventsPerRequest) : null
+      const events = Array.isArray(body.events) ? body.events : null
       if (events === null) return sendJson(res, 400, { error: '"events" must be an array' })
 
       const state = store.stateFor(binding.sessionId, binding.resourceAddress)
@@ -475,8 +498,8 @@ export function apply(ctx: {
 
       let accepted = 0
       let duplicates = 0
-      let rejected = 0
-      for (const raw of events) {
+      let rejected = Math.max(0, events.length - LIMITS.eventsPerRequest)
+      for (const raw of events.slice(0, LIMITS.eventsPerRequest)) {
         const validation = validateViewEvent(raw, 'wasm')
         if ('error' in validation) {
           rejected += 1
@@ -491,6 +514,7 @@ export function apply(ctx: {
           store.noteError(state, `预览事件未被接纳：${outcome.reason ?? validation.event.eventId}`)
         }
       }
+      state.operations.reject(rejected)
       sendJson(res, 200, { accepted, duplicates, rejected, status: statusOf(state) })
     }
 
@@ -607,7 +631,7 @@ export function apply(ctx: {
         return sendJson(res, 403, { error: 'the address names a different session' })
       }
       const opened = await openWorkspaceFile(sessionRootOf, address)
-      if (isAddressFailure(opened)) return sendJson(res, 400, { error: opened.error })
+      if ('error' in opened) return sendJson(res, 400, { error: opened.error })
       try {
         const bytes = await opened.handle.readFile()
         res.writeHead(200, {
@@ -624,7 +648,7 @@ export function apply(ctx: {
     }
 
     /**
-     * The two actions that WAKE the agent, and the only things here that do.
+     * Analysis requests wake the agent at the user's request.
      *
      * A selection change and an edit never call this: they inject context for the
      * session's next request and leave an idle agent alone. A user pressing
@@ -637,28 +661,47 @@ export function apply(ctx: {
       const binding = capabilities.verify(capabilityFrom(req), { purposes: ['events', 'status'] })
       if (binding === null) return sendJson(res, 403, { error: 'a valid capability is required' })
       const body = await readJson(req, 8 * 1024)
-      const request = body?.request === 'edits' ? 'edits' : 'selection'
+      const request = body?.request
       // Both refusals are named for the same reason the launch's is: the pane puts
       // them into its own sentence, and it is the side that knows the language.
       const state = store.get(binding.sessionId, binding.resourceAddress)
       if (state === undefined) {
         return sendJson(res, 404, { error: 'this session has no view state', code: 'noViewState' })
       }
-      const agent = agents?.get(binding.sessionId) as (AgentLike & { followup?: (message: unknown) => void }) | undefined
-      const followup = (agent as { followup?: (message: unknown) => void } | undefined)?.followup
-      if (agent === undefined || typeof followup !== 'function') {
+      const agent = agents?.get(binding.sessionId)
+      if (agent === undefined || typeof agent.followup !== 'function') {
         return sendJson(res, 409, { error: 'this session has no agent to wake', code: 'noAgent' })
       }
-      const prompt = request === 'selection'
+      if (request === 'learn') {
+        if (!referenceToolsReady)
+          return sendJson(res, 503, { error: 'business reference tools are unavailable', code: 'learningUnavailable' })
+        const file = resolveForAddress(binding.resourceAddress)
+        if (isAddressFailure(file))
+          return sendJson(res, 409, { error: file.error, code: 'learningUnavailable' })
+        const capture = businessReferences.capture(state, DOMAIN, file)
+        if (capture === null)
+          return sendJson(res, 409, { error: 'the editor has reported no operations', code: 'noOperations' })
+        try {
+          agent.followup({
+            id: randomUUID(), role: 'user', content: [{ type: 'text', text: capture.prompt }],
+            source: { kind: 'iam-view', form: 'notice', summary: '学习视图操作' },
+          })
+        } catch (error) {
+          businessReferences.discard(capture.id)
+          throw error
+        }
+        return sendJson(res, 200, { ok: true, request })
+      }
+      const prompt = request !== 'edits'
         ? `请分析 IAM 视图中当前选择的对象。先用 ${TOOL_PREFIX}_view_selection 读取完整选择集（必要时按版本和 offset 分页），再结合 ${TOOL_PREFIX}_view_recent_edits 判断这些对象最近是否被修改过，然后给出你的判断。`
         : `请检查 IAM 视图最近的修改。先用 ${TOOL_PREFIX}_view_recent_edits 读取已提交的编辑记录，必要时用 ${TOOL_PREFIX}_view_selection 查看当前选择，并指出其中值得注意或可能出错的地方。`
-      followup({
+      agent.followup({
         id: randomUUID(),
         role: 'user',
         content: [{ type: 'text', text: `${prompt}\n\n${describeState(state)}` }],
-        source: { kind: 'iam-view', form: 'notice', summary: request === 'selection' ? '分析当前选择' : '检查最近修改' },
+        source: { kind: 'iam-view', form: 'notice', summary: request === 'edits' ? '检查最近修改' : '分析当前选择' },
       })
-      sendJson(res, 200, { ok: true, request })
+      sendJson(res, 200, { ok: true, request: request === 'edits' ? 'edits' : 'selection' })
     }
 
     async function handleNativeStop(req: IncomingMessage, res: ServerResponse): Promise<void> {

@@ -133,7 +133,7 @@ test('a 5xx is retried rather than accepted as an answer', async () => {
   })
 })
 
-test('the queue supersedes a selection by version and keeps every page of one', async () => {
+test('the queue retains each selection version and replaces a duplicate page in place', async () => {
   await bridgeOn([CAPABILITY], {}, async ({ bridge, bus, frame, fetchImpl }) => {
     await bridge.start()
     // Three pages of ONE selection: dropping any of them would leave the host to
@@ -142,10 +142,9 @@ test('the queue supersedes a selection by version and keeps every page of one', 
     deliver(bus, frame, selectionPage(4, 1))
     deliver(bus, frame, selectionPage(4, 2))
     assert.equal(bridge.queue.length, 3)
-    // A newer selection supersedes all of them; an older one changes nothing.
     deliver(bus, frame, selectionPage(5, 0))
-    assert.equal(bridge.queue.length, 1)
-    assert.equal(bridge.queue[0].selection.version, 5)
+    deliver(bus, frame, selectionPage(4, 1))
+    assert.deepEqual(bridge.queue.map(item => item.eventId), ['page#4.0', 'page#4.1', 'page#4.2', 'page#5.0'])
   })
 })
 
@@ -166,7 +165,7 @@ test('a full queue drops the oldest FACT and counts it, and the count travels', 
   })
 })
 
-test('a supersedable selection is dropped before a fact is', async () => {
+test('queue pressure drops and counts a selection ahead of edits', async () => {
   await bridgeOn([CAPABILITY], {}, async ({ bridge, bus, frame, fetchImpl }) => {
     await bridge.start()
     deliver(bus, frame, selectionPage(1, 0))
@@ -174,9 +173,21 @@ test('a supersedable selection is dropped before a fact is', async () => {
     assert.equal(bridge.queue.length, 128)
     deliver(bus, frame, event('e#127'))
     assert.equal(bridge.queue.length, 128)
-    // The stale selection went; every edit stayed, and nothing had to be counted.
     assert.ok(bridge.queue.every((queued) => queued.kind === 'edit.committed'))
-    assert.equal(bridge.dropped, null, 'a supersedable event was counted as a lost fact')
+    assert.equal(bridge.dropped.droppedByKind['selection.changed'], 1)
+  })
+})
+
+test('a learning request sends queued observations first and waits for failed delivery to be retried', async () => {
+  await bridgeOn([CAPABILITY, { status: 503 }, { status: 200 }, { status: 200 }], {}, async ({ bridge, bus, frame, calls }) => {
+    await bridge.start()
+    deliver(bus, frame, selectionPage(1, 0))
+    deliver(bus, frame, event('edit-1'))
+    assert.equal((await bridge.wake('learn')).ok, false)
+    assert.equal(calls.some(call => call.url.endsWith('/agent/analyze')), false)
+    assert.equal((await bridge.wake('learn')).ok, true)
+    assert.deepEqual(calls.slice(-2).map(call => call.url), [`${ROUTE}/events`, `${ROUTE}/agent/analyze`])
+    assert.deepEqual(calls.at(-2).body.events.map(event => event.eventId), ['page#1.0', 'edit-1'])
   })
 })
 

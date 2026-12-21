@@ -529,6 +529,7 @@ export function ViewerView(props: ViewerProps): JSX.Element {
         : 'var(--dsw-alias-label-secondary, #9fb4ba)' }} title={status}>
         {summary}
       </div>
+      <LearnOperations key={props.resourceAddress} bridgeRef={bridgeRef} t={props.t} />
     </div>
   )
 }
@@ -673,6 +674,37 @@ export function ColumnarStoreView(props: ColumnarViewerProps): JSX.Element {
         : 'var(--dsw-alias-label-secondary, #9fb4ba)' }} title={status}>
         {status}
       </div>
+      {nativeNotice === null && <LearnOperations key={props.resourceAddress} bridgeRef={bridgeRef} t={props.t} />}
+    </div>
+  )
+}
+
+function LearnOperations({ bridgeRef, t }: { bridgeRef: RefObject<ViewEventBridge | null>; t: Translate }): JSX.Element {
+  const [pending, setPending] = useState(false)
+  const [feedback, setFeedback] = useState('')
+
+  async function learn(): Promise<void> {
+    const bridge = bridgeRef.current
+    if (bridge === null) {
+      setFeedback(t('channelCannotWakeAgent'))
+      return
+    }
+    setPending(true)
+    setFeedback('')
+    try {
+      const answer = await bridge.wake('learn')
+      setFeedback(answer.ok ? t('askedLearning') : actionFailureText(t, 'wakeFailed', answer))
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <div data-iax-view-learning="" style={LEARNING_ACTIONS}>
+      <button type="button" style={COLUMNAR_ACTION} disabled={pending} onClick={() => void learn()}>
+        {t(pending ? 'requestingLearning' : 'learnOperations')}
+      </button>
+      <span role="status">{feedback}</span>
     </div>
   )
 }
@@ -782,6 +814,16 @@ const STATUS: React.CSSProperties = {
   textOverflow: 'ellipsis',
   borderTop: '1px solid var(--dsw-alias-border-l2, #2a3c44)',
   background: 'var(--dsw-alias-bg-layer-1, #13242b)',
+}
+
+const LEARNING_ACTIONS: React.CSSProperties = {
+  ...STATUS,
+  height: 'auto',
+  flexWrap: 'wrap',
+  gap: 8,
+  padding: '4px 8px',
+  whiteSpace: 'normal',
+  overflowWrap: 'anywhere',
 }
 
 const BANNER: React.CSSProperties = {

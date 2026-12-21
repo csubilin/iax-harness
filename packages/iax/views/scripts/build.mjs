@@ -59,6 +59,7 @@ const COMPILER_OPTIONS = {
   esModuleInterop: true,
   allowSyntheticDefaultImports: true,
   sourceMap: false,
+  rewriteRelativeImportExtensions: true,
 }
 
 /** Extensions tried, in order, when a relative specifier names no file. */
@@ -195,6 +196,8 @@ const HOST_MODULES = [
   'host/drawing-entity-query.ts',
   'host/index.ts',
   'host/events.ts',
+  'host/operation-history.ts',
+  'host/business-references.ts',
   'host/native.ts',
   'host/tools.ts',
   'host/address.ts',

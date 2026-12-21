@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { after, test } from 'node:test'
 
 import {
@@ -417,6 +419,10 @@ test('the two view plugins register distinct tool names into one table', async (
       'iam_drawing_view_selection',
       'iam_mining_view_recent_edits',
       'iam_mining_view_selection',
+      'iam_pdf_view_recent_edits',
+      'iam_pdf_view_selection',
+      'iax_view_find_business_references',
+      'iax_view_save_business_reference',
     ])
     // The domain package owns its registration's disposer: unloading Mining
     // leaves the shared 2D tools registered.
@@ -424,10 +430,91 @@ test('the two view plugins register distinct tool names into one table', async (
     assert.deepEqual([...tools.registered.keys()].sort(), [
       'iam_drawing_view_recent_edits',
       'iam_drawing_view_selection',
+      'iam_pdf_view_recent_edits',
+      'iam_pdf_view_selection',
+      'iax_view_find_business_references',
+      'iax_view_save_business_reference',
     ])
   } finally {
     drawingCtx.unload()
     miningCtx.unload()
+  }
+})
+
+test('learns a document demonstration and reads the cited draft in a later workspace Session', async () => {
+  const space = workspace()
+  space.write('sheet.iaxp', 'drawing fixture')
+  space.write('other.iaxp', 'other drawing')
+  const agent = fakeAgent(space.sessionId)
+  const { ctx, route, tools, sessions } = await mount(drawing, { ...space, agents: fakeAgents([agent]) })
+  const exec = id => ({ agent: { id }, signal: new AbortController().signal })
+  const wake = token => request(route, {
+    method: 'POST', url: '/agent/analyze', headers: { [CAP]: token }, body: { request: 'learn' },
+  })
+  try {
+    const { token } = await handshake(route, space.addressOf('sheet.iaxp'))
+    assert.equal((await wake(token)).json().code, 'noOperations')
+    const { token: other } = await handshake(route, space.addressOf('other.iaxp'))
+    const firstPage = event({ selection: { ...event().selection, count: 2, more: true } })
+    const secondPage = event({
+      eventId: 'page-2', sequence: 2,
+      selection: { ...firstPage.selection, offset: 1, more: false, refs: [{ kind: 'handle', value: 'CE1' }] },
+    })
+    const edit = (sequence, kind) => event({
+      eventId: `edit-${sequence}`, sequence, kind,
+      edit: { operation: 'set-layer', before: 'Draft', after: 'Review', message: 'Layer locked' },
+    })
+    await post(route, token, [
+      firstPage, secondPage, secondPage, edit(3, 'edit.committed'), edit(4, 'edit.undone'), edit(5, 'edit.failed'),
+      event({ eventId: 'save-6', sequence: 6, kind: 'document.saved', save: { path: 'sheet.iaxp' } }), {},
+    ], { gaps: { droppedFacts: 2 } })
+    await post(route, other, [event({ document: { name: 'other.iaxp', hasRevision: false } })])
+    assert.equal(agent.followed.length, 0)
+    assert.equal((await wake(token)).statusCode, 200)
+    const capture = JSON.parse(agent.followed[0].content[0].text.split('\n\n').at(-1))
+    assert.equal(capture.document, 'sheet.iaxp')
+    assert.equal(capture.reportedDrops, 2)
+    assert.equal(capture.rejected, 1)
+    assert.deepEqual(capture.observations.facts.map(fact => fact.kind), [
+      'selection.changed', 'edit.committed', 'edit.undone', 'edit.failed', 'document.saved',
+    ])
+    assert.deepEqual(capture.observations.facts[0].selection.refs.map(ref => ref.value), ['CE0', 'CE1'])
+    assert.equal(capture.observations.facts[3].edit.message, 'Layer locked')
+    await post(route, token, [edit(7, 'edit.committed')])
+
+    const save = tools.registered.get('iax_view_save_business_reference')
+    const find = tools.registered.get('iax_view_find_business_references')
+    const draft = {
+      capture_id: capture.id,
+      title: 'Review layers',
+      intent: { text: 'The user may be preparing a layer for review.', evidence: [2, 3] },
+      steps: [{ text: 'Select entities, try a layer change, undo, then save.', evidence: [1, 2, 3, 5] }],
+      rules: [{ text: 'Check whether the target layer is locked.', evidence: [4] }],
+      unknowns: ['Which layers should be reviewed?'],
+    }
+    await assert.rejects(save.execute(draft, exec('another-session')), { code: 'IAX_VIEW_REFERENCE_INVALID' })
+    await assert.rejects(save.execute({ ...draft, intent: { text: 'Fabricated', evidence: [6] } }, exec(space.sessionId)), {
+      code: 'IAX_VIEW_REFERENCE_INVALID',
+    })
+    const [saved, repeated] = await Promise.all([
+      save.execute(draft, exec(space.sessionId)),
+      save.execute(draft, exec(space.sessionId)),
+    ])
+    assert.deepEqual(repeated, saved)
+    await assert.rejects(save.execute({ ...draft, title: 'Overwrite' }, exec(space.sessionId)), { code: 'IAX_VIEW_REFERENCE_INVALID' })
+    const persisted = JSON.parse(await readFile(join(space.root, saved.path), 'utf8'))
+    assert.deepEqual(persisted.observations, capture.observations)
+    assert.equal(persisted.status, 'draft')
+    sessions.store.set('next-session', { header: { cwd: space.root } })
+    sessions.store.set('another-session', { header: { cwd: workspace().root } })
+    const list = await find.execute({ query: 'locked' }, exec('next-session'))
+    assert.deepEqual(list.matches.map(entry => entry.id), [capture.id])
+    const detail = await find.execute({ id: capture.id }, exec('next-session'))
+    assert.deepEqual(detail.analysis.rules, draft.rules)
+    assert.deepEqual(await find.execute({}, exec('another-session')), { matches: [], skipped: 0 })
+    assert.equal(await readFile(join(space.root, 'sheet.iaxp'), 'utf8'), 'drawing fixture')
+  } finally {
+    ctx.unload()
   }
 })
 

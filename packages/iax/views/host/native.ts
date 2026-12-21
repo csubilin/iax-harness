@@ -610,19 +610,23 @@ export class NativeEditorBridge {
 
         const validation = validateViewEvent(parsed, 'native')
         if ('error' in validation) {
+          const state = this.store.stateFor(bound.binding.sessionId, bound.binding.resourceAddress)
+          state.operations.reject(1)
           // One malformed event does not end the connection: the editor is running
           // and reporting, and the next line may be perfectly good. It IS recorded,
           // because a stream of them is the only symptom a version mismatch has.
           this.store.noteError(
-            this.store.stateFor(bound.binding.sessionId, bound.binding.resourceAddress),
+            state,
             `原生事件被拒绝：${validation.error}`,
           )
           continue
         }
         const outcome = this.store.ingest(bound.binding, validation.event, 'native')
         if (outcome.status === 'refused' || outcome.status === 'superseded') {
+          const state = this.store.stateFor(bound.binding.sessionId, bound.binding.resourceAddress)
+          state.operations.reject(1)
           this.store.noteError(
-            this.store.stateFor(bound.binding.sessionId, bound.binding.resourceAddress),
+            state,
             `原生事件未被接纳：${outcome.reason ?? validation.event.eventId}`,
           )
         }

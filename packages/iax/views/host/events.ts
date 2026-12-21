@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
+import { OperationHistory } from './operation-history.ts'
 
 /** The layout version every view event carries. Bumped when a field changes meaning. */
 export const VIEW_EVENT_SCHEMA = 'iax.iam.view-event/1'
@@ -201,6 +202,7 @@ export interface ViewState {
   instanceId: string
   selection: SelectionSnapshot | null
   edits: EditRecord[]
+  operations: OperationHistory
   lastSave: SaveRecord | null
   /** Whether the preview's own WebAssembly view has spoken. */
   wasmSeen: boolean
@@ -343,7 +345,7 @@ export class CapabilityRegistry {
   }
 }
 
-function asString(value: unknown, limit = LIMITS.stringChars): string | undefined {
+function asString(value: unknown, limit: number = LIMITS.stringChars): string | undefined {
   if (typeof value !== 'string') return undefined
   return value.length <= limit ? value : value.slice(0, limit)
 }
@@ -600,6 +602,7 @@ export class ViewEventStore {
       instanceId: '',
       selection: null,
       edits: [],
+      operations: new OperationHistory(),
       lastSave: null,
       wasmSeen: false,
       native: { connected: false },
@@ -780,6 +783,7 @@ export class ViewEventStore {
         break
     }
 
+    state.operations.record(event, source, instance.instanceId, state.selection)
     this.announce(state, event, source)
     return { status: 'stored' }
   }
@@ -804,9 +808,7 @@ export class ViewEventStore {
     at: number,
   ): void {
     let snapshot = state.selection
-    const sameInstance = snapshot !== null && snapshot.instanceId === instanceId && snapshot.source === source
-
-    if (!sameInstance) {
+    if (snapshot === null || snapshot.instanceId !== instanceId || snapshot.source !== source) {
       // A different editor, or a remounted page: a version space of its own, so
       // its first page is the whole answer so far rather than a comparison.
       snapshot = {
@@ -1016,10 +1018,10 @@ export function describeState(state: ViewState): string {
   }
 
   const committed = state.edits.filter(edit => edit.kind === 'edit.committed')
-  if (committed.length === 0) {
+  const latest = committed[0]
+  if (latest === undefined) {
     lines.push('已提交编辑：无。')
   } else {
-    const latest = committed[0]
     const revision = latest.revision === undefined ? '' : `，文档修订 ${latest.revision}`
     lines.push(`已提交编辑：${committed.length} 条（最新：${latest.operation}${latest.after === undefined ? '' : `，${latest.after}`}${revision}）。完整记录用编辑记录工具读取。`)
   }

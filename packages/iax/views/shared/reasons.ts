@@ -19,6 +19,10 @@ export type HostReason =
   | 'noViewState'
   /** A wake: the session is not currently holding an agent that can be followed up. */
   | 'noAgent'
+  /** A learning request has no admitted editor operations. */
+  | 'noOperations'
+  /** The Session cannot save a reference for this document. */
+  | 'learningUnavailable'
 
 /** A refusal the pane can put into the user's language. */
 export interface HostRefusal {
