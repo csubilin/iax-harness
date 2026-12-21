@@ -359,6 +359,20 @@ node --test packages/iax/iam/tests/capability-forge.test.mjs
 
 无直接请求前缀影响；工具定义与结果按宿主工具的常规路径进入会话。
 
+### Platform conventions
+
+#### What the model sees
+
+profile 挂载 `ctx.systemPrompt` 时，工坊注册 `iax:platform-conventions` 系统提示段（紧随 `DELIVERABLE_FILE_REFERENCES`）：生成文件默认采用平台支持的格式与 `export_report`/`export_pdf` 导出，算法优先查平台算法目录（`iam_`/`iac_`/`iaa_algorithm_search` 与 `_describe`/`_run`）而不是重写或引入第三方库。`systemPrompt` 是可选接缝：没有它的 profile 照常注册六个工具，只是不带这段约定。
+
+#### Token effect
+
+一段固定的短提示文本进入系统提示前缀，会话内随缓存复用；不占工具 schema。
+
+#### KV Cache effect
+
+文本静态，与其它系统提示段一起按常规路径进入前缀，无额外失效。
+
 ## Known Limitations and Deferred Work
 
 - **不执行能力。** 这是设计，不是缺功能。见第一段。步骤选择因此也是工作流层的 契约：工坊校验 `steps`/`resume` 的形状，真正的选择由 `iam_workflow_run` 把参数 传给封装后的 workflow；没有声明 `steps` 的能力仍然整条执行。

@@ -27,6 +27,31 @@ interface WorkingDirectoryService {
   ensure(agent: unknown, signal?: AbortSignal): Promise<string>
 }
 
+/** The `ctx.systemPrompt` service, structurally for the same reason. */
+interface SystemPromptService {
+  section(section: { name: string; order: number; text: string; retirement: string }): () => void
+  getSectionOrder(name: string): number
+}
+
+/**
+ * Platform conventions every IAX session gives its model: generated files use
+ * formats the platform can open, and algorithms come from the platform catalog
+ * first.
+ */
+const PLATFORM_CONVENTIONS = [
+  'Default files you generate to formats the platform supports: PDF, DOCX, XLSX, PPTX, CSV, images, '
+  + 'Markdown/HTML/text, `.iaxp` drawings, and the domain data formats `.iam`/`.iamh`, `.iaa`/`.iaah`, '
+  + '`.iac`/`.iach`. Deliver reports with `export_report` (PDF, optionally DOCX) and drawing sheets with '
+  + '`export_pdf`; do not convert DOCX to PDF or merge PDF pages with other tools. When the user names '
+  + 'no format, pick one the platform can preview or open.',
+  'Prefer platform-supported algorithms: search the domain catalog (`iam_algorithm_search`, '
+  + '`iac_algorithm_search`, `iaa_algorithm_search`) and read the entry with its `_describe` tool '
+  + 'before writing code, then run it with the domain `_algorithm_run` tool or compose it with '
+  + '`iam_program_run` / `iam_workflow_run`. Do not re-implement an operation the catalog already '
+  + 'provides; write your own implementation or use a third-party library only when the platform '
+  + 'has no such algorithm.',
+].join('\n\n')
+
 /**
  * No `Config` schema: Cordis passes the row's `config:` through unvalidated when
  * none is declared, and this half cannot import `@deepseek-ai/schemastery`.
@@ -62,4 +87,17 @@ export function apply(ctx: Context, config: CapabilityPluginConfig = {}): void {
   for (const definition of definitions) {
     ctx.tools.register(definition)
   }
+
+  // Optional like `workingDirectory`: a profile without a prompt registry keeps
+  // the tools and simply carries no conventions.
+  ctx.inject?.(['systemPrompt'], (scope) => {
+    const prompt = (scope as { systemPrompt?: SystemPromptService }).systemPrompt
+    if (prompt === undefined) return
+    return prompt.section({
+      name: 'iax:platform-conventions',
+      order: prompt.getSectionOrder('DELIVERABLE_FILE_REFERENCES') + 1,
+      text: PLATFORM_CONVENTIONS,
+      retirement: 'The IAX platform conventions no longer apply.',
+    })
+  })
 }

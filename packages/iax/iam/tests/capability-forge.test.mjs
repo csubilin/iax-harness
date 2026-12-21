@@ -167,6 +167,34 @@ describe('the plugin as a bundle', () => {
     assert.equal(typeof apply, 'function')
   })
 
+  test('registers the platform conventions prompt section when a prompt registry is mounted', () => {
+    const sections = []
+    const ctx = {
+      tools: fakeTools(),
+      effect: (fn) => fn(),
+      inject: (_deps, fn) => fn({
+        systemPrompt: {
+          section: (definition) => {
+            sections.push(definition)
+            return () => {}
+          },
+          getSectionOrder: (orderName) => (
+            orderName === 'DELIVERABLE_FILE_REFERENCES' ? 9000 : undefined
+          ),
+        },
+      }),
+    }
+    apply(ctx, {})
+    assert.equal(sections.length, 1)
+    assert.equal(sections[0].name, 'iax:platform-conventions')
+    assert.equal(sections[0].order, 9001)
+    assert.match(sections[0].text, /Default files you generate to formats the platform supports/)
+    assert.match(sections[0].text, /export_report/)
+    assert.match(sections[0].text, /Prefer platform-supported algorithms/)
+    assert.match(sections[0].text, /algorithm_search/)
+    assert.ok(sections[0].retirement.length > 0)
+  })
+
   test('IAM_CAPABILITY_SCRIPT names the copy outside app.asar', () => {
     // A packaged Desktop cannot run the asar copy: Python opens a real file,
     // and the forge finds schemas/templates beside that file.
