@@ -12,12 +12,12 @@ const repository = await loadToolHost('mining-repository')
 const pythonHalf = await loadToolHost('mining-repository', ['python'])
 const { name, inject, apply } = repository.index
 
-const PROJECT = 'D:/dev/MiningFlatform/workspace/test1.iam'
-const STORE = 'D:/dev/MiningFlatform/workspace/test2.iamh'
-const WORKSPACE = 'D:/dev/MiningFlatform/workspace'
+const PROJECT = 'D:/dev/Flatform/workspace/test1.iam'
+const STORE = 'D:/dev/Flatform/workspace/test2.iamh'
+const WORKSPACE = 'D:/dev/Flatform/workspace'
 const OREBODY = 'merge-1-dimine-36-entity-0'
 const PLATFORM = existsSync(PROJECT)
-const SKIP = 'needs the built platform and D:/dev/MiningFlatform/workspace/test1.iam'
+const SKIP = 'needs the built platform and D:/dev/Flatform/workspace/test1.iam'
 
 /**
  * Mount the plugin the way a profile does and hand back its tool table.

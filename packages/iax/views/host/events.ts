@@ -534,7 +534,7 @@ export class ViewEventStore {
   private readonly views = new Map<string, ViewState>()
   private readonly instances = new Map<string, ViewInstance>()
 
-  constructor(private readonly notify: (state: ViewState, summary: string) => void) {}
+  constructor(private readonly notify?: (state: ViewState, summary: string) => void) {}
 
   // ------------------------------------------------------------- instances
 
@@ -941,6 +941,8 @@ export class ViewEventStore {
    * ended up.
    */
   private announce(state: ViewState, event: ViewEvent, source: EventSource): void {
+    const notify = this.notify
+    if (notify === undefined) return
     // A selection is announced by version; an edit or a save by the event itself.
     // Both are watermarks rather than flags, so a second delivery of something
     // already announced cannot produce a second injection.
@@ -976,7 +978,7 @@ export class ViewEventStore {
       const latest = state.selection
       if (latest !== null) state.announcedSelectionVersion = Math.max(state.announcedSelectionVersion, latest.version)
       if (event.kind !== 'selection.changed') state.announcedEditEvent = event.eventId
-      this.notify(state, describeState(state))
+      notify(state, describeState(state))
     }, 1200)
     // A pending timer must not hold the process open: a Harness with nothing else
     // to do should be able to exit.

@@ -418,8 +418,8 @@ Host service backing the generated `ctx.remote.workspace` namespace.
 ```ts cordis-catalog
 /**
  * Create or idempotently resolve one Workspace over an existing directory.
- * @param request - directory path to register.
- * @returns the Workspace and whether this call created it.
+ * @param request - directory path and optional project instruction setup.
+ * @returns the Workspace and whether this call registered it, after any requested setup.
  */
 @Remote('create') create(request: WorkspaceCreateRequest): Promise<WorkspaceCreateValue>
 

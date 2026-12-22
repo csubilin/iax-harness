@@ -1,0 +1,34 @@
+# Apply above the standard IAX bundles for a dedicated geometry profile.
+- id: iax-views
+  config:
+    protectModelData: true
+    shareViewNotices: false
+
+- id: tool-registry-native
+  config:
+    allow:
+      - iax_geometry_run
+      - iax_view_save_business_reference
+      - iax_view_find_business_references
+      - iam_algorithm_search
+      - iam_algorithm_describe
+      - iam_algorithm_run
+
+- id: session-log-deepseek
+  disabled: true
+
+- id: session-title-llm
+  disabled: true
+
+- id: preset-chat
+  disabled: true
+
+- id: preset-minimal
+  disabled: true
+
+- id: preset-ptc
+  disabled: true
+
+- id: iax-frozen-functions
+  config:
+    allowModelAssistance: false

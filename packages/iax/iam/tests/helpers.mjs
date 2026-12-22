@@ -318,9 +318,11 @@ export function fakeContext({ sessions, agents, tools, profileContext } = {}) {
     },
     webServer: {
       register(route) {
-        context.route = route
+        // Each domain registers its own prefix; keep the first (the shared 2D route)
+        // so a later domain does not replace the route a test is driving.
+        if (context.route === undefined) context.route = route
         return () => {
-          context.route = undefined
+          if (context.route === route) context.route = undefined
         }
       },
     },

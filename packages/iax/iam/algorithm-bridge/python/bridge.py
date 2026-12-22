@@ -446,7 +446,7 @@ def workspace_algorithms(workspace):
             if not isinstance(manifest.get("result_schema"), dict):
                 raise RuntimeError("user algorithm %s needs a JSON result_schema" % identifier)
             found.append({**manifest, "id": identifier, "backend": "workspace",
-                          "provenance": "workspace", "directory": str(folder), "entry": "algorithm.py",
+                          "algorithm_source": "workspace", "directory": str(folder), "entry": "algorithm.py",
                           "source_sha256": hashlib.sha256(code.read_bytes()).hexdigest()})
         except (OSError, ValueError, RuntimeError) as error:
             errors.append({"path": str(path), "error": str(error)})
@@ -630,7 +630,7 @@ def verb_search(options):
             # "unknown" is a stated fact: nobody has established it.
             "select": entry.get("select"),
             "python_return": entry.get("python_return"),
-            "call_kind": ("workspace" if entry.get("provenance") == "workspace"
+            "call_kind": ("workspace" if entry.get("algorithm_source") == "workspace"
                           else entry["call_kind"]),
             # Some invoke entries retain a direct compatibility alias. Search
             # advertises the primary call_kind route only; exposing the alias
@@ -642,7 +642,7 @@ def verb_search(options):
             # cannot take or return JSON is composed in iam_program_run; a
             # native return already refuses with that tool named.
             "execution": "iam_algorithm_run",
-            "provenance": entry.get("provenance", "builtin"),
+            "algorithm_source": entry.get("algorithm_source", "builtin"),
         })
     # A QUERY'S ORDER IS ITS ANSWER.  `discover` ranks entries by where the
     # words hit, so with a query the families are emitted in that order and the
@@ -672,7 +672,7 @@ def verb_describe(options):
         matches = [candidate for candidate in users if candidate["id"] == options.id]
         if matches:
             result = {"entry": matches[0], "result_schema": matches[0]["result_schema"],
-                      "execution": "iam_algorithm_run", "provenance": "workspace"}
+                      "execution": "iam_algorithm_run", "algorithm_source": "workspace"}
             if user_errors:
                 result["workspace_errors"] = user_errors
             return result
@@ -832,7 +832,7 @@ def verb_algorithm_run(options):
                 "refused": "the algorithm returned a native object; invoke it from "
                            "iam_program_run and return a JSON value"}
     check_result_schema(native.result_schema(options.id), value, options.id)
-    return {"ok": True, "algorithm": options.id, "provenance": "builtin", "result": value}
+    return {"ok": True, "algorithm": options.id, "algorithm_source": "builtin", "result": value}
 
 
 # The `type` names JSON Schema shares with Python, and the Python classes that
@@ -1852,8 +1852,8 @@ def verb_workflow_freeze(options):
         raise RuntimeError("workflow acceptance must be a non-empty list")
     if not options.confirmed:
         raise RuntimeError("freezing requires explicit confirmation of the run and its acceptance rules")
-    if any(key in declared for key in ("workflow_version", "name", "entry", "provenance")):
-        raise RuntimeError("manifest may not override workflow_version, name, entry or provenance")
+    if any(key in declared for key in ("workflow_version", "name", "entry", "workflow_source")):
+        raise RuntimeError("manifest may not override workflow_version, name, entry or workflow_source")
     # Evidence belongs to the freeze that produced it.  A re-freeze of an
     # already-frozen manifest carries the old evidence; it must be replaced by
     # this freeze's own check, not passed through as a declared field.
@@ -2099,7 +2099,7 @@ def workflow_catalog(workspace=None, directory=None, published_folder=None):
     """
     roots = [(Path(directory), "builtin")] if directory else workflow_roots(workspace)
     found, seen = [], {}
-    for root, provenance in roots:
+    for root, workflow_source in roots:
         manifests = ([root / published_folder / "manifest.json"] if published_folder is not None
                      else sorted(root.glob("*/manifest.json")))
         for manifest_path in manifests:
@@ -2110,7 +2110,7 @@ def workflow_catalog(workspace=None, directory=None, published_folder=None):
             if manifest_path.parent.name.startswith("."):
                 continue
             folder = manifest_path.parent.resolve()
-            if (provenance == "workspace" or published_folder is not None) and (not folder.is_relative_to(root.resolve())
+            if (workflow_source == "workspace" or published_folder is not None) and (not folder.is_relative_to(root.resolve())
                                               or not manifest_path.resolve().is_relative_to(folder)):
                 raise RuntimeError("a workflow manifest escapes the workspace")
             try:
@@ -2148,7 +2148,7 @@ def workflow_catalog(workspace=None, directory=None, published_folder=None):
                                       if isinstance(manifest.get("version"), str) else None),
                           "versions": archived_versions(manifest_path.parent),
                           "status": status,
-                          "provenance": provenance,
+                          "workflow_source": workflow_source,
                           "directory": str(manifest_path.parent),
                           "required_inputs": [item["name"] for item in
                                               manifest.get("inputs", {}).get("required", [])]})
@@ -2335,8 +2335,8 @@ def verb_workflow_list(options):
     # in the same run as what can be addressed would make "what can I run" and
     # "what is being written" one list with no visible boundary.
     workflows.sort(key=lambda entry: (entry.get("status") == "draft", entry.get("name") or ""))
-    return {"workflow_roots": [{"directory": str(path), "provenance": provenance}
-                               for path, provenance in roots],
+    return {"workflow_roots": [{"directory": str(path), "workflow_source": workflow_source}
+                               for path, workflow_source in roots],
             "workspace": options.workspace,
             "workflows": workflows}
 
@@ -2800,7 +2800,7 @@ def verb_workflow_run(options):
         return {"ok": False, "workflow": options.name, "needs_input": True,
                 "questions": input_questions(declarations, missing),
                 "refused": "missing required inputs: %s" % ", ".join(missing)}
-    if entry["provenance"] == "workspace" or options.isolate:
+    if entry["workflow_source"] == "workspace" or options.isolate:
         return _attach_delivery(
             run_isolated(entry, supplied, options.timeout_seconds, options.workspace,
                          trusted=bool(options.isolate and options.trusted_package)),
@@ -2832,6 +2832,12 @@ def verb_workflow_run(options):
 
 # --------------------------------------------------------------------------
 
+def verb_geometry_job(options):
+    from geometry_jobs import run_job
+
+    return run_job(options.workspace, options.operation, options.run_id, library)
+
+
 def main(argv=None):
     pin_utf8()
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -2856,6 +2862,12 @@ def main(argv=None):
     algorithm.add_argument("--workspace", default=None)
     algorithm.add_argument("--timeout-seconds", type=float, default=300.0)
     algorithm.set_defaults(handler=verb_algorithm_run)
+
+    geometry_job = verbs.add_parser("geometry-job")
+    geometry_job.add_argument("--workspace", required=True)
+    geometry_job.add_argument("--operation", required=True)
+    geometry_job.add_argument("--run-id", required=True)
+    geometry_job.set_defaults(handler=verb_geometry_job)
 
     mine = verbs.add_parser("mine-describe")
     mine.add_argument("--project", required=True)

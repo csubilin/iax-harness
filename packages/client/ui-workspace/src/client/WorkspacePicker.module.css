@@ -15,6 +15,16 @@
   color: var(--dsw-alias-state-error-primary);
 }
 
+.confirmPath {
+  margin: 0 0 12px;
+  max-block-size: 5lh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary);
+}
+
 .menuStatus,
 .pathSuffix {
   color: var(--dsw-alias-label-secondary);

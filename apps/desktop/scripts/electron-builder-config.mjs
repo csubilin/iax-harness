@@ -152,6 +152,8 @@ export function createElectronBuilderConfig(
         to: 'iax-algorithms/python/vendor/iam' },
       { from: join(repositoryRoot, 'packages', 'iax', 'iam', 'algorithm-bridge', 'python', 'bridge.py'),
         to: 'iax-algorithms/python/bridge.py' },
+      { from: join(repositoryRoot, 'packages', 'iax', 'iam', 'algorithm-bridge', 'python', 'geometry_jobs.py'),
+        to: 'iax-algorithms/python/geometry_jobs.py' },
       // The IAC/IAA catalog bridge is Python and cannot run from app.asar.
       { from: join(repositoryRoot, 'packages', 'iax', 'algorithm-catalog', 'python', 'bridge.py'),
         to: 'iax-algorithms/python/catalog-bridge.py' },

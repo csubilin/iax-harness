@@ -6,11 +6,12 @@
 import type { ReactElement, ReactNode, Ref, RefObject } from 'react'
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import {
-  Button, IconFolderCloseRegular, IconPlusOutlineRegular, Menu, Modal, type MenuEntry,
+  Button, Checkbox, IconFolderCloseRegular, IconPlusOutlineRegular, Menu, Modal, type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
-  WorkspaceId, WorkspaceSnapshot, WorkspaceView,
+  WorkspaceCreateError, WorkspaceId, WorkspaceSnapshot, WorkspaceView,
 } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type { WorkspaceCreateRequest } from '@deepseek-ai/dsh-api-workspace-controller/types'
 import { workspaceDisplayTitle } from '@deepseek-ai/dsh-api-workspace-controller/default-workspace'
 import type { SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
@@ -32,7 +33,7 @@ export interface WorkspacePickFlowProps {
   /** Selector hook over the workspace list (framework standard hook). */
   useWorkspaces: <S>(selector: (state: WorkspaceSnapshot) => S) => S
   /** Adopt a picked host directory as a real Workspace. */
-  createWorkspace: (input: { path: string }) => Promise<WorkspaceView>
+  createWorkspace: (input: WorkspaceCreateRequest) => Promise<WorkspaceView>
   /** Bound occupancy selector hook for this surface's directory-flow hole (empty leaves the surface with no add action). */
   useDirectoryFlow: SnapshotSelectorHook<boolean>
   /** Render this surface's directory-flow hole with the owner conversation (the entry's narrowed renderSlot). */
@@ -67,7 +68,7 @@ export interface WorkspacePickFlowHandle {
 }
 
 /**
- * Render the pick menu plus the adoption error dialog.
+ * Render the pick menu, directory confirmation, and adoption errors.
  * @param props - owner-controlled flow props.
  * @returns menu + dialog elements.
  */
@@ -100,6 +101,7 @@ export function WorkspacePickFlow({
   const [errorRetryable, setErrorRetryable] = useState(true)
   const [flowOpen, setFlowOpen] = useState(false)
   const [pickingFolder, setPickingFolder] = useState(false)
+  const [pendingDirectory, setPendingDirectory] = useState<WorkspaceCreateRequest | null>(null)
   // One picking interaction at a time: while the flow is open (native chooser
   // pending, browse dialog up) or its pick is being adopted, every other
   // menu action stays disabled — a late outcome must not race a concurrent
@@ -120,7 +122,10 @@ export function WorkspacePickFlow({
   // empty hole (Choose again after the occupant unloaded with the error
   // dialog up) — that transition must snap back too, not just occupancy loss.
   useEffect(() => {
-    if (flowOpen && !flowAvailable) setFlowOpen(false)
+    if (flowOpen && !flowAvailable) {
+      setFlowOpen(false)
+      setPendingDirectory(null)
+    }
   }, [flowOpen, flowAvailable])
   const addEntries: MenuEntry[] = flowAvailable
     ? [{ id: ADD_WORKSPACE, label: t('menu.addWorkspace'), icon: <IconPlusOutlineRegular size={16} />, disabled: flowBusy }]
@@ -177,15 +182,21 @@ export function WorkspacePickFlow({
    * Adopt a directory, busy until the Host answers; a failure lands in the folder-error dialog, where Choose again
    * reopens the flow when the flow picked the directory.
    */
-  const adoptDirectory = (path: string, pickedInFlow: boolean): Promise<boolean> => {
+  const adoptDirectory = useCallback((request: WorkspaceCreateRequest, pickedInFlow: boolean): Promise<boolean> => {
+    if (adopting.current) return Promise.resolve(false)
     adopting.current = true
     setPickingFolder(true)
-    return createWorkspace({ path }).then((workspace) => {
+    return createWorkspace(request).then((workspace) => {
       setFlowOpen(false)
       onPick(workspace.workspaceId)
       return true
     }).catch((reason: unknown) => {
-      setModalError(reason instanceof Error ? reason.message : String(reason))
+      const code = reason instanceof Error && reason.name === 'WorkspaceCreateError'
+        ? (reason as WorkspaceCreateError).rpcError.code
+        : undefined
+      if (code === 'workspace/instructions-failed') setModalError(t('folderError.instructionsFailed'))
+      else if (code === 'workspace/instructions-denied') setModalError(t('folderError.instructionsDenied'))
+      else setModalError(reason instanceof Error ? reason.message : String(reason))
       setErrorRetryable(pickedInFlow)
       setFlowOpen(false)
       setErrorOpen(true)
@@ -193,10 +204,11 @@ export function WorkspacePickFlow({
     }).finally(() => {
       adopting.current = false
       setPickingFolder(false)
+      setPendingDirectory(null)
     })
-  }
+  }, [createWorkspace, onPick, t])
   useImperativeHandle(ref, () => ({
-    adopt: path => flowOpen || adopting.current ? Promise.resolve(false) : adoptDirectory(path, false),
+    adopt: path => flowOpen || adopting.current ? Promise.resolve(false) : adoptDirectory({ path }, false),
   }))
 
   const openDirectoryFlow = useCallback((): void => {
@@ -205,6 +217,21 @@ export function WorkspacePickFlow({
     setModalError(null)
     setFlowOpen(true)
   }, [onClose])
+
+  const cancelDirectoryFlow = useCallback((): void => {
+    if (adopting.current) return
+    setPendingDirectory(null)
+    setFlowOpen(false)
+  }, [])
+  const confirmDirectory = useCallback((): void => {
+    if (pendingDirectory !== null) void adoptDirectory(pendingDirectory, true)
+  }, [adoptDirectory, pendingDirectory])
+  const changeInstructionSetup = useCallback((initializeInstructions: boolean): void => {
+    setPendingDirectory((current) => {
+      if (current === null) return null
+      return { path: current.path, initializeInstructions }
+    })
+  }, [])
 
   // A menu exists to disambiguate between targets. With no workspaces listed
   // and the add action the only entry left, the anchor gesture IS that action:
@@ -226,10 +253,14 @@ export function WorkspacePickFlow({
   const flowOwner: DirectoryFlowOwnerProps = {
     open: flowOpen,
     busy: pickingFolder,
-    onPicked: (path) => { void adoptDirectory(path, true) },
-    onCancel: () => { setFlowOpen(false) },
+    onPicked: (path, initializeInstructions) => {
+      void adoptDirectory(initializeInstructions === true ? { path, initializeInstructions } : { path }, true)
+    },
+    onPickedForConfirmation: (path) => { setPendingDirectory({ path }) },
+    onCancel: cancelDirectoryFlow,
     onError: (message) => {
       setFlowOpen(false)
+      setPendingDirectory(null)
       setModalError(message)
       setErrorRetryable(true)
       setErrorOpen(true)
@@ -268,6 +299,38 @@ export function WorkspacePickFlow({
       />
       {open && !addIsTheOnlyEntry && !menuIsEmpty && workspaceSnapshot.phase === 'pending' && <div className={css.menuStatus} role="status">{t('picker.loading')}</div>}
       {renderDirectoryFlow(flowOwner)}
+      {pendingDirectory !== null && (
+        <Modal
+          open={flowOpen}
+          onClose={cancelDirectoryFlow}
+          closeLabel={t('close')}
+          title={t('workspace.add')}
+          footer={(
+            <>
+              <Button variant="outline" className={css.modalAction} disabled={pickingFolder} onClick={cancelDirectoryFlow}>
+                {t('cancel')}
+              </Button>
+              <Button
+                variant="primary"
+                className={css.modalAction}
+                disabled={pickingFolder}
+                onClick={confirmDirectory}
+              >
+                {t('workspace.add')}
+              </Button>
+            </>
+          )}
+        >
+          <p className={css.confirmPath}>{pendingDirectory.path}</p>
+          <Checkbox
+            checked={pendingDirectory.initializeInstructions === true}
+            onChange={changeInstructionSetup}
+            disabled={pickingFolder}
+            label={t('folderSetup.instructions')}
+            modalAutofocus
+          />
+        </Modal>
+      )}
       <Modal
         open={errorOpen}
         onClose={closeModal}

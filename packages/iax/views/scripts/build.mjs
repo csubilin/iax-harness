@@ -198,6 +198,7 @@ const HOST_MODULES = [
   'host/events.ts',
   'host/operation-history.ts',
   'host/business-references.ts',
+  'host/model-protection.ts',
   'host/native.ts',
   'host/tools.ts',
   'host/address.ts',

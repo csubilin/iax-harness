@@ -70,8 +70,13 @@ export function catalogToolNames(prefix: string): CatalogToolNames {
 
 /** The one-line text a search returns for an entry. */
 function brief(entry: CatalogEntry): string {
-  const value = entry.summary ?? entry.title ?? entry.operation ?? entry.id
-  return String(value)
+  return entry.summary ?? entry.title ?? entry.operation ?? entry.id
+}
+
+function argumentLabel(args: unknown, field: 'id' | 'action'): string {
+  if (typeof args !== 'object' || args === null) return ''
+  const value = (args as Partial<Record<typeof field, unknown>>)[field]
+  return typeof value === 'string' ? value : ''
 }
 
 /** Whether every whitespace-separated word appears in the entry's searchable text. */
@@ -213,7 +218,7 @@ export function catalogTools(domain: CatalogDomain): ToolDefinition[] {
     output: { schema: OPEN_OBJECT, render: (_args, value) => text(value) },
     presentCall: args => ({
       card: 'generic',
-      title: `Algorithm: ${String((args as { id?: unknown } | null)?.id ?? '')}`,
+      title: `Algorithm: ${argumentLabel(args, 'id')}`,
     }),
     isConcurrencySafe: () => true,
     async execute(args, exec) {
@@ -272,7 +277,7 @@ export function catalogTools(domain: CatalogDomain): ToolDefinition[] {
     output: { schema: OPEN_OBJECT, render: (_args, value) => text(value) },
     presentCall: args => ({
       card: 'generic',
-      title: `Run algorithm: ${String((args as { id?: unknown } | null)?.id ?? '')}`,
+      title: `Run algorithm: ${argumentLabel(args, 'id')}`,
     }),
     async execute(args, exec) {
       exec.signal.throwIfAborted()
@@ -286,7 +291,7 @@ export function catalogTools(domain: CatalogDomain): ToolDefinition[] {
   if (domain.handle === undefined) {
     return [searchTool, describeTool, runTool]
   }
-  const handleAction = domain.handle
+  const handleAction = domain.handle.bind(domain)
   const handleTool: ToolDefinition = {
     name: handle,
     description:
@@ -313,7 +318,7 @@ export function catalogTools(domain: CatalogDomain): ToolDefinition[] {
     output: { schema: OPEN_OBJECT, render: (_args, value) => text(value) },
     presentCall: args => ({
       card: 'generic',
-      title: `Project handle: ${String((args as { action?: unknown } | null)?.action ?? '')}`,
+      title: `Project handle: ${argumentLabel(args, 'action')}`,
     }),
     isConcurrencySafe: () => false,
     async execute(args, exec) {

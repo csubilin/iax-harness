@@ -56,7 +56,9 @@ export function NativeDirectoryFlow(props: NativeDirectoryFlowProps): ReactEleme
     pick().then(
       (path) => {
         if (!alive.current) return
-        if (path === null) outcome.current.onCancel(); else outcome.current.onPicked(path)
+        const owner = outcome.current
+        if (path === null) owner.onCancel()
+        else (owner.onPickedForConfirmation ?? owner.onPicked)(path)
       },
       (reason: unknown) => {
         if (!alive.current) return

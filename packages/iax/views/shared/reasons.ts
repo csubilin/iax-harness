@@ -23,6 +23,8 @@ export type HostReason =
   | 'noOperations'
   /** The Session cannot save a reference for this document. */
   | 'learningUnavailable'
+  /** Detailed view analysis is unavailable in a protected Session. */
+  | 'protectedViewAnalysis'
 
 /** A refusal the pane can put into the user's language. */
 export interface HostRefusal {

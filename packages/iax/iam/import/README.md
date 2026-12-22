@@ -49,7 +49,7 @@ IAX checkout (`Report/Schema/report-document-v1.schema.json`, documented in
 Entity queries accept `source=file|document|selection`. File queries use `path`
 (legacy `source=<absolute path>` still works). Document/selection queries need
 the Views plugin and a mounted Drawing view; absence returns `no_view`.
-See [entity query parameters, provenance and reproduction](../../../Mining/Plot/README.entity-query.md).
+See [entity query parameters, source files and reproduction](../../../Mining/Plot/README.entity-query.md).
 
 ## Mining import arguments
 

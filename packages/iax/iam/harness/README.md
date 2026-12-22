@@ -21,9 +21,7 @@ needs it.
 
 ## Read this first: this fork already carries both
 
-`D:\dev\MiningFlatform\iam-harness` is a **fork**, and both changes are committed
-in it — `5825bbbb75` and `0d42d522bd` carry the rebrand, and the Vulkan switches
-are in `apps/desktop/src/main.ts` and in the built `apps/desktop/lib/main.js`.
+The IAX fork already carries the rebrand and Vulkan switches. The switches are in `apps/desktop/src/main.ts` and in the built `apps/desktop/lib/main.js`.
 `git apply --check` on either patch therefore FAILS against this checkout, and
 that is the expected answer rather than a broken patch: the changes are already
 there.
@@ -64,15 +62,7 @@ pnpm build:web
 pnpm --filter @deepseek-ai/dsh-desktop run build
 ```
 
-Order matters only in that `desktop-webgpu.patch` should go first if you apply
-both in one go: both touch `apps/desktop/src/main.ts`, and while they touch
-different parts of it, applying the rebrand first would leave the context its
-hunks expect unchanged and is therefore fine as well. Both were re-generated
-2026-10-07 against the fork's head `5825bbbb75` — upstream's `5badb15009`
-(0.2.1-alpha.1) plus the Linux-desktop commits this platform keeps in the fork —
-and verified to apply cleanly one after the other. They were also verified to
-apply cleanly to a pristine upstream `5badb15009` on its own, which is what a
-fresh clone of `deepseek-ai/deepseek-harness` gives.
+Apply `desktop-webgpu.patch` first when applying both patches. The reference base for these patches is upstream tag `dsh-v0.2.1-alpha.1`. Use `git apply --check` against the intended checkout before applying either patch, since later versions can change the same source locations.
 
 ## `desktop-webgpu.patch`
 

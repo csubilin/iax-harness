@@ -2,6 +2,9 @@
  * Guarantee tests for the tool-schema catalog generator (`scripts/gen-tool-catalog.ts`).
  */
 
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import ScheduleService from '@deepseek-ai/dsh-schedule'
 import {
@@ -130,6 +133,19 @@ describe('gen-tool-catalog assertManifestComplete', () => {
     // is unlisted, so the guard must fire and name them.
     expect(() => { assertManifestComplete([]) }).toThrow(/not in the boot manifest/)
     expect(() => { assertManifestComplete([]) }).toThrow(/tool-bash/)
+  })
+
+  it('ignores stale build directories while requiring on-disk package manifests', () => {
+    const fixture = mkdtempSync(join(tmpdir(), 'dsh-tool-catalog-'))
+    try {
+      const tool = join(fixture, 'packages', 'core', 'tool-old')
+      mkdirSync(join(tool, 'lib'), { recursive: true })
+      expect(() => { assertManifestComplete([], fixture) }).not.toThrow()
+      writeFileSync(join(tool, 'package.json'), '{}')
+      expect(() => { assertManifestComplete([], fixture) }).toThrow(/tool-old/)
+    } finally {
+      rmSync(fixture, { recursive: true, force: true })
+    }
   })
 })
 

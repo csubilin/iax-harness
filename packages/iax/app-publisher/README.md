@@ -1,8 +1,20 @@
+---
+description: "Package published IAX functions with a domain executable and a local Python runtime."
+kind: "package-bundle"
+---
+
 # AppPublisher — 发布应用
 
 ## Summary
 
-A host-only tool package that publishes a selection of published functions (`.iax/functions` private stores and the shared public store) with a domain's native executable, native DLLs, the algorithm bridge, vendored bindings and a portable Python runtime into a portable desktop app, writes the app descriptor, and on Windows outputs only a per-user installer (`<out>-setup.exe`) by default. The same publisher backs `dsh app publish`, the `iam_app_publish` capability and the sidebar's **App publishing** dialog, so an operator, the model and the browser publish identical bytes. The package is platform-wide: Mining publishes around `IamMining`, Architecture around `IaaArchitecture`, Civil around `IacCivil`, and Drawing around `IaxDrawing`.
+Publish selected IAX functions with the domain executable, native libraries, and a portable Python runtime. The publisher writes an app descriptor and produces a per-user installer by default on Windows. Use the same publisher from `dsh app publish`, `iam_app_publish`, or the sidebar’s **App publishing** dialog. Choose a Mining, Architecture, Civil, or Drawing executable for the destination app.
+
+## Table of Contents
+
+- [Command line](#命令行)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
 
 ## 概览
 
@@ -124,3 +136,8 @@ node --test packages/iax/iam/tests/app-publisher.test.mjs
 - **The desktop app format is shared across domains.** Mining (`IamMining`), Architecture (`IaaArchitecture`), Civil (`IacCivil`) and Drawing (`IaxDrawing`) ship the same `bridge.py`, workflow manifest and portable Python runtime; Architecture and Civil travel with `IaxDrawing` for `.iaxp` results, while mining/drawing remain a pair.
 - **Publishing is a file copy plus a Windows installer.** On Windows the installer is the only default output; the installer is per-user, unsigned, and installs the published folder as-is; it does not sign, upgrade another published app, or change the user's existing default handler for an extension owned by another program. Removing `System::Call` means file-association changes rely on the shell noticing registry updates rather than an immediate `SHChangeNotify` broadcast.
 - **The output is confined to the session workspace.** The root, `.git`, `.iax` and `.agents` are never replaceable, and a caller cannot opt out of that rule.
+
+<a id="dev-note"></a>
+### Dev Note
+
+The same publisher serves the command, model tool, and sidebar dialog.

@@ -77,6 +77,9 @@ export function apply(ctx: Context, config: FrozenFunctionConfig = {}): void {
   let llm: SuggestionLlm | undefined
   let catalogRequest: Promise<ModelCatalog | undefined> | undefined
   const resolveRuntime = async (sessionId?: string): Promise<{ status: RuntimeStatus; route?: ModelRoute }> => {
+    if (config.allowModelAssistance === false) {
+      return { status: { aiAvailable: false, mode: 'offline', unavailableCapabilities: ['skill'], aiReason: 'model-assistance-disabled' } }
+    }
     const controller = modelController
     let catalog: ModelCatalog | undefined
     if (controller !== undefined) {

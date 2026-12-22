@@ -65,6 +65,8 @@ function canonicalManifest(manifest: Record<string, unknown>): Record<string, un
 }
 
 export interface FrozenFunctionConfig extends WorkflowRunConfig {
+  /** Offer model-assisted parameter completion and workflow features in the function dialog. */
+  allowModelAssistance?: boolean
   /** Where public functions live; else `$IAX_FUNCTIONS_DIR`, else `<home>/iax/functions`. */
   publicRoot?: string
   /** Last-resort workspace when the session probe and a call argument name none. */

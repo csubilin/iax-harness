@@ -106,7 +106,7 @@ Tool-schema providers are evaluated per assembly and contribute the model-visibl
 
 ### Suppress runtime context
 
-`suppressRuntimeContext()` removes optional dynamic context for the calling scope without disabling the owning services. Contributions marked `required` remain visible. Multiple suppressors compose; optional context returns when none remains.
+`suppressRuntimeContext()` hides optional dynamic context for the calling scope. Pass `{ includeRequired: true }` to hide required registrations and assembly contributions as well. Suppression applies at assembly and refresh without disabling the services that own the facts. Each contribution becomes visible when the last suppressor covering it is disposed.
 
 -----
 

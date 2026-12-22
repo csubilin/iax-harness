@@ -1,6 +1,6 @@
 /* oxlint-disable typescript/no-unsafe-assignment -- Vitest asymmetric matchers are typed as any. */
 
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, readdirSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -125,6 +125,64 @@ async function nextFrame(
 }
 
 describe('WorkspaceController commands', () => {
+  it('uses an explicit opt-in to create a starter and preserves later edits on repeated adoption', async () => {
+    const { controller, root } = await harness()
+    const path = stageDir(root, 'starter')
+    const original = await controller.create({ path })
+    expect(readdirSync(path)).toEqual([])
+
+    await expect(controller.create({ path, initializeInstructions: true })).resolves.toEqual({
+      created: false, workspace: original.workspace,
+    })
+    const instructions = join(path, 'AGENTS.md')
+    expect(readFileSync(instructions, 'utf8')).toContain('## Run and verify\n')
+    writeFileSync(instructions, '# Edited instructions\n')
+    await controller.create({ path, initializeInstructions: true })
+    expect(readFileSync(instructions, 'utf8')).toBe('# Edited instructions\n')
+    expect(readdirSync(path)).toEqual(['AGENTS.md'])
+  })
+
+  it('leaves conventional instruction entries alone when adopting a directory', async () => {
+    const { controller, root } = await harness()
+    const path = stageDir(root, 'has-instructions')
+    writeFileSync(join(path, 'CLAUDE.local.md'), '# Local instructions\n')
+    await expect(controller.create({ path, initializeInstructions: true })).resolves.toMatchObject({ created: true })
+    expect(readdirSync(path)).toEqual(['CLAUDE.local.md'])
+  })
+
+  it('retains the registration and allows a retry if the directory disappears before setup', async () => {
+    const { controller, ctx, root } = await harness()
+    const path = stageDir(root, 'vanished')
+    const create = ctx.workspaceRegistry.create.bind(ctx.workspaceRegistry)
+    vi.spyOn(ctx.workspaceRegistry, 'create').mockImplementationOnce(async (directory) => {
+      const workspace = await create(directory)
+      rmdirSync(path)
+      return workspace
+    })
+    await expect(controller.create({ path, initializeInstructions: true })).rejects.toMatchObject({
+      code: 'workspace/instructions-failed',
+      details: { path },
+    })
+    const workspace = ctx.workspaceRegistry.list()[0]
+    expect(workspace?.path).toBe(path)
+    mkdirSync(path)
+    await expect(controller.create({ path, initializeInstructions: true })).resolves.toMatchObject({
+      created: false, workspace: { workspaceId: workspace?.id },
+    })
+    expect(readdirSync(path)).toEqual(['AGENTS.md'])
+  })
+
+  it('refuses to create project instructions for a non-owner before registering the directory', async () => {
+    const { ctx, root } = await harness()
+    const path = stageDir(root, 'guest')
+    const guest = followerContext(ctx, { kind: 'test-guest', guest: 'reader' })
+    expect(() => guest.workspaceController.create({ path, initializeInstructions: true })).toThrow(
+      expect.objectContaining({ code: 'workspace/instructions-denied' }),
+    )
+    expect(ctx.workspaceRegistry.list()).toEqual([])
+    expect(readdirSync(path)).toEqual([])
+  })
+
   it('serializes concurrent path adoption and preserves an existing title', async () => {
     const { controller, root } = await harness()
     const path = stageDir(root, 'alpha')

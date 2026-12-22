@@ -60,6 +60,7 @@ test('the IAX packages ship every Python file and data tree their halves run', (
     ['capability-forge', ['python/capability.py', 'templates', 'schemas']],
     ['app-publisher', ['functions/**/*.py', 'functions/**/manifest.json']],
     ['algorithm-catalog', ['python/bridge.py']],
+    ['algorithm-bridge', ['python/bridge.py', 'python/geometry_jobs.py']],
   ]
   for (const [packageName, entries] of expected) {
     const pkg = JSON.parse(readFileSync(join(packageRoot(packageName), 'package.json'), 'utf8'))

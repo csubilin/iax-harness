@@ -28,6 +28,11 @@ The controller injects `remoteAccess` and registers the `workspace` resource kin
 
 The Client entry provides `ClientWorkspaceModel` and `createWorkspaceStateStream()`. The model owns Workspace rows, registry order, archived and pinned Session identities, unary mutation echoes, and stream/unary race resolution. A newer Host row wins by `updatedAt`; a committed stream order outranks an older unary response; a removed Workspace id cannot be resurrected by delayed data. Pin snapshots change only when their identities or order change. The package exposes framework-neutral snapshots and subscriptions, leaving navigation policy and React hooks to the UI owner. `WorkspaceController.archiveSession(sessionId, { stopActivity })` throws `WorkspaceArchiveError` with the Host's `rpcError`, so a surface can tell the running-work refusal from a missing Session or a carrier fault and offer to stop the work. `archiveAllSessions(workspaceId)` resolves the newly archived ids and throws the same error class for its `workspace/sessions-active` refusal.
 
+<a id="starter-project-instructions"></a>
+### Starter project instructions
+
+The Host owner can pass `initializeInstructions: true` to `workspace.create` to create a starter `AGENTS.md` in the registered directory. Preparation runs after registration and can be retried when reusing a Workspace. When the selected directory already has an `AGENTS.md`, `CLAUDE.md`, `AGENTS.local.md`, or `CLAUDE.local.md` entry, the controller leaves it in place and skips creation. If file preparation fails, the call returns `workspace/instructions-failed` and the registration remains available. Other Remote callers receive `workspace/instructions-denied` before registration when they request the starter.
+
 <a id="first-use-workspace"></a>
 ### First-use Workspace
 
@@ -50,11 +55,11 @@ Documents lookup holds the registry mutation queue, so other Workspace mutations
 <a id="model-experience"></a>
 ## Model Experience
 
-None, as Workspace organization is browser and Host control state and registers no prompt, tool, or session event.
+None, as loading `AGENTS.md` for an Agent belongs to the [project instruction provider](../../context/agent-instructions/README.md#use-this-package).
 
 #### KV Cache effect
 
-No direct effect; Workspace mutations do not alter model requests.
+No direct effect from Workspace registration. The project instruction provider owns request changes when a file is loaded.
 
 ## Known Limitations and Deferred Work
 

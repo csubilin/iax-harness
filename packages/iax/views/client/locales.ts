@@ -73,6 +73,7 @@ export const zh = {
   askedLearning: '学习请求已提交，请在会话中查看结果',
   refusalNoOperations: '暂无可学习的操作，请先在视图中进行一次业务演示',
   refusalLearningUnavailable: '当前文档无法保存业务参考，请在有工作区的会话中打开文档后重试',
+  refusalProtectedViewAnalysis: '数据保护模式下，请在本地视图检查详情，或使用“学习近期操作”',
   learningEventsPending: '部分操作仍在上报，请稍后重试',
   wakeFailed: '无法通知智能体：{reason}',
 
@@ -179,6 +180,7 @@ export const en = {
   askedLearning: 'Learning requested. Check the conversation for the result.',
   refusalNoOperations: 'Perform a demonstration in the view before requesting analysis.',
   refusalLearningUnavailable: 'Open the document in a session with a workspace and try again.',
+  refusalProtectedViewAnalysis: 'Inspect details in the local view, or use Learn recent operations in protected mode.',
   learningEventsPending: 'Some operations are still being sent. Try again shortly.',
   wakeFailed: 'The agent could not be notified: {reason}',
 
@@ -245,6 +247,7 @@ const HOST_REASON_KEYS: Record<HostReason, keyof typeof zh> = {
   noAgent: 'refusalNoAgent',
   noOperations: 'refusalNoOperations',
   learningUnavailable: 'refusalLearningUnavailable',
+  protectedViewAnalysis: 'refusalProtectedViewAnalysis',
 }
 
 /** What the host said, when it is a refusal this build has words for. */

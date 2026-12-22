@@ -1251,7 +1251,7 @@ export function createDrawingDescriptionTool(config: ImportPluginConfig): RawToo
         },
         limit: { type: 'integer', description: 'Entity page size, from 1 to 5000. Defaults to 1000.' },
         after_handle: { type: 'string', description: 'Continue after page.next_after_handle, including its block instance path.' },
-        document_digest: { type: 'string', description: 'Required with after_handle: copy the same source previous page token verbatim. Scoped to source and font environment; use origin_digest for loaded-file provenance.' },
+        document_digest: { type: 'string', description: 'Required with after_handle: copy the same source previous page token verbatim. Scoped to source and font environment; use origin_digest for the loaded-file identity.' },
         selection_version: { type: 'integer', description: 'For selection pagination, copy the nonnegative selection_version from the previous page.' },
         expand_blocks: { type: 'boolean', default: true, description: 'Recursively expand block references with instance transforms.' },
         max_bytes: { type: 'integer', description: 'Maximum JSON bytes per page, from 4096 to 67108864. Defaults to 4 MiB.' },

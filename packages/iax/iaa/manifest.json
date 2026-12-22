@@ -10,7 +10,7 @@
     "lives in IAX/IAA/, and the plugin that exposes it lives here.",
     "",
     "kind is the extension point a package attaches to, not the business domain",
-    "it serves. provenance says who supplies it and therefore where its source",
+    "it serves. package_source says who supplies it and therefore where its source",
     "lives. status distinguishes what runs today from what has a reserved place."
   ],
   "kinds": {
@@ -23,7 +23,7 @@
       "name": "@deepseek-ai/iaa-architecture",
       "directory": "architecture",
       "kind": "tool",
-      "provenance": "builtin",
+      "package_source": "builtin",
       "status": "active",
       "answersFor": [
         "iaa_describe",
@@ -58,7 +58,7 @@
       "name": "@deepseek-ai/iaa-algorithm-bridge",
       "directory": "algorithm-bridge",
       "kind": "tool",
-      "provenance": "builtin",
+      "package_source": "builtin",
       "status": "active",
       "answersFor": [
         "iaa_algorithm_search",
@@ -84,7 +84,7 @@
       "name": "@deepseek-ai/iaa-views",
       "directory": "views",
       "kind": "view",
-      "provenance": "builtin",
+      "package_source": "builtin",
       "status": "active",
       "answersFor": [
         ".iaa",

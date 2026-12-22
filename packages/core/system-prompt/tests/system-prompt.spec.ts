@@ -57,6 +57,27 @@ describe('SystemPrompt', () => {
       await ctx.fiber.dispose()
     }
   })
+  it('omits required runtime facts during assembly and refresh when all context is suppressed', async () => {
+    const ctx = new Context()
+    try {
+      await ctx.plugin(PersistedSessionDataService)
+      await ctx.plugin(SessionProjectionRegistry)
+      await ctx.plugin(SystemPrompt)
+      ctx.systemPrompt.context({ name: 'directory', order: 0, required: true, text: 'Directory: /project' })
+      ctx.on('system-prompt/assemble', async (assembly, _context, next) => {
+        assembly.contexts.push({ name: 'injected', text: 'another path' })
+        return next()
+      })
+      const original = await ctx.systemPrompt.assemble()
+      const dispose = ctx.systemPrompt.suppressRuntimeContext({ includeRequired: true })
+      expect(ctx.systemPrompt.refreshContext(original).contexts).toEqual([])
+      expect((await ctx.systemPrompt.assemble()).contexts).toEqual([])
+      dispose()
+      expect((await ctx.systemPrompt.assemble()).contexts).toEqual(original.contexts)
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
   it('refreshes registered context without reassembling accepted sections, schemas, variables, or expert additions', async () => {
     const ctx = new Context()
     try {

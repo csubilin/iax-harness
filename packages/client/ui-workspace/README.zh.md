@@ -129,6 +129,8 @@ Session 行可通过 Tab 聚焦，使用不带修饰键的 Enter 或空格打开
 
 每个注册各自声明一个**目录流子 slot**（`single` kind：`conversation.hero.workspace.directoryFlow`／`sidebar.workspaces.directoryFlow`），`workspace.picker` Factory 则声明 `workspace.picker.directoryFlow`；组合的选择器包 client half 向这三处填入其选取交互——`-native` 后端的无渲染 OS 选择器驱动，`-browse` 组合下则是应用内浏览对话框。平铺显示的**添加工作区…** 操作仅在当前界面的 slot 被占用时渲染；slot 为空意味着该组合没有目录选择能力。侧栏的添加工作区操作保留已有空白 Session 及其草稿。本包持有触发与接纳：占用方通过 slot 的属主交互约定（`open`/`busy`/`onPicked`/`onCancel`/`onError`）每次打开上报一个所选路径，owner 通过对象层接纳它，并等待 Workspace 列表投影刷新后才选中已提交的 Workspace。
 
+[应用内目录选择器](../ui-directory-picker-browse/README.zh.md#use-this-package)在自身对话框里提供创建项目指令模板的选项。[原生选择器](../ui-directory-picker-native/README.zh.md#use-this-package)上报所选路径以供确认，工作区流程在系统对话框关闭后提供同一个默认不勾选的选项。属主在创建工作区时转发所选选项，完成准备后再选中工作区。
+
 <a id="header-actions"></a>
 ### 区头 action
 

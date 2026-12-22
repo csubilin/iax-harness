@@ -3,6 +3,8 @@ import {
   algorithmDescribeTool,
   algorithmRunTool,
   algorithmSearchTool,
+  createGeometryJobRunner,
+  geometryJobTool,
   mineDescribeTool,
   type BridgePluginConfig,
   type RawToolDefinition,
@@ -38,13 +40,47 @@ export const inject = ['tools']
  */
 export function apply(ctx: Context, config: BridgePluginConfig = {}): void {
   const currentWorkspace = installWorkspaceProbe(ctx)
+  const runGeometry = createGeometryJobRunner(config, currentWorkspace)
+  // Views publishes this marker in protected profiles; algorithm tools then
+  // return compact, bounded catalog and result digests.
+  const protectedModel = (): boolean => typeof ctx.get === 'function' && ctx.get('iaxModelProtection') !== undefined
   const definitions: RawToolDefinition[] = [
-    algorithmSearchTool(config, currentWorkspace),
-    algorithmDescribeTool(config, currentWorkspace),
-    algorithmRunTool(config, currentWorkspace),
+    algorithmSearchTool(config, currentWorkspace, protectedModel),
+    algorithmDescribeTool(config, currentWorkspace, protectedModel),
+    algorithmRunTool(config, currentWorkspace, protectedModel),
     mineDescribeTool(config, currentWorkspace),
+    geometryJobTool(runGeometry),
   ]
   for (const definition of definitions) {
     ctx.tools.register(definition)
   }
+  ctx.inject?.(['commands'], (scope) => {
+    const { commands } = scope as {
+      commands?: {
+        register(command: {
+          name: string
+          description: string
+          input: { hint: string }
+          handler(invocation: { agent: unknown; rawInput: string; signal: AbortSignal }): Promise<{ kind: 'success' | 'error'; text: string }>
+        }): () => void
+      }
+    }
+    if (commands === undefined) return
+    scope.effect(() => commands.register({
+      name: 'iax-geometry',
+      description: 'Run a local geometry job without calling a model',
+      input: { hint: '<contour-reconstruction | mesh-check>' },
+      async handler({ agent, rawInput, signal }) {
+        const operation = rawInput.trim()
+        if (operation !== 'contour-reconstruction' && operation !== 'mesh-check')
+          return { kind: 'error', text: 'Use /iax-geometry contour-reconstruction or /iax-geometry mesh-check.' }
+        const result = await runGeometry(operation, { agent, signal })
+        if (result.run_id === undefined)
+          return { kind: 'error', text: 'The local geometry runner or workspace is unavailable.' }
+        const kind = result.status === 'complete' || result.status === 'findings' || result.status === 'partial'
+          ? 'success' : 'error'
+        return { kind, text: `${result.status}. Open .iax/geometry-results/${result.run_id}/report.json in the workspace.` }
+      },
+    }))
+  })
 }

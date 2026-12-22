@@ -1552,7 +1552,7 @@ describe('freeze', () => {
     assert.match(text, /generated_by: "iam-capability-forge"/)
     assert.match(text, /iam_workflow_run/)
     for (const heading of ['## 调用 / How to run', '## 输入 / Inputs', '## 步骤 / Steps',
-      '## 结果 / Result', '## 归因 / Provenance']) {
+      '## 结果 / Result', '## 归因 / Capability identity']) {
       assert.ok(text.includes(heading), `the skill is missing ${heading}`)
     }
     // The manifest's human text keeps its own language (the fill helper writes

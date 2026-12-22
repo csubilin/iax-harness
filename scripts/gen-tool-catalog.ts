@@ -823,9 +823,10 @@ export type ToolCatalog = CatalogPackage[]
  */
 export function assertManifestComplete(packages: ToolPackage[] = TOOL_PACKAGES, scanRoot: string = root): void {
   // Native execution owns no tool definitions; PTC contributes run_code.
-  const onDisk = globSync('packages/*/tool-*', { cwd: scanRoot })
+  const onDisk = globSync('packages/*/tool-*/package.json', { cwd: scanRoot })
+    .map(path => dirname(path))
     .filter(path => basename(dirname(path)) !== 'test-support')
-    .map(p => basename(p))
+    .map(path => basename(path))
     .filter(dir => dir !== 'tool-registry-native').sort()
   const listed = new Set(packages.map(p => p.dir))
   const missing = onDisk.filter(dir => !listed.has(dir))

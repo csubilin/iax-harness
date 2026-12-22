@@ -61,7 +61,7 @@ function forward(
  * @returns the selected provider's Factory occurrence.
  */
 export function DirectoryFlow({
-  renderFactorySlot, surface, open, busy, onPicked, onCancel, onError,
+  renderFactorySlot, surface, open, busy, onPicked, onPickedForConfirmation, onCancel, onError,
 }: FactoryComponentPropsOf<'directory.browser'>): ReactNode {
-  return forward(renderFactorySlot, surface, { open, busy, onPicked, onCancel, onError })
+  return forward(renderFactorySlot, surface, { open, busy, onPicked, onPickedForConfirmation, onCancel, onError })
 }

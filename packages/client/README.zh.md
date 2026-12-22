@@ -65,6 +65,8 @@ kind: "package-group"
 | [`ui-conversation/`](ui-conversation/README.zh.md) | 展示当前对话及其输入界面 | — |
 | [`ui-chat/`](ui-chat/README.zh.md) | 投影并渲染 Chat 对话 target | — |
 | [`ui-approval/`](ui-approval/README.zh.md) | 展示批准请求并返回用户决策 | — |
+| [`ui-algorithm-insights/`](ui-algorithm-insights/README.zh.md) | 提供算法上报设置和工具卡片操作 | — |
+| [`ui-platform-insights/`](ui-platform-insights/README.zh.md) | 在运营控制台显示算法报告和审核操作 | — |
 | [`ui-tool/`](ui-tool/README.zh.md) | 编排工具调用树与按工具键控的视图 | — |
 | [`ui-goal/`](ui-goal/README.zh.md) | 展示与管理当前目标 | — |
 | [`ui-trajectory/`](ui-trajectory/README.zh.md) | 提供 agent（智能体）活动的其他视图 | — |

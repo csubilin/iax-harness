@@ -55,6 +55,12 @@ describe('concrete terminology policy', () => {
   it('excludes vendored sources and frozen Agent Notes', () => {
     expect(findConcreteTermViolations(`vendor/example/${blockedTerm}.ts`, blockedTerm)).toEqual([])
     expect(findConcreteTermViolations(
+      'packages/iax/iam/mining-repository/python/vendor/iam/plot.py', blockedTerm,
+    )).toEqual([])
+    expect(findConcreteTermViolations(
+      'packages/iax/iam/mining-repository/python/bridge.py', blockedTerm,
+    )).toEqual([{ file: 'packages/iax/iam/mining-repository/python/bridge.py', line: 1 }])
+    expect(findConcreteTermViolations(
       `.agents/notes/archived/process/${blockedTerm}.md`,
       blockedTerm,
     )).toEqual([])

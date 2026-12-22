@@ -18,7 +18,7 @@ export type DirectoryFlowOutletProps =
  * @returns the unified Factory occurrence, or nothing while no selection is registered.
  */
 export function DirectoryFlowOutlet({
-  open, busy, onPicked, onCancel, onError, renderFactorySlot,
+  open, busy, onPicked, onPickedForConfirmation, onCancel, onError, renderFactorySlot,
 }: DirectoryFlowOutletProps): ReactNode {
-  return renderFactorySlot('directory.browser', { open, busy, onPicked, onCancel, onError }, { fallback: null })
+  return renderFactorySlot('directory.browser', { open, busy, onPicked, onPickedForConfirmation, onCancel, onError }, { fallback: null })
 }

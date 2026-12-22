@@ -17,7 +17,8 @@ function pnpm(args: readonly string[], env: NodeJS.ProcessEnv): void {
 
 /** The package scripts require the Node floor the engine field declares. */
 function requireNodeFloor(): void {
-  const engines = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).engines?.node as string | undefined
+  const manifest = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { engines?: { node?: string } }
+  const engines = manifest.engines?.node
   const [major = 0, minor = 0, patch = 0] = process.versions.node.split('.').map(Number)
   // shortcut: only the ^24.22.3 || >=26.13.1 range the repository declares.
   const supported = major >= 26 && (major > 26 || minor > 13 || (minor === 13 && patch >= 1))

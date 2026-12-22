@@ -12,7 +12,7 @@
     "Mining/, IAX/IAM/ and packages/iax/iam.",
     "",
     "kind is the extension point a package attaches to, not the business domain",
-    "it serves. provenance says who supplies it and therefore where its source",
+    "it serves. package_source says who supplies it and therefore where its source",
     "lives: a builtin package ships with the product from this directory, a",
     "workspace package is formed during use and lives in the user's workspace,",
     "a third-party package arrives from a registry. status distinguishes what",
@@ -32,7 +32,7 @@
       "name": "@deepseek-ai/iac-alignment",
       "directory": "alignment",
       "kind": "tool",
-      "provenance": "builtin",
+      "package_source": "builtin",
       "status": "active",
       "answersFor": [
         "iac_alignment_evaluate",
@@ -97,7 +97,7 @@
       "name": "@deepseek-ai/iac-algorithm-bridge",
       "directory": "algorithm-bridge",
       "kind": "tool",
-      "provenance": "builtin",
+      "package_source": "builtin",
       "status": "active",
       "answersFor": [
         "iac_algorithm_search",
@@ -123,7 +123,7 @@
       "name": "@deepseek-ai/iac-views",
       "directory": "views",
       "kind": "view",
-      "provenance": "builtin",
+      "package_source": "builtin",
       "status": "active",
       "answersFor": [
         ".iac",

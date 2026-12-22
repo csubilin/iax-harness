@@ -10,7 +10,8 @@
   },
   "files": [
     "src/index.js",
-    "cordis.patch.yml"
+    "cordis.patch.yml",
+    "model-protection.patch.yml"
   ],
   "dependencies": {
     "@deepseek-ai/iax-brand": "workspace:*",

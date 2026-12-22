@@ -19,8 +19,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotFactoryMap {
     /**
      * Native picking interaction. Renderless: each rising `open` drives one
-     * local desktop or Host OS chooser and reports exactly one outcome through
-     * `onPicked`, `onCancel`, or `onError`. Input props are the owner
+     * local desktop or Host OS chooser. A picked path goes to the owner's
+     * confirmation callback when available, otherwise to `onPicked`. Input props are the owner
      * conversation of a directory-flow hole.
      */
     'directory.browser.native': {

@@ -217,6 +217,29 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-agent-tool-presentation -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-algorithm-insights -->
+<a id="deepseek-aidsh-algorithm-insights"></a>
+
+## `@deepseek-ai/dsh-algorithm-insights`
+
+- `inject`: `tools` · `commands`
+- `source`: [`packages/insights/reporter/src/index.ts`](../packages/insights/reporter/src/index.ts)
+
+```ts config-catalog
+/** Reporter configuration; all fields have safe local defaults. */
+export interface Config {
+  /** Ingest base URL, such as `https://insights.example.com/insights/v1`; empty disables delivery. */
+  endpoint?: string
+  /** Whether consented uploads and aggregate signals may use the network. */
+  enabled?: boolean
+  /** Whether content-free gap/failure events may be queued for upload. */
+  aggregateSignals?: boolean
+  /** Largest single attachment or attachment total, in bytes. */
+  maxAttachmentBytes?: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-algorithm-insights -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-api-gateway -->
 <a id="deepseek-aidsh-api-gateway"></a>
 
@@ -3901,6 +3924,53 @@ export interface PlanModeConfig {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-plan-mode -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-platform-insights -->
+<a id="deepseek-aidsh-platform-insights"></a>
+
+## `@deepseek-ai/dsh-platform-insights`
+
+- `inject`: `webServer`
+- `source`: [`packages/insights/server/src/index.ts`](../packages/insights/server/src/index.ts)
+
+```ts config-catalog
+/** Server configuration; every field has a local default. */
+export interface Config {
+  /** Database file; empty selects `<DSH_HOME>/platform-insights/insights.sqlite`. */
+  database?: string
+  /** Directory for future attachment storage. */
+  filesDir?: string
+  /** Environment variable holding the write-only ingest token. */
+  ingestTokenEnv?: string
+  /** Environment variable holding the admin token. */
+  adminTokenEnv?: string
+  /** Distinct anonymous users required before a demand opens. */
+  demandDistinctUsers?: number
+  /** Rolling window, in days, for the distinct-user count. */
+  demandWindowDays?: number
+  /** Days to retain raw outcomes and reports. */
+  retentionDays?: number
+  /** Largest uploaded report attachment or submission file, in bytes. */
+  maxFileBytes?: number
+  /** Largest complete submission, in bytes. */
+  maxSubmissionBytes?: number
+  /** Fixed-window ingest request ceiling per minute. */
+  ingestRequestsPerMinute?: number
+  /** Fixed-window admin request ceiling per minute. */
+  adminRequestsPerMinute?: number
+  /** Webhook notified once for each new open demand or error cluster. */
+  notificationWebhook?: string
+  /** GitHub repository owner for optional issue creation. */
+  githubOwner?: string
+  /** GitHub repository name for optional issue creation. */
+  githubRepo?: string
+  /** Environment variable holding the GitHub token. */
+  githubTokenEnv?: string
+  /** Comma-separated labels applied to created issues. */
+  githubLabels?: string
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-platform-insights -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-plugin-manager -->
 <a id="deepseek-aidsh-plugin-manager"></a>
 
@@ -6605,6 +6675,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@deepseek-ai/dsh-client-ui-action-cards` | — | [`packages/client/ui-action-cards/src/index.ts`](../packages/client/ui-action-cards/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-agent-preset` | — | [`packages/client/ui-agent-preset/src/index.ts`](../packages/client/ui-agent-preset/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-agent-team` | — | [`packages/client/ui-agent-team/src/index.ts`](../packages/client/ui-agent-team/src/index.ts) |
+| `@deepseek-ai/dsh-client-ui-algorithm-insights` | — | [`packages/client/ui-algorithm-insights/src/index.ts`](../packages/client/ui-algorithm-insights/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-approval` | — | [`packages/client/ui-approval/src/index.ts`](../packages/client/ui-approval/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-attachment` | — | [`packages/client/ui-attachment/src/index.ts`](../packages/client/ui-attachment/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-brand-official` | — | [`packages/client/ui-brand-official/src/index.ts`](../packages/client/ui-brand-official/src/index.ts) |
@@ -6633,6 +6704,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@deepseek-ai/dsh-client-ui-open-in-app` | — | [`packages/client/ui-open-in-app/src/index.ts`](../packages/client/ui-open-in-app/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-permission-presets` | — | [`packages/client/ui-permission-presets/src/index.ts`](../packages/client/ui-permission-presets/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-plan` | — | [`packages/client/ui-plan/src/index.ts`](../packages/client/ui-plan/src/index.ts) |
+| `@deepseek-ai/dsh-client-ui-platform-insights` | — | [`packages/client/ui-platform-insights/src/index.ts`](../packages/client/ui-platform-insights/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-plugin-market` | — | [`packages/client/ui-plugin-market/src/index.ts`](../packages/client/ui-plugin-market/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-plugin-recommendations` | — | [`packages/client/ui-plugin-recommendations/src/index.ts`](../packages/client/ui-plugin-recommendations/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-primitives` | — | [`packages/client/ui-primitives/src/index.js`](../packages/client/ui-primitives/src/index.js) |
@@ -6793,6 +6865,7 @@ Imported as libraries by other packages; a `cordis.yml` cannot load them.
 | `@deepseek-ai/dsh-host-environment` | — | [`packages/telemetry/host-environment/src/index.ts`](../packages/telemetry/host-environment/src/index.ts) |
 | `@deepseek-ai/dsh-http-proxy` | — | [`packages/util/http-proxy/src/index.ts`](../packages/util/http-proxy/src/index.ts) |
 | `@deepseek-ai/dsh-im-bundle` | — | [`packages/experimental/im-bundle/src/index.ts`](../packages/experimental/im-bundle/src/index.ts) |
+| `@deepseek-ai/dsh-insights-protocol` | — | [`packages/insights/protocol/src/index.ts`](../packages/insights/protocol/src/index.ts) |
 | `@deepseek-ai/dsh-launch-environment` | — | [`packages/util/launch-environment/src/index.ts`](../packages/util/launch-environment/src/index.ts) |
 | `@deepseek-ai/dsh-lazy-require` | — | [`packages/util/lazy-require/src/index.ts`](../packages/util/lazy-require/src/index.ts) |
 | `@deepseek-ai/dsh-llm-deepseek` | — | [`packages/llm/llm-deepseek/src/index.ts`](../packages/llm/llm-deepseek/src/index.ts) |
@@ -6844,5 +6917,6 @@ Imported as libraries by other packages; a `cordis.yml` cannot load them.
 | `@deepseek-ai/iaa-architecture-workspace` | — | [`packages/bundle/iaa/src/index.js`](../packages/bundle/iaa/src/index.js) |
 | `@deepseek-ai/iac-civil-workspace` | — | [`packages/bundle/iac/src/index.js`](../packages/bundle/iac/src/index.js) |
 | `@deepseek-ai/iam-mining-workspace` | — | [`packages/bundle/iam/src/index.js`](../packages/bundle/iam/src/index.js) |
+| `@deepseek-ai/iax-platform-admin-workspace` | — | [`packages/bundle/iax-platform-admin/src/index.ts`](../packages/bundle/iax-platform-admin/src/index.ts) |
 | `@deepseek-ai/iax-platform-workspace` | — | [`packages/bundle/iax/src/index.js`](../packages/bundle/iax/src/index.js) |
 <!-- END GENERATED config-catalog:library -->

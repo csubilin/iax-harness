@@ -10,11 +10,11 @@ after(cleanup)
 const repository = await loadToolHost('mining-repository')
 const { apply } = repository.index
 
-const PROJECT = 'D:/dev/MiningFlatform/workspace/test1.iam'
-const STORE = 'D:/dev/MiningFlatform/workspace/test2.iamh'
+const PROJECT = 'D:/dev/Flatform/workspace/test1.iam'
+const STORE = 'D:/dev/Flatform/workspace/test2.iamh'
 const OREBODY = 'merge-1-dimine-36-entity-0'
 const PLATFORM = existsSync(PROJECT)
-const SKIP = 'needs the built platform and D:/dev/MiningFlatform/workspace/test1.iam'
+const SKIP = 'needs the built platform and D:/dev/Flatform/workspace/test1.iam'
 
 function mount(config = {}, workingDirectory, carrier) {
   const tools = fakeTools()
@@ -68,7 +68,7 @@ const PROBE = {
 
 describe('the write door: what is decided before anything runs', () => {
   test('an edit that names nothing to change is refused, and says so about the argument', async () => {
-    const tools = mount({}, 'D:/dev/MiningFlatform/workspace')
+    const tools = mount({}, 'D:/dev/Flatform/workspace')
     const { value } = await call(tools, 'iam_mine_edit', { project: 'test1.iam' })
     assert.equal(value.ok, false)
     assert.match(String(value.refused), /put.*attach.*erase/)
@@ -96,7 +96,7 @@ describe('the write door: what is decided before anything runs', () => {
     // model rather than a constraint on the call, so the refusal has to exist;
     // this one arrives as a thrown tool error because the caller's DESCRIPTION
     // is wrong, which is the same class as a missing required argument.
-    const tools = mount({}, 'D:/dev/MiningFlatform/workspace')
+    const tools = mount({}, 'D:/dev/Flatform/workspace')
     const definition = tools.registered.get('iam_mine_edit')
     await assert.rejects(
       () => definition.execute({ project: 'test1.iam', erase: [{ type: 'frame', id: 'f-1' }] }, exec()),
@@ -241,7 +241,7 @@ describe('a document can be read before it is published', () => {
     })
 
   test('a document that is not there is refused by name', async () => {
-    const tools = mount({}, 'D:/dev/MiningFlatform/workspace')
+    const tools = mount({}, 'D:/dev/Flatform/workspace')
     const { value } = await call(tools, 'iam_mine_document', { document: 'no-such.iaxd' })
     assert.equal(value.ok, false)
     assert.match(String(value.refused), /no such document/)

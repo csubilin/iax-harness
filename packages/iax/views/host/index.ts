@@ -3,6 +3,9 @@ import { createReadStream, promises as fs } from 'node:fs'
 import { extname, join, normalize, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { Context } from '@deepseek-ai/cordis'
+import { HarnessError } from '@deepseek-ai/dsh-error'
+import type {} from '@deepseek-ai/dsh-agent'
 
 import {
   basenameOf,
@@ -29,7 +32,8 @@ import { NativeEditorBridge } from './native.js'
 import { unsavedCount, viewRecentEditsTool, viewSelectionTool } from './tools.js'
 import { drawingDomain, pdfDomain, type ViewDomain } from './domains.js'
 import { BrowserDrawingEntityQueryQueue, parseDrawingEntityQueryParameters } from './drawing-entity-query.js'
-import { ViewBusinessReferences } from './business-references.ts'
+import { VIEW_LEARNING_SOURCE, ViewBusinessReferences, workspaceHasReferences } from './business-references.ts'
+import { applyModelProtection } from './model-protection.ts'
 
 export { drawingDomain, pdfDomain } from './domains.js'
 export type { ViewDomain } from './domains.js'
@@ -37,7 +41,7 @@ export type { ViewDomain } from './domains.js'
 export const name = 'iax-views'
 
 /** The harness service this half needs before it can serve anything. */
-export const inject = ['webServer']
+export const inject = ['webServer', 'tools', 'systemPrompt', 'agents', 'llm']
 
 /**
  * The domain registry this half provides to view packages.
@@ -71,6 +75,12 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
 
 /** What this plugin's patch row may configure for the shared 2D domain. */
 export interface ViewPluginConfig {
+  /** Enforce the IAX provider request and model-tool policy for this profile. */
+  protectModelData?: boolean
+  /** Queue view notices for the next model request in an unprotected Session. */
+  shareViewNotices?: boolean
+  /** Maximum UTF-8 bytes of protected model context, including tool declarations. */
+  maxModelContextBytes?: number
   /** Directory holding the native editor and the modules beside it. */
   nativeBinDir?: string
   /** Directory holding the SHX fonts the native editor resolves through ACAD. */
@@ -92,6 +102,8 @@ interface ViewAgentMessage {
 interface AgentLike {
   inject(message: ViewAgentMessage): void
   followup?(message: ViewAgentMessage): void
+  /** Agent-scoped tool registration, used for the temporary save tool. */
+  ctx?: { tools?: { register: (definition: unknown) => unknown } }
 }
 
 /** The slice of `ctx.agents` this half uses. */
@@ -99,8 +111,7 @@ interface AgentsLike {
   get(id: string): AgentLike | undefined
 }
 
-export function apply(ctx: {
-  effect: (fn: () => (() => void) | void) => (() => void) | void
+export function apply(ctx: Pick<Context, 'on' | 'effect' | 'systemPrompt' | 'tools'> & {
   webServer: { register: (route: unknown) => () => void }
   provide?: (name: string, value: unknown) => void
   inject?: (
@@ -113,6 +124,17 @@ export function apply(ctx: {
     }) => unknown,
   ) => unknown
 }, config: ViewPluginConfig = {}): void {
+  const { protectModelData, shareViewNotices = true, maxModelContextBytes = 24 * 1024 } = config
+  if (protectModelData !== undefined && typeof protectModelData !== 'boolean') {
+    throw new HarnessError('Set iax-views.protectModelData to true or false.', 'IAX_MODEL_CONTEXT_CONFIG_INVALID')
+  }
+  if (typeof shareViewNotices !== 'boolean') {
+    throw new HarnessError('Set iax-views.shareViewNotices to true or false.', 'IAX_MODEL_CONTEXT_CONFIG_INVALID')
+  }
+  if (protectModelData === true) {
+    applyModelProtection(ctx, maxModelContextBytes)
+    ctx.provide?.('iaxModelProtection', { active: true })
+  }
 
   // The three host services every domain reads from. Injected once, not once
   // per domain: they describe the process, not a view. Each is optional because
@@ -151,19 +173,78 @@ export function apply(ctx: {
 
   const businessReferences = new ViewBusinessReferences()
   const sessionRootOf: SessionRootLookup = sessionId => sessions?.get(sessionId)?.header?.cwd
+  const saveTools = new Map<string, () => void>()
+  const findTools = new Map<string, () => void>()
+  const releaseSaveTool = (sessionId: string): void => {
+    const dispose = saveTools.get(sessionId)
+    if (dispose === undefined) return
+    saveTools.delete(sessionId)
+    dispose()
+  }
+  // Protected Sessions see each reference tool only when it can be used: save
+  // while a learning capture is pending, and find once the workspace has drafts.
+  const registerSaveTool = (sessionId: string, agent: AgentLike): boolean => {
+    if (saveTools.has(sessionId)) return true
+    const tools = agent.ctx?.tools
+    if (tools === undefined || typeof tools.register !== 'function') return false
+    const definition = businessReferences.saveTool(sessionRootOf)
+    const execute = definition.execute
+    const dispose = tools.register({
+      ...definition,
+      async execute(args: unknown, exec: Parameters<typeof execute>[1]) {
+        const value = await execute(args, exec)
+        releaseSaveTool(sessionId)
+        if (protectModelData === true) registerFindTool(sessionId, agent)
+        return value
+      },
+    })
+    saveTools.set(sessionId, typeof dispose === 'function' ? dispose : () => {})
+    return true
+  }
+  const registerFindTool = (sessionId: string, agent: AgentLike): boolean => {
+    if (findTools.has(sessionId)) return true
+    const tools = agent.ctx?.tools
+    if (tools === undefined || typeof tools.register !== 'function') return false
+    const dispose = tools.register(businessReferences.findTool(sessionRootOf, true))
+    findTools.set(sessionId, typeof dispose === 'function' ? dispose : () => {})
+    return true
+  }
   let referenceToolsReady = false
   ctx.inject?.(['tools'], (scope) => {
     const registry = scope.tools
     if (registry === undefined) return
-    const disposers = businessReferences.tools(sessionRootOf).map(tool => registry.register(tool))
+    const definitions = protectModelData === true
+      ? []
+      : businessReferences.tools(sessionRootOf, false)
+    const disposers = definitions.map(tool => registry.register(tool))
     referenceToolsReady = true
     return () => {
       referenceToolsReady = false
+      for (const dispose of saveTools.values()) dispose()
+      saveTools.clear()
+      for (const dispose of findTools.values()) dispose()
+      findTools.clear()
       for (const dispose of disposers) {
         if (typeof dispose === 'function') dispose()
       }
     }
   })
+  if (protectModelData === true) {
+    ctx.on('agent/created', async ({ agent }) => {
+      const workspace = sessions?.get(agent.id)?.header?.cwd
+      if (workspace === undefined) return
+      try {
+        if (await workspaceHasReferences(workspace)) registerFindTool(agent.id, agent)
+      } catch (error) {
+        // Draft lookup is optional; an unreadable workspace must not fail Agent creation.
+        process.stderr.write(`[${name}] could not check business references: ${String(error)}\n`)
+      }
+    })
+    ctx.on('agent/disposed', ({ agent }) => {
+      saveTools.delete(agent.id)
+      findTools.delete(agent.id)
+    })
+  }
 
   const registerDomain = (domain: ViewDomain): (() => void) => {
     const DOMAIN = domain.id
@@ -186,7 +267,8 @@ export function apply(ctx: {
      * drawing cannot start a conversation, and the reason the injected text is a
      * summary rather than a dump.
      */
-    const store = new ViewEventStore((state, summary) => {
+    const store = new ViewEventStore(shareViewNotices && protectModelData !== true ? announceToAgent : undefined)
+    function announceToAgent(state: ViewState, summary: string): void {
       const agent = agents?.get(state.sessionId)
       if (agent === undefined) return
       try {
@@ -204,7 +286,7 @@ export function apply(ctx: {
       } catch (error) {
         state.lastError = `无法把视图状态注入会话：${error instanceof Error ? error.message : String(error)}`
       }
-    })
+    }
 
     /**
      * The one place an address becomes a file, with the session lookup bound.
@@ -681,17 +763,24 @@ export function apply(ctx: {
         const capture = businessReferences.capture(state, DOMAIN, file)
         if (capture === null)
           return sendJson(res, 409, { error: 'the editor has reported no operations', code: 'noOperations' })
+        if (protectModelData === true && !registerSaveTool(binding.sessionId, agent)) {
+          businessReferences.discard(capture.id)
+          return sendJson(res, 503, { error: 'business reference tools are unavailable', code: 'learningUnavailable' })
+        }
         try {
           agent.followup({
             id: randomUUID(), role: 'user', content: [{ type: 'text', text: capture.prompt }],
-            source: { kind: 'iam-view', form: 'notice', summary: '学习视图操作' },
+            source: { kind: VIEW_LEARNING_SOURCE, form: 'notice', summary: '学习视图操作' },
           })
         } catch (error) {
           businessReferences.discard(capture.id)
+          if (protectModelData === true) releaseSaveTool(binding.sessionId)
           throw error
         }
         return sendJson(res, 200, { ok: true, request })
       }
+      if (protectModelData === true)
+        return sendJson(res, 403, { error: 'Use the local view or learn recent operations in protected mode.', code: 'protectedViewAnalysis' })
       const prompt = request !== 'edits'
         ? `请分析 IAM 视图中当前选择的对象。先用 ${TOOL_PREFIX}_view_selection 读取完整选择集（必要时按版本和 offset 分页），再结合 ${TOOL_PREFIX}_view_recent_edits 判断这些对象最近是否被修改过，然后给出你的判断。`
         : `请检查 IAM 视图最近的修改。先用 ${TOOL_PREFIX}_view_recent_edits 读取已提交的编辑记录，必要时用 ${TOOL_PREFIX}_view_selection 查看当前选择，并指出其中值得注意或可能出错的地方。`

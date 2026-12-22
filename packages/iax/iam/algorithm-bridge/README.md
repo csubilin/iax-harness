@@ -1,9 +1,34 @@
 # AlgorithmBridge — 算法库的检索面与按 id 运行入口
 
+<a id="local-geometry-jobs"></a>
+
+## 本地几何任务
+
+在工作区创建下表中的任务清单，文件路径使用工作区相对路径。无需把内容粘贴到会话。可以在受保护会话中描述要执行的任务，也可输入表中的命令直接执行。命令通过 Harness 的本地命令注册表运行，不产生模型调用。
+
+| 命令 | 工作区清单 | 清单内容 |
+|---|---|---|
+| `/iax-geometry contour-reconstruction` | `.iax/geometry-jobs/contour-reconstruction.json` | `input_path` 与 `section_groups` 描述 IAM 或 IAMH 文件及剖面。也可填写 `sections`、`coordinate_frame`、`length_unit`、`unit_to_meters`。可选 `method` 为 `ordinary` 或 `variational`，`quality_profile` 为 `balanced` 或 `strict`。 |
+| `/iax-geometry mesh-check` | `.iax/geometry-jobs/mesh-check.json` | `meshes` 为通过 IAM `Mesh.save()` 保存的文件路径列表，每批最多 128 个。 |
+
+每次运行在工作区暂存结果，再发布 `.iax/geometry-results/<运行编号>/report.json`。轮廓重建成功时，报告与通过原生回读验证的 `model.iam`、保留运行诊断的 `native-report.json` 一同发布。主报告通过相对路径链接这两个文件。重建失败时，已发布的目录包含失败报告。网格检查逐个判断网格是否为闭合流形、是否包含三角形、是否存在退化三角形。`findings` 表示检查完成但发现问题，`partial` 表示部分网格未能检查。模型调用 `iax_geometry_run` 时只接收状态和运行编号。通过命令打开报告所在目录即可查看详情。
+
 一个 host-only `tool` 插件。它把 `IAX/IAM/Algorithms` 的算法目录交给模型，并按 id
 运行内置或工作区算法。生成程序的执行、workflow 的 list/run/freeze 由同目录的
 [`iam-algorithm-runtime`](../algorithm-runtime/README.md) 注册；本文后半描述共享
 Python half 的执行能力，那些工具属于 runtime 包。
+
+<a id="protected-mode"></a>
+
+## 受保护模式
+
+`iax-views` 启用 `protectModelData` 时提供 `iaxModelProtection` 标记，`iam_algorithm_search`、`iam_algorithm_describe` 与 `iam_algorithm_run` 在该配置下只服务内置算法并返回有界摘要：
+
+- 工具描述与参数 schema 使用紧凑版本。
+- `search` 返回最多 5 条 `{id, brief}` 与总数；空查询只返回操作数与条目数。
+- `describe` 返回 id、标题、摘要、精简后的输入声明和截断的 `doc`，总长不超过 3 KiB。
+- `run` 丢弃工作区与原生对象算法；结果中的数组替换为 `{length}`，长字符串与嵌套被截断，总长不超过 2 KiB；缺失输入保留精简后的 `needs_input` 问题。
+- 输出结构由 `iax-views` 的数据保护校验器按工具名验证，数组与超长文本无法进入受保护会话历史。
 
 Harness 的[功能插件](../../frozen-functions/README.zh.md)共享本包的 Python 运行器和取消协议。`workflow-run --published-function --directory <store> --name <name>` 只读取该名称的发布目录，并执行源代码检查、输入验证和隔离运行。
 
@@ -230,8 +255,8 @@ config:
 **发现。** 两个根，先仓库后工作区：
 
 ```
-packages/iax/iam/algorithm-bridge/workflows/<名>/          provenance: builtin（默认没有；Examples/ 是夹具）
-<工作区>/.iax/workflows/<名>/       provenance: workspace
+packages/iax/iam/algorithm-bridge/workflows/<名>/          workflow_source: builtin（默认没有；Examples/ 是夹具）
+<工作区>/.iax/workflows/<名>/       workflow_source: workspace
 ```
 
 **工作区是问出来的，不是配出来的。** harness 有 `ctx.workingDirectory`：按会话回答

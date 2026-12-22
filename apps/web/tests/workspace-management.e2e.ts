@@ -71,11 +71,14 @@ describe('web e2e: workspace management (create / rename / grouping / hover affo
    * Create a folder inside `parent` through the dialog and adopt it — the
    * product's only route to a brand-new workspace directory.
    */
-  async function addNewFolderWorkspace(parent: string, name: string): Promise<void> {
+  async function addNewFolderWorkspace(parent: string, name: string, initializeInstructions = false): Promise<void> {
     const dialog = await browseTo(parent)
     await dialog.getByRole('button', { name: 'New folder' }).click()
     await page.getByLabel('Folder name').fill(name)
     await page.getByRole('button', { name: 'Create', exact: true }).click()
+    const instructions = dialog.getByRole('checkbox', { name: 'Create project instructions (AGENTS.md)' })
+    expect(await instructions.isChecked()).toBe(false)
+    if (initializeInstructions) await instructions.check()
     // Creating selects the new folder in the listing; Open adopts it.
     await dialog.getByRole('button', { name: 'Open', exact: true }).click()
     await dialog.waitFor({ state: 'hidden', timeout: 10_000 })
@@ -172,13 +175,15 @@ describe('web e2e: workspace management (create / rename / grouping / hover affo
 
   it('adds two workspaces through the dialog, each on a folder it created', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-ws-create'))
-    const add = async (name: string): Promise<void> => {
-      await addNewFolderWorkspace(scaffold.workspaceCwd, name)
+    const add = async (name: string, initializeInstructions?: boolean): Promise<void> => {
+      await addNewFolderWorkspace(scaffold.workspaceCwd, name, initializeInstructions)
       // The real workspace materializes in the tree as a group row.
       await expect.poll(() => page.getByText(name, { exact: true }).count(), { timeout: 10_000 }).toBeGreaterThanOrEqual(1)
     }
-    await add('alpha-ws')
+    await add('alpha-ws', true)
     await add('beta-ws')
+    expect(await readFile(join(scaffold.workspaceCwd, 'alpha-ws', 'AGENTS.md'), 'utf8')).toContain('## Run and verify\n')
+    await expect(stat(join(scaffold.workspaceCwd, 'beta-ws', 'AGENTS.md'))).rejects.toMatchObject({ code: 'ENOENT' })
     // Durable on the host: both registered, newest first (create prepends),
     // each titled after the folder the dialog made.
     const titles = scaffold.ctx.workspaceRegistry.list().map(workspace => workspace.title)
@@ -1038,9 +1043,58 @@ describe('web e2e: workspace management (create / rename / grouping / hover affo
   it.skipIf(MODE === 'record')('issued zero model calls and stayed clean', async () => {
     expect(tripwire.warnings).toEqual([])
     await assertFixtureInventory(SNAPSHOT_DIR, [
-      '.gitkeep', 'directory-browser.expected.md', 'new-session.expected.md',
+      '.gitkeep', 'directory-browser.expected.md', 'native-directory-confirmation.expected.md', 'new-session.expected.md',
     ])
   })
+})
+
+it('web e2e: confirms project instruction setup after a native directory pick', async () => {
+  const scaffold = await launchWebScaffold({})
+  onTestFinished(() => scaffold.close())
+  const browser = await chromium.launch()
+  onTestFinished(() => browser.close())
+  const page = await newEnglishPage(browser)
+  const tripwire = watchConsole(page)
+  const target = join(scaffold.workspaceCwd, 'native-project')
+  await mkdir(target)
+  await page.addInitScript((directory) => {
+    // Exercise the Desktop client flow on any CI host. Only the system chooser is simulated.
+    Object.defineProperty(globalThis, '__DSH_DIRECTORY_PICKER_BACKEND__', {
+      get: () => ({ kind: 'native' }),
+      set: () => undefined,
+    })
+    Object.assign(globalThis, { __DSH_DIRECTORY_PICKER__: { pick: async () => directory } })
+  }, target)
+  await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
+
+  const trigger = page.getByRole('button', { name: 'Add workspace', exact: true })
+  const confirmation = page.getByRole('dialog', { name: 'Add workspace', exact: true })
+  const checkbox = confirmation.getByRole('checkbox', { name: 'Create project instructions (AGENTS.md)' })
+  await trigger.click()
+  await confirmation.waitFor()
+  await expect.poll(() => checkbox.evaluate(element => document.activeElement === element)).toBe(true)
+  expect(await checkbox.isChecked()).toBe(false)
+  expect(await scaffold.ctx.workspaceRegistry.resolveByPath(target)).toBeUndefined()
+  const snapshot = await captureStableAria(page, '[role="dialog"]', scaffold.workspaceCwd, {
+    replacements: [[target, '{{project-path}}']],
+  })
+  await compareOrRefreshGolden(join(SNAPSHOT_DIR, 'native-directory-confirmation.expected.md'), snapshot, MODE)
+
+  await checkbox.check()
+  await page.keyboard.press('Escape')
+  await confirmation.waitFor({ state: 'hidden' })
+  expect(await scaffold.ctx.workspaceRegistry.resolveByPath(target)).toBeUndefined()
+  await expect(stat(join(target, 'AGENTS.md'))).rejects.toMatchObject({ code: 'ENOENT' })
+
+  await trigger.click()
+  await confirmation.waitFor()
+  expect(await checkbox.isChecked()).toBe(false)
+  await checkbox.check()
+  await confirmation.getByRole('button', { name: 'Add workspace', exact: true }).click()
+  await confirmation.waitFor({ state: 'hidden' })
+  expect(await scaffold.ctx.workspaceRegistry.resolveByPath(target)).toBeDefined()
+  expect(await readFile(join(target, 'AGENTS.md'), 'utf8')).toContain('## Run and verify\n')
+  expect(tripwire.pageErrors).toEqual([])
 })
 
 describe('web e2e: New Session after an outdated blank cache', () => {

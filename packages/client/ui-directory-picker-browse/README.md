@@ -31,6 +31,8 @@ Compose the web-app bundle only. Its roster already carries this Factory; the ad
 
 Step through folders, edit the path directly, or filter the last pane by prefix; a Host-flagged hidden entry stays hidden until the footer toggle reveals it. **New folder** opens a nested create dialog targeting the selected folder and selects what it creates; **Open** adopts the selected folder, falling back to the listed level. Confirming a directory is the picked path; dismissing the dialog is the cancellation.
 
+When adding a Workspace, select **Create project instructions (AGENTS.md)** before opening the folder to request a starter file. Edit it to record project entry points, verification commands, and constraints for new Sessions. The option starts unchecked each time. [Starter project instructions](../../api/workspace-controller/README.md#starter-project-instructions) describes file creation and retry behavior.
+
 -----
 
 <a id="understand-the-implementation"></a>

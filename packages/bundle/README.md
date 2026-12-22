@@ -29,6 +29,11 @@ This group maps the installable patch layers used by `dsh --profile`. Each packa
 | [`sdk-app`](sdk-app/README.md) | SDK JSON-RPC stdio application over base | mounts the SDK server |
 | [`sdk-preset`](sdk-preset/README.md) | The Web app's agent presets over the SDK application | — (patch only) |
 | [`sdk-minimal`](sdk-minimal/README.md) | Standalone minimal SDK application without base or Web | — (complete patch tree) |
+| [`iax`](iax/README.md) | IAX sidebar branding, capabilities, functions, and model protection | — (patch only) |
+| [`iam`](iam/README.md) | Mining and Drawing tools and views | — (patch only) |
+| [`iac`](iac/README.md) | Civil tools and views | — (patch only) |
+| [`iaa`](iaa/README.md) | Architecture tools and views | — (patch only) |
+| [`iax-platform-admin`](iax-platform-admin/README.md) | Algorithm reporting service and operator console | — (patch only) |
 
 In-box bundles resolve from the dsh installation; out-of-tree bundles install into a profile through `dsh plugin --profile <name> add <package>`.
 

@@ -26,6 +26,14 @@ function scan(file: string, source: string) {
 }
 
 describe('historical package references', () => {
+  it('preserves tagged links while checking current paths on the same line', () => {
+    const file = 'docs/upgrade-guide/v0.2.1-alpha.1/fixture/guide.md'
+    const repo = 'https://github.com/deepseek-ai/deepseek-harness/blob/'
+    expect(scan(file, `[released](${repo}dsh-v0.2.1-alpha.2/${removedReference}) and \`${removedReference}\``))
+      .toEqual([{ file, line: 1, ref: removedReference }])
+    expect(scan(file, `[current](${repo}master/${removedReference})`))
+      .toEqual([{ file, line: 1, ref: removedReference }])
+  })
   it.each(['v0.md', 'v3.md', 'v10.zh.md'])('preserves checked historical source paths in %s', (name) => {
     const file = `docs/persistence-changes/historical-formats/${name}`
     for (const newline of ['\n', '\r\n']) {

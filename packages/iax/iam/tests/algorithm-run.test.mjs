@@ -75,7 +75,7 @@ test('a built-in invoke entry runs directly by id', { skip }, () => {
   const value = run('algorithm-run', ['--id', 'test.echo', '--arguments', '{"value":"x"}'])
   assert.equal(value.ok, true)
   assert.equal(value.algorithm, 'test.echo')
-  assert.equal(value.provenance, 'builtin')
+  assert.equal(value.algorithm_source, 'builtin')
   assert.deepEqual(value.result.value, { value: 'x' })
 })
 

@@ -12,7 +12,7 @@
     "packages/iax/iac/manifest.json and packages/iax/iaa/manifest.json.",
     "",
     "kind is the extension point a package attaches to, not the business domain",
-    "it serves. provenance says who supplies it and therefore where its source",
+    "it serves. package_source says who supplies it and therefore where its source",
     "lives: a builtin package ships with the product from this directory, a",
     "workspace package is formed during use and lives in the user's workspace,",
     "a third-party package arrives from a registry. status distinguishes what",
@@ -32,7 +32,7 @@
       "name": "@deepseek-ai/iam-views",
       "directory": "views",
       "kind": "view",
-      "provenance": "builtin",
+      "package_source": "builtin",
       "status": "active",
       "answersFor": [
         ".iam",
@@ -51,7 +51,7 @@
       "name": "@deepseek-ai/iam-import",
       "directory": "import",
       "kind": "tool",
-      "provenance": "builtin",
+      "package_source": "builtin",
       "status": "active",
       "answersFor": [
         "import_mine",
@@ -77,7 +77,7 @@
       "name": "@deepseek-ai/iam-render",
       "directory": "render",
       "kind": "tool",
-      "provenance": "builtin",
+      "package_source": "builtin",
       "status": "active",
       "answersFor": [
         "iam_render_document"
@@ -99,7 +99,7 @@
       "name": "@deepseek-ai/iam-algorithm-bridge",
       "directory": "algorithm-bridge",
       "kind": "tool",
-      "provenance": "builtin",
+      "package_source": "builtin",
       "status": "active",
       "answersFor": [
         "iam_algorithm_search",
@@ -125,7 +125,7 @@
       "name": "@deepseek-ai/iam-algorithm-runtime",
       "directory": "algorithm-runtime",
       "kind": "tool",
-      "provenance": "builtin",
+      "package_source": "builtin",
       "status": "active",
       "answersFor": [
         "iam_program_run",
@@ -151,7 +151,7 @@
       "name": "@deepseek-ai/iam-mining-repository",
       "directory": "mining-repository",
       "kind": "tool",
-      "provenance": "builtin",
+      "package_source": "builtin",
       "status": "active",
       "answersFor": [
         "iam_mining_show",
@@ -179,7 +179,7 @@
       "name": "@deepseek-ai/iam-artifact-store",
       "directory": "artifact-store",
       "kind": "service",
-      "provenance": "builtin",
+      "package_source": "builtin",
       "status": "planned",
       "answersFor": [],
       "profiles": [

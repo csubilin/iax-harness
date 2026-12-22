@@ -55,6 +55,7 @@ const KIND_TEMPLATES: Readonly<Record<string, string>> = {
  * library; the check re-derives the entry shape so a stale entry fails loud.
  */
 const PACKAGE_LIBRARIES: Readonly<Record<string, string>> = {
+  'packages/iax/algorithm-catalog': 'Shared Python catalog and invocation helpers for domain tools.',
   'packages/util/file-drag': 'File naming and native transfer declarations without a plugin entry.',
   'packages/experimental/browser-use-runtime': 'Provider-owned browser resource management and MCP integration helpers; no plugin entry.',
   'packages/boot/app-boot': 'Boot library the app bins import; plain helper exports.',
@@ -144,6 +145,9 @@ function expectedKind(file: string): string {
   const normalized = file.replaceAll('\\', '/')
   if (normalized.split('/').length <= 3) return 'package-group'
   const dir = packageDir(normalized)
+  if (!existsSync(resolve(root, dir, 'package.json')) && globSync('*/package.json', { cwd: resolve(root, dir) }).length > 0) {
+    return 'package-group'
+  }
   if (declaresBundle(dir)) return 'package-bundle'
   if (Object.hasOwn(PACKAGE_LIBRARIES, dir)) return 'package-library'
   return 'package-reference'

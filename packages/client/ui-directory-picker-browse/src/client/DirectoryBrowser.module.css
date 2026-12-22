@@ -395,6 +395,10 @@
   flex: 1 1 0;
 }
 
+.footerOption {
+  flex: 0 0 100%;
+}
+
 .footerAction {
   min-width: 72px;
 }

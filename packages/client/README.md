@@ -65,6 +65,8 @@ The kernel packages boot and serve the page; the UI feature packages present it.
 | [`ui-conversation/`](ui-conversation/README.md) | Presents the active conversation and its input surface | — |
 | [`ui-chat/`](ui-chat/README.md) | Projects and renders the Chat conversation target | — |
 | [`ui-approval/`](ui-approval/README.md) | Presents approval requests and returns user decisions | — |
+| [`ui-algorithm-insights/`](ui-algorithm-insights/README.md) | Exposes algorithm reporting settings and tool-card actions | — |
+| [`ui-platform-insights/`](ui-platform-insights/README.md) | Displays algorithm reports and review actions in the operator console | — |
 | [`ui-tool/`](ui-tool/README.md) | Composes Tool call trees and keyed per-Tool views | — |
 | [`ui-goal/`](ui-goal/README.md) | Presents and manages the current goal | — |
 | [`ui-trajectory/`](ui-trajectory/README.md) | Presents alternate views of agent activity | — |

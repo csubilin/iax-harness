@@ -309,7 +309,7 @@ describe('dsh web keyless CLI smoke', () => {
             elements.map(element => [element.getAttribute('data-conversation-session'), element.getAttribute('data-content-phase')]))
           throw new Error(`${String(error)}\n${(await dialog.allTextContents()).join('\n')}\n${JSON.stringify(state)}\n${errors.join('\n')}`)
         })
-        const result = await response.json()
+        const result: unknown = await response.json()
         expect(result, JSON.stringify(result)).toMatchObject({ ok: true, report: { flag: flag ?? null } })
         await dialog.waitFor({ state: 'hidden', timeout: 15_000 })
       }
@@ -333,7 +333,7 @@ describe('dsh web keyless CLI smoke', () => {
         page.waitForResponse(response => new URL(response.url()).pathname === '/iax-functions/workflows'),
         dock.getByRole('button', { name: 'Publish function', exact: true }).click(),
       ])
-      const available = await sources.json()
+      const available: unknown = await sources.json()
       expect(available, JSON.stringify(available)).toMatchObject({ workflows: [{ name: 'private-demo' }] })
       const publisher = page.getByRole('dialog', { name: 'Function publishing' })
       await publisher.getByRole('combobox', { name: 'Capability package' }).selectOption('private-demo')

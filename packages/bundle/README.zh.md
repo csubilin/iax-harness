@@ -29,6 +29,11 @@ kind: "package-group"
 | [`sdk-app`](sdk-app/README.zh.md) | 基于 base 的 SDK JSON-RPC stdio 应用 | 挂载 SDK 服务器 |
 | [`sdk-preset`](sdk-preset/README.zh.md) | 在 SDK 应用之上挂载 Web 应用的 agent preset | —（仅 patch） |
 | [`sdk-minimal`](sdk-minimal/README.zh.md) | 不使用 base 或 Web 的独立极简 SDK 应用 | —（完整 patch 树） |
+| [`iax`](iax/README.zh.md) | IAX 侧栏品牌、能力、功能与模型数据保护 | —（仅含 patch） |
+| [`iam`](iam/README.zh.md) | 矿山和图件工具及视图 | —（仅含 patch） |
+| [`iac`](iac/README.zh.md) | 土木工具与视图 | —（仅含 patch） |
+| [`iaa`](iaa/README.zh.md) | 建筑工具与视图 | —（仅含 patch） |
+| [`iax-platform-admin`](iax-platform-admin/README.zh.md) | 算法上报服务和运营控制台 | —（仅含 patch） |
 
 内置组合包从 dsh 安装目录解析；树外（out-of-tree）组合包通过 `dsh plugin --profile <name> add <package>` 安装进 profile。
 

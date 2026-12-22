@@ -35,6 +35,19 @@ pnpm dsh plugin --profile web add <harness>/packages/bundle/iax
 
 ### 得到什么
 
+IAX 默认配置支持普通会话、工作区工具和常规智能体预设，同时关闭视图自动通知、模型生成标题和 DeepSeek 会话日志上传。点击**学习近期操作**时才发送精简证据。将几何文件和任务清单放在工作区，使用 `/iax-geometry` 在本地运行，整个过程不调用模型。 [几何任务](../../iax/iam/algorithm-bridge/README.md#local-geometry-jobs)
+
+<a id="use-model-data-protection-for-geometry"></a>
+### 为几何任务启用模型数据保护
+
+使用随包提供的补丁启动专用 IAX Web 实例。
+
+```sh
+pnpm dsh web --patch ./packages/bundle/iax/model-protection.patch.yml
+```
+
+在受保护的实例中开启新会话。补丁限制模型可用的工具与请求大小，并关闭功能参数的模型预填。普通会话可将工作区工具读取的内容发给所配置的模型。需要让项目资料留在本机时，使用专用保护实例或直接运行命令。 [受保护算法](../../iax/iam/algorithm-bridge/README.md#protected-mode)
+
 插入的行：`iax-brand`（侧栏图标与名称）、`iax-capability-forge`（六个 `capability_*` 工具）、`iax-app-publisher`（`iam_app_publish`、`dsh app publish` 命令，以及侧栏发布应用对话框背后的 `/iax-app-publisher` 路由）、`iax-frozen-functions`（`iax_function_*` 工具、`/iax-functions` 路由、带功能发布与发布应用操作的 `sidebar.sections` 列表与对话框上方的结果提示），以及 `iax-algorithm-insights` 与其 Client 行（报告器、outbox、`algorithm_report` 工具、三个命令、设置 → 通用 → 数据行与工具卡片报告操作）。打包后的 Desktop 通过环境变量指定工坊的 Python 半边与发布器的源码树；源码检出则回退到同级的 IAX 构建。报告器在部署指定 endpoint 前只写本地；桌面端可在 **应用 → 共享洞察主机…** 中设置 endpoint 与只写 token。
 
 -----
@@ -42,7 +55,7 @@ pnpm dsh plugin --profile web add <harness>/packages/bundle/iax
 <a id="understand-the-implementation"></a>
 ## 了解实现
 
-`src/index.js` 只有一句 `export {}`；`dsh.bundle.patch` 指向的 `cordis.patch.yml` 就是本包的全部实质。每个插入包都带有内容相同的补丁，因此也可直接安装；对同一个插件，profile 只列本组合包或该插件包，不要同时列出。
+`cordis.patch.yml` 组装常规 IAX 插件。 [`model-protection.patch.yml`](model-protection.patch.yml) 在这些配置之上应用。也可以直接安装各插件包，同一行在 profile 中只安装一次。
 
 -----
 

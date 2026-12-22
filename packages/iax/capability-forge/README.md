@@ -1,8 +1,20 @@
+---
+description: "Capture, validate, and package a workspace workflow as a reusable IAX capability."
+kind: "package-bundle"
+---
+
 # CapabilityForge — 能力工坊
 
 ## Summary
 
 A host-only tool package that discovers recent successful runs, scaffolds a capability package, distils reference materials into a report specification, validates its manifest and stages, packages a recorded run into a named capability package, and audits programs, locks, artifacts and figures. It never executes a capability; execution stays with the algorithm bridge's workflow runner. A capability is a directory of data, so a second capability costs no install. The package is platform-wide, though the capability package format it packages is the IAM one.
+
+## Table of Contents
+
+- [Tools](#六个工具)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
 
 ## 概览
 
@@ -272,7 +284,7 @@ lock 里的 `catalog` / `algorithm` / `abi` 从 `iam_algorithms.Library()` 读�
 
 **草稿不是历史。** `scaffold` 已经写好了同名 workflow 目录，所以第一次 freeze 会遇到 「目标已存在」。bridge 的保护针对的是**已封装**的能力（同名演进只能升版本）；一个 没有 `source_sha256` 的目录从未封装过，工坊把它整目录移到一边（失败则原样移回）， 封装成功后再放进 `versions/<时间戳>/`。移动的临时名字是 `.draft-<name>-<时间戳>`； 能力目录扫描**跳过点目录**，所以这个中间状态不会被列成能力。manifest 里**有** `source_sha256` 的目录不走这条路，继续由 bridge 的版本规则把关。返回里带 `replaced_scaffold: true`，这不是静默覆盖。
 
-manifest 里若出现 `workflow_version` / `name` / `entry` / `provenance` / `source_sha256` / `confirmed_from_run` / `acceptance_evidence`，它们属于平台记录，工坊在调 bridge 前剔除， 并把这些键记进结果的 `ignored_reserved_keys`。`status` 不在剔除之列：工坊把它改为 `draft` 交给 bridge，封装流程自己决定何时写成 `active`。
+manifest 里若出现 `workflow_version` / `name` / `entry` / `workflow_source` / `source_sha256` / `confirmed_from_run` / `acceptance_evidence`，它们属于平台记录，工坊在调 bridge 前剔除， 并把这些键记进结果的 `ignored_reserved_keys`。`status` 不在剔除之列：工坊把它改为 `draft` 交给 bridge，封装流程自己决定何时写成 `active`。
 
 ### 草稿与生效
 
@@ -381,3 +393,8 @@ profile 挂载 `ctx.systemPrompt` 时，工坊注册 `iax:platform-conventions` 
 - **只有 report spec 按规则校验。** DWG 图件的版式模板由 figure spec 随能力携带， 但它是“一张图的形状”，不是可逐条检查的规则集；图件相关的约束可写进 report spec 的 `legend`/`format` 规则，或在 `figure` 的实例里体现。
 - **资料不随能力打包。** `materials[]` 记录路径与哈希，是来源证据；能力换到另一台 机器后原资料可能不存在，规则仍然可读。蒸馏时资料必须在 workspace 内且哈希可算， 封装与校验阶段找不到原资料只发 warning。
 - **`lib/` 不随 git 提交**（与兄弟包一致；`.gitignore` 已覆盖）。`npm pack` 的 `prepack` 会构建，`postpack` 清理。
+
+<a id="dev-note"></a>
+### Dev Note
+
+The [IAX bundle](../../bundle/iax/README.md) installs the workshop alongside the other platform tools.

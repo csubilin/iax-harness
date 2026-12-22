@@ -38,6 +38,12 @@ pnpm --filter @deepseek-ai/dsh-web-frontend exec playwright install --with-deps 
 
 [同源窗口终端用例](sidebar-terminal.e2e.ts)等待 UI 触发的 Host 关闭操作完成后，再检查进程终止。它还检查第一个窗口的进程、保存的绑定以及重载后的布局。
 
+## IAX 模型用量测量
+
+构建产物准备好后，设置 `DSH_SNAPSHOT=replay` 和 `DSH_IAX_USAGE_PERF=1`，运行 `pnpm exec vitest run --config vitest.web.perf.config.ts apps/web/tests/iax-model-usage.perf.ts`。测试输出所有合成学习样本和按最近秩法计算的 P95。对照值用本地保存的完整证据替换同一批请求中的精简证据。估算覆盖系统和用户消息、工具定义、携带工具结果的第二次请求以及脚本输出。计费用量以模型供应商上报的数据为准。
+
+设置 `DSH_IAX_NATIVE_GEOMETRY=1` 可加入轮廓重建和网格检查。运行环境还需具备可用的 IAM 安装，且 `python` 能导入 `iam_algorithms` 及其原生库。每个样本核对两种执行方式的本地结果，并统计直接执行和模型辅助执行各自的请求次数。
+
 ## 这些是 Host 面的测试
 
 它们在根 `tsconfig.host.json` 中做类型检查，而不在 Client aggregate 中，因为它们直接读取 Host 服务：`ctx.connection`、Host 侧 `SessionStore` 与 `ctx.sessionProjectionCache`。运行时驱动浏览器并不使一个文件成为 Client 程序的一部分——两个 face 在相同的键上以不同服务合并 Cordis `Context`，因此单个程序无法同时看见两者。把这些文件挪进 Client aggregate 会让每一处 Host 服务访问都无法编译。

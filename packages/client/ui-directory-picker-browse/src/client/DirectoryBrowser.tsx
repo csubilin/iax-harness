@@ -7,8 +7,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import {
-  Button, IconCheckOutlineRegular, IconChevronRightOutlineRegular, IconEditOutlineRegular, IconFolderCloseRegular, IconFolderOpenRegular,
-  IconPlusOutlineRegular, Modal,
+  Button, Checkbox, IconCheckOutlineRegular, IconChevronRightOutlineRegular, IconEditOutlineRegular,
+  IconFolderCloseRegular, IconFolderOpenRegular, IconPlusOutlineRegular, Modal,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import css from './DirectoryBrowser.module.css'
 
@@ -57,6 +57,8 @@ export interface DirectoryBrowserLabels {
   readonly truncated: string
   /** Footer toggle that reveals hidden entries. */
   readonly showHidden: string
+  /** Label for the optional starter file, omitted for other directory sources. */
+  readonly initializeInstructions?: string
 }
 
 /** Folder creation an owner offers: the call, and the copy of the New folder action and its create dialog. */
@@ -96,7 +98,7 @@ export interface DirectoryBrowserProps {
   /** Folder creation; absent when the owner has no way to create directories, which hides the New folder action. */
   create?: DirectoryBrowserCreate
   /** The operator confirmed a directory (the selection, else the listed level). */
-  onOpen: (path: string) => void
+  onOpen: (path: string, initializeInstructions?: boolean) => void
   /** Close without picking (mask, Escape, Cancel). */
   onClose: () => void
   /** The owner's confirm is in flight: Open disables, the view freezes. */
@@ -328,6 +330,7 @@ export function DirectoryBrowser({ open, listDirectory, create, onOpen, onClose,
   const [pathDraft, setPathDraft] = useState<string | null>(null)
   // Show-hidden toggle state (pure client-side filter, reset on each open).
   const [showHidden, setShowHidden] = useState(false)
+  const [initializeInstructions, setInitializeInstructions] = useState(false)
   const [folderDraft, setFolderDraft] = useState<string | null>(null)
   const [creatingFolder, setCreatingFolder] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
@@ -618,6 +621,7 @@ export function DirectoryBrowser({ open, listDirectory, create, onOpen, onClose,
       setChild(null)
       setCreatingFolder(false)
       setShowHidden(false)
+      setInitializeInstructions(false)
       navigate()
       return
     }
@@ -643,8 +647,9 @@ export function DirectoryBrowser({ open, listDirectory, create, onOpen, onClose,
   const openTarget = useCallback((): void => {
     /* v8 ignore next -- narrowing guard: Open disables while no target exists. */
     if (targetPath === null) return
-    onOpen(targetPath)
-  }, [onOpen, targetPath])
+    if (initializeInstructions && labels.initializeInstructions !== undefined) onOpen(targetPath, true)
+    else onOpen(targetPath)
+  }, [initializeInstructions, labels.initializeInstructions, onOpen, targetPath])
   const targetName = selected?.name
     ?? (parent === null ? '' : (displayCrumbs(parent, labels.home).at(-1)?.name ?? parent.path))
 
@@ -1017,6 +1022,16 @@ export function DirectoryBrowser({ open, listDirectory, create, onOpen, onClose,
           {error !== null && <div className={css.error} role="alert">{error}</div>}
         </div>
         <div className={css.footerBar}>
+          {labels.initializeInstructions !== undefined && (
+            <div className={css.footerOption}>
+              <Checkbox
+                checked={initializeInstructions}
+                onChange={setInitializeInstructions}
+                disabled={parentInert}
+                label={labels.initializeInstructions}
+              />
+            </div>
+          )}
           {create === undefined ? null : (
             <Button
               variant="outline"

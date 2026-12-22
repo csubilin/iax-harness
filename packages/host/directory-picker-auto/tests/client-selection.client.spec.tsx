@@ -106,16 +106,18 @@ describe('adaptive directory picker client half', () => {
     expect(listDirectory).not.toHaveBeenCalled()
   })
 
-  it('prefers the local desktop bridge over the Host chooser on a native advertisement', async () => {
+  it('forwards the Desktop bridge result to the owner confirmation callback', async () => {
     const pick = vi.fn(async () => '/desktop/workspace')
     vi.stubGlobal('__DSH_DIRECTORY_PICKER__', { pick })
     const { runtime, pickDirectory } = await bench({ kind: 'native' })
     await declareHoles(runtime)
-    const props = owner()
+    const onPickedForConfirmation = vi.fn()
+    const props = owner({ onPickedForConfirmation })
     runtime.renderSlot(HOLES[0], props)
     await runtime.flush()
     expect(pick).toHaveBeenCalledOnce()
-    expect(props.onPicked).toHaveBeenCalledWith('/desktop/workspace')
+    expect(onPickedForConfirmation).toHaveBeenCalledExactlyOnceWith('/desktop/workspace')
+    expect(props.onPicked).not.toHaveBeenCalled()
     expect(pickDirectory).not.toHaveBeenCalled()
   })
 

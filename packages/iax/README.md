@@ -22,28 +22,23 @@ The IAX umbrella. Its platform-wide packages live directly under `iax/`; the thr
 
 | Package | Role |
 | --- | --- |
-| `Views` | Shared view host, 2D `.iaxp` preview, and the domain-registration services. |
-| `Brand` | The platform mark and name in the sidebar's single-occupancy brand slots. |
-| `CapabilityForge` | Candidate discovery, scaffolding, material distillation, validation, capability packaging and auditing for workflow capabilities. |
-| `AppPublisher` | Publishes a selection of functions beside a domain native executable as a portable desktop app, and serves the sidebar publish-app dialog. |
-| `FrozenFunctions` | Publishes capability packages as public or workspace-private Harness functions, lists and runs them offline, shows them above the composer, and opens the publish-app dialog. |
-| `AlgorithmCatalog` | Library: search, describe and run tools over a domain's Python algorithm package; it registers no row. |
-| [`IAM`](iam/README.md) | Mining and Drawing domain group. |
-| [`IAC`](iac/README.md) | Civil domain group. |
-| [`IAA`](iaa/README.md) | Architecture domain group. |
+| [`Views`](views/README.md) | Shared view host, 2D `.iaxp` preview, and the domain-registration services. |
+| [`Brand`](brand/README.md) | The platform mark and name in the sidebar's single-occupancy brand slots. |
+| [`CapabilityForge`](capability-forge/README.md) | Candidate discovery, scaffolding, material distillation, validation, capability packaging and auditing for workflow capabilities. |
+| [`AppPublisher`](app-publisher/README.md) | Publishes a selection of functions beside a domain native executable as a portable desktop app, and serves the sidebar publish-app dialog. |
+| [`FrozenFunctions`](frozen-functions/README.md) | Publishes capability packages as public or workspace-private Harness functions, lists and runs them offline, shows them above the composer, and opens the publish-app dialog. |
+| [`AlgorithmCatalog`](algorithm-catalog/README.md) | Builds search, describe and run tools over a domain's Python algorithms. |
 
 <a id="related-documentation"></a>
 ## Related documentation
 
-- [The Mining plugins](iam/README.md) contribute the `.iam`/`.iamh` domain.
-- [The Civil plugins](iac/README.md) contribute the `.iac`/`.iach` domain.
-- [The Architecture plugins](iaa/README.md) contribute the `.iaa`/`.iaah` domain.
+- [The Mining bundle](../bundle/iam/README.md) contributes the `.iam`/`.iamh` domain.
+- [The Civil bundle](../bundle/iac/README.md) contributes the `.iac`/`.iach` domain.
+- [The Architecture bundle](../bundle/iaa/README.md) contributes the `.iaa`/`.iaah` domain.
 - [The shared platform bundle](../bundle/iax/README.md) installs `brand`, `capability-forge`, `app-publisher` and `frozen-functions` once beside any domain.
 
 <a id="dev-note"></a>
 ## Dev Note
-
-The shared `views` package has no README of its own because it is not a leaf plugin: its contract is the two registration services (`iaxViewHost` and `iaxViewClient`) and the descriptor shape in `host/domains.ts` and `client/domains.ts`.
 
 The shared 2D domain reads `nativeBinDir`/`fontsDir` from the `views` row; the Mining, Civil and Architecture packages read their own rows. A profile can configure each view row, or set `IAM_NATIVE_DIR`/`IAM_FONTS_DIR` once.
 

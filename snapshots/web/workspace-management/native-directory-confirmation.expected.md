@@ -1,0 +1,8 @@
+- dialog "Add workspace":
+  - heading "Add workspace" [level=2]
+  - button "Close"
+  - paragraph: {{project-path}}
+  - checkbox "Create project instructions (AGENTS.md)"
+  - text: Create project instructions (AGENTS.md)
+  - button "Cancel"
+  - button "Add workspace"

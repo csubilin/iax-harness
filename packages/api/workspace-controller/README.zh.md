@@ -28,6 +28,11 @@ Host 控制器会串行执行正确性取决于当前注册表状态的变更，
 
 Client 入口提供 `ClientWorkspaceModel` 和 `createWorkspaceStateStream()`。该模型拥有 Workspace 行、registry 顺序、归档与置顶会话身份、一元变更回显，以及流与一元调用的竞态处理。较新的 Host 行按 `updatedAt` 获胜；已提交的流顺序优先于较旧的一元响应；已经移除的 Workspace id 不会被延迟数据复活。置顶快照仅在会话身份或顺序变化时更新。该包公开与框架无关的快照和订阅，把导航策略与 React 钩子留给 UI owner。`WorkspaceController.archiveSession(sessionId, { stopActivity })` 抛出携带 Host `rpcError` 的 `WorkspaceArchiveError`，界面因此能区分"仍有工作在跑"的拒绝与会话缺失或载体故障，并提议停止这些工作。`archiveAllSessions(workspaceId)` 返回新归档的 id，其 `workspace/sessions-active` 拒绝也抛出同一错误类。
 
+<a id="starter-project-instructions"></a>
+### 项目指令模板
+
+宿主所有者可以在调用 `workspace.create` 时传入 `initializeInstructions: true`，在登记的目录里创建一份 `AGENTS.md` 模板。准备工作在登记之后执行，重新使用工作区时可以重试。所选目录已有 `AGENTS.md`、`CLAUDE.md`、`AGENTS.local.md` 或 `CLAUDE.local.md` 条目时，控制器会保留原条目并跳过创建。文件准备失败时，调用返回 `workspace/instructions-failed`，已登记的工作区仍可使用。其他 Remote 调用方请求模板时，会在登记前收到 `workspace/instructions-denied`。
+
 <a id="first-use-workspace"></a>
 ### 首次使用工作区
 
@@ -50,11 +55,11 @@ Documents 查询占用注册表变更队列，因此其他 Workspace 变更（�
 <a id="model-experience"></a>
 ## 模型体验
 
-无，因为 Workspace 组织属于浏览器和 Host 的控制状态，并且不注册提示词、工具或会话事件。
+无，Agent 的 `AGENTS.md` 由[项目指令提供方](../../context/agent-instructions/README.zh.md#use-this-package)加载。
 
 #### KV Cache 影响
 
-无直接影响；Workspace 变更不会改变模型请求。
+登记工作区没有直接影响。加载文件时，请求中的变化由项目指令提供方管理。
 
 ## 已知限制与延期工作
 

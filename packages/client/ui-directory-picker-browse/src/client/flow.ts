@@ -86,7 +86,7 @@ export function BrowseDirectoryFlow(props: BrowseDirectoryFlowProps): ReactEleme
     create: createOf(props.createDirectory, props.t),
     onOpen: props.onPicked,
     onClose: props.onCancel,
-    labels: labelsOf(props.t),
+    labels: { ...labelsOf(props.t), initializeInstructions: props.t('browser.initializeInstructions') },
   })
 }
 

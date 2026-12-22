@@ -9,7 +9,7 @@
     "platform-wide capability workshop and publisher that all domains compose.",
     "",
     "kind is the extension point a package attaches to, not the business domain",
-    "it serves. provenance says who supplies it and therefore where its source",
+    "it serves. package_source says who supplies it and therefore where its source",
     "lives."
   ],
   "kinds": {
@@ -23,7 +23,7 @@
       "name": "@deepseek-ai/iax-views",
       "directory": "views",
       "kind": "view",
-      "provenance": "builtin",
+      "package_source": "builtin",
       "status": "active",
       "answersFor": [
         ".iaxp",
@@ -43,7 +43,7 @@
       "name": "@deepseek-ai/iax-brand",
       "directory": "brand",
       "kind": "chrome",
-      "provenance": "builtin",
+      "package_source": "builtin",
       "status": "active",
       "answersFor": [],
       "profiles": [
@@ -56,7 +56,7 @@
       "name": "@deepseek-ai/iax-capability-forge",
       "directory": "capability-forge",
       "kind": "tool",
-      "provenance": "builtin",
+      "package_source": "builtin",
       "status": "active",
       "answersFor": [
         "capability_candidates",
@@ -83,7 +83,7 @@
       "name": "@deepseek-ai/iax-app-publisher",
       "directory": "app-publisher",
       "kind": "tool",
-      "provenance": "builtin",
+      "package_source": "builtin",
       "status": "active",
       "answersFor": [
         "iam_app_publish"
@@ -106,7 +106,7 @@
       "name": "@deepseek-ai/iax-frozen-functions",
       "directory": "frozen-functions",
       "kind": "service",
-      "provenance": "builtin",
+      "package_source": "builtin",
       "status": "active",
       "answersFor": [
         "iax_function_publish",

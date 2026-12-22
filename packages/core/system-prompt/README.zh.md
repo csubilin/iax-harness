@@ -106,7 +106,7 @@ ctx.systemPrompt.variable('response_language', () => 'English')
 
 ### 抑制运行时上下文
 
-`suppressRuntimeContext()` 移除调用作用域的可选动态上下文，但不禁用拥有这些事实的服务。标记为 `required` 的贡献仍然可见。多个抑制器独立组合；不再存在抑制器时，可选上下文恢复。
+`suppressRuntimeContext()` 隐藏调用作用域的可选动态上下文。传入 `{ includeRequired: true }` 会同时隐藏必需的注册项和组装阶段的贡献。隐藏行为在组装与刷新时生效，提供这些事实的服务仍可运行。覆盖某个贡献的最后一个抑制器卸载后，该贡献恢复可见。
 
 -----
 

@@ -12,8 +12,8 @@ const { viewSelectionTool, viewRecentEditsTool } = drawing.tools
 const ADDRESS = 'dsh-resource://file/session/s/sheet.iaxp'
 
 /** A store with one live page instance, and the binding that may write to it. */
-function harness(documentName = 'sheet.iaxp') {
-  const store = new ViewEventStore(() => undefined)
+function harness(documentName = 'sheet.iaxp', notices = true) {
+  const store = new ViewEventStore(notices ? () => undefined : undefined)
   const instance = store.openInstance({ kind: 'page', sessionId: 's', address: ADDRESS, documentName })
   const binding = {
     token: 't', kind: 'page', sessionId: 's', resourceAddress: ADDRESS, documentName,
@@ -67,6 +67,15 @@ const DRAWING_TOOLS = { describeTool: 'describe_drawing' }
 const MINING_TOOLS = { describeTool: 'iam_mine_describe', openTool: 'iam_mining_show' }
 
 const EXEC = { agent: { id: 's' } }
+
+test('a selection still records evidence when view notices are disabled', () => {
+  const { store, binding } = harness('sheet.iaxp', false)
+  assert.equal(feed(store, binding, page(1, 0, ['CE0'])).status, 'stored')
+  const state = store.activeFor('s')
+  assert.equal(state.selection.refs[0].value, 'CE0')
+  assert.equal(state.operations.snapshot().facts.length, 1)
+  assert.equal(state.pendingInjection, false)
+})
 
 /** 531 references, in three pages -- the size the README measured by hand. */
 function feedLargeSelection(store, binding, { truncated = false } = {}) {

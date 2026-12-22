@@ -22,6 +22,8 @@
       - button "alpha"
     - listitem:
       - button "beta"
+  - checkbox "Create project instructions (AGENTS.md)"
+  - text: Create project instructions (AGENTS.md)
   - button "New folder"
   - button "Show hidden files"
   - button "Cancel"

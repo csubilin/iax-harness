@@ -91,7 +91,7 @@ SPEC_RULE_KINDS = ("hard", "soft")
 MATERIAL_KINDS = ("design-spec", "presentation", "drawing", "report", "other")
 MATERIAL_ROLES = ("template", "requirement", "constraint", "reference")
 MATERIAL_SHA256 = re.compile(r"[0-9a-f]{64}")
-RESERVED_MANIFEST_KEYS = ("workflow_version", "name", "entry", "provenance",
+RESERVED_MANIFEST_KEYS = ("workflow_version", "name", "entry", "workflow_source",
                           "source_sha256", "confirmed_from_run", "acceptance_evidence")
 LOCK_TIMEOUT_SECONDS = 60.0
 LOCK_STALE_SECONDS = 3600.0
@@ -1762,7 +1762,7 @@ def _capability_skill(manifest, lock):
         "`solids` / `metrics` / `verdicts` / `artifacts`, and `run.steps` records "
         "requested / executed / skipped. Read it; do not re-run to explain.",
         "",
-        "## 归因 / Provenance",
+        "## 归因 / Capability identity",
         "",
         "- capability: `%s`" % name,
         "- version: `%s`" % version_text,

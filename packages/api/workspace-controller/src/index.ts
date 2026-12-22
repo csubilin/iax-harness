@@ -2,7 +2,7 @@
 
 import { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
-import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
+import { principalOf, Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-api-remote-access'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { WorkspaceCommands } from './commands.ts'
@@ -90,11 +90,14 @@ export class WorkspaceController extends TypertRemoteService {
 
   /**
    * Create or idempotently resolve one Workspace over an existing directory.
-   * @param request - directory path to register.
-   * @returns the Workspace and whether this call created it.
+   * @param request - directory path and optional project instruction setup.
+   * @returns the Workspace and whether this call registered it, after any requested setup.
    */
   @Remote('create')
   create(request: WorkspaceCreateRequest): Promise<WorkspaceCreateValue> {
+    if (request.initializeInstructions === true && principalOf(this.ctx.invocation) !== undefined) {
+      throw new RemoteError('workspace/instructions-denied', 'Only the Host owner can create project instructions.', {})
+    }
     return this.commands.create(request)
   }
 

@@ -209,7 +209,8 @@ class ProcessSession implements AlgorithmSession {
 
   handle(action: 'open' | 'close' | 'document', payload: Record<string, unknown>, signal: AbortSignal): Promise<unknown> {
     if (action !== 'open') {
-      const id = typeof payload.handle === 'string' ? payload.handle : String(payload.handle ?? '')
+      const id = payload.handle
+      if (typeof id !== 'string' || id.length === 0) return Promise.reject(new ToolArgsError([`${action} needs a handle ID.`]))
       const value = this.request({ method: 'handle', action, handle: id }, signal)
       return action === 'close'
         ? value.then((result) => { this.handles.delete(id); return result })
@@ -222,7 +223,7 @@ class ProcessSession implements AlgorithmSession {
     this.handles.set(id, entry)
     return this.request({ method: 'handle', action: 'open', handle: id, ...payload }, signal).then(
       (value) => { entry.confirmed = true; return value },
-      (error) => { this.handles.delete(id); throw error },
+      (error: unknown) => { this.handles.delete(id); throw error },
     )
   }
 
@@ -318,10 +319,10 @@ class ProcessSession implements AlgorithmSession {
     this.stderr = ''
     // The child can fail before it reads a request; an unhandled EPIPE on
     // stdin would otherwise become a process-level error.
-    child.stdin?.on('error', () => {})
-    child.stdout?.setEncoding('utf8')
-    child.stdout?.on('data', (chunk: string) => { this.onData(chunk) })
-    child.stderr?.on('data', (chunk: Buffer | string) => {
+    child.stdin.on('error', () => {})
+    child.stdout.setEncoding('utf8')
+    child.stdout.on('data', (chunk: string) => { this.onData(chunk) })
+    child.stderr.on('data', (chunk: Buffer | string) => {
       this.stderr = (this.stderr + chunk.toString()).slice(-DIAGNOSTIC_LIMIT_BYTES)
     })
     child.on('error', (error: NodeJS.ErrnoException) => {
@@ -351,7 +352,7 @@ class ProcessSession implements AlgorithmSession {
     for (const id of this.replayIds) {
       const entry = this.handles.get(id)
       if (entry === undefined) continue
-      child.stdin?.write(JSON.stringify({ method: 'handle', action: 'open', handle: id, ...entry.payload }) + '\n')
+      child.stdin.write(JSON.stringify({ method: 'handle', action: 'open', handle: id, ...entry.payload }) + '\n')
     }
     return child
   }

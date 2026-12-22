@@ -13,6 +13,16 @@
 # The domain bundles stay separate: @deepseek-ai/iam-mining-workspace,
 # @deepseek-ai/iac-civil-workspace and @deepseek-ai/iaa-architecture-workspace
 # install the tools and views that read their own native data.
+- id: iax-views
+  config:
+    shareViewNotices: false
+
+- id: session-log-deepseek
+  disabled: true
+
+- id: session-title-llm
+  disabled: true
+
 - insert:
     - id: iax-brand
       name: '@deepseek-ai/iax-brand'

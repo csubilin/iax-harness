@@ -12,6 +12,7 @@
     "src/default-workspace.ts",
     "src/directory-picker.ts",
     "src/feed.ts",
+    "src/project-instructions.ts",
     "src/default-directory.ts"
   ],
   "references": [

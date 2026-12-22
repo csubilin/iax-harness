@@ -2,7 +2,7 @@
  * Find stale root-relative `packages/...` references in repo-authored prose and
  * TypeScript. A missing path is reported only when it names a real package leaf
  * outside its own explaining group directory; globs, placeholders, hypothetical
- * packages, and unbuilt `lib/` output are outside the check.
+ * packages, tagged release links, and unbuilt `lib/` output are outside the check.
  */
 
 import { existsSync, globSync } from 'node:fs'
@@ -55,7 +55,9 @@ function realPackageNames(repoRoot: string): Set<string> {
  * those are patterns, not real paths. A trailing `.`/`/` (e.g. a sentence-ending
  * period) is trimmed before the existence check.
  */
-const PKG_REF = /\bpackages\/[A-Za-z0-9._/-]+/g
+const RELEASE_TAG = String.raw`dsh-v\d+\.\d+\.\d+(?:-(?:alpha|rc)\.\d+)?`
+const RELEASE_BLOB = String.raw`https://github\.com/deepseek-ai/deepseek-harness/blob/${RELEASE_TAG}/`
+const PKG_REF = new RegExp(String.raw`(?:${RELEASE_BLOB})?\bpackages/[A-Za-z0-9._/-]+`, 'g')
 
 function isDriftedPackageReference(repoRoot: string, packageNames: ReadonlySet<string>, ref: string): boolean {
   if (existsSync(resolve(repoRoot, ref))) return false
@@ -90,7 +92,7 @@ export function findPackagePathViolations(repoRoot: string, absPath: string, pac
     PKG_REF,
     // Remove trailing separators or sentence punctuation matched greedily.
     ref => ref.replace(/[./]+$/, ''),
-    ref => isDriftedPackageReference(repoRoot, packageNames, ref),
+    ref => ref.startsWith('packages/') && isDriftedPackageReference(repoRoot, packageNames, ref),
     historicalSchemaRegion,
   )
 }

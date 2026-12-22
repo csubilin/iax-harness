@@ -1,3 +1,8 @@
+---
+description: "Mining and Drawing project views, import, rendering, and algorithm tools for IAX profiles."
+kind: "package-group"
+---
+
 > The domain plugin packages described below live in this directory as `@deepseek-ai/iam-*`; the platform-wide brand, forge and publisher live one level up in the shared IAX group. Paths such as `IAX/IAM/plugin/Views` refer to the historical IAX checkout layout.
 
 # The Mining and Drawing domain as IAX plugins
@@ -5,6 +10,13 @@
 ## Summary
 
 Six Harness plugin bundles for the Mining and Drawing domain: the `.iam`/`.iamh` views, the importers, the algorithm bridge and its execution runtime, the off-screen renderer and the Mining read and write door. The platform-wide brand, capability workshop and publisher live in the shared IAX layer and are installed by `@deepseek-ai/iax-platform-workspace` beside any domain.
+
+## Table of Contents
+
+- [Build, install, run](#build-install-run)
+- [The unified event protocol](#the-unified-event-protocol)
+- [Tests](#tests)
+- [Dev Note](#dev-note)
 
 ## 概览
 
@@ -23,7 +35,7 @@ Each package is a **bundle package**: a `package.json` declaring `dsh.bundle.pat
 | `AlgorithmRuntime` | **tool** | `iam_program_run`, `iam_workflow_list`, `iam_workflow_run`, `iam_workflow_freeze` |
 | `MiningRepository` | **tool** | `iam_mining_show`, and the write door: `iam_mine_edit`, `iam_mine_verb`, `iam_mine_document`, `iam_mine_apply` |
 
-**`manifest.json` is the machine-readable version of that table**, and it carries more than the rows above: every package's `kind`, `provenance` (builtin, workspace or third-party), `status` (active or planned), and which profiles it belongs in. It is the single place to change when a package is added, and it is what the composition bundle under `profile/` is assembled from. The package it still lists as `planned` — `ArtifactStore` — exists as a directory and a README only: a reserved place is a documented one, and it is not in a build or a profile yet. `MiningRepository` is the one that has stopped being a reserved place entirely: the directory was reserved for the Mining write door, and it now ships the whole of it — the read-only `iam_mining_show`, the two edit verbs that produce a delta document and publish nothing, and the `iam_mine_apply` that commits one. It is a tool rather than the service the reservation named because the model is who has to be able to ask for an edit; the service face is what to add when a second package needs to call it.
+**`manifest.json` is the machine-readable version of that table**, and it carries more than the rows above: every package's `kind`, `package_source` (builtin, workspace or third-party), `status` (active or planned), and which profiles it belongs in. It is the single place to change when a package is added, and it is what the composition bundle under `profile/` is assembled from. The package it still lists as `planned` — `ArtifactStore` — exists as a directory and a README only: a reserved place is a documented one, and it is not in a build or a profile yet. `MiningRepository` is the one that has stopped being a reserved place entirely: the directory was reserved for the Mining write door, and it now ships the whole of it — the read-only `iam_mining_show`, the two edit verbs that produce a delta document and publish nothing, and the `iam_mine_apply` that commits one. It is a tool rather than the service the reservation named because the model is who has to be able to ask for an edit; the service face is what to add when a second package needs to call it.
 
 `Workflows/Examples/ByProductOre` is **not a shipped capability and not a row here**. It is the reference implementation and regression fixture of the workflow format: a Python program plus a `manifest.json` declaring its inputs, its steps and its acceptance rules. It lives one level below the built-in discovery root (`Workflows/Examples/`), so `iam_workflow_list` never offers it — a fresh workspace has no platform capability at all, and the first one arrives only when the user freezes a run into `.iax/workflows/`. The example is still read by the tests and documented in `Workflows/README.md`; remove that fixture and the workflow format loses its worked example, not a product feature.
 
@@ -359,7 +371,7 @@ Working and verified
 
 Verified 2026-10-09 (Windows)
 
-The platform was brought up on Windows 11 against the fork at `D:\dev\MiningFlatform\iam-harness`. What was checked, and how:
+The platform was brought up on Windows 11 against the fork at `D:\dev\Flatform\iam-harness`. What was checked, and how:
 
 - **64 plugin tests pass, 0 skipped** — including `wire.test.mjs`, which now drives the real `IamSelectionPagingTest.exe` out of `build\exe\win-native` and feeds its bytes through the TypeScript validator. Three of them were **failing before this change** and were fixed here, all of them test scaffolding that had fallen behind the source: the bridge's `t` (the host half names its refusals now and the pane's dictionary writes them), `loadViewEvents` (the module has a value import and Node resolves no extensionless specifier), and the recovery page stub (missing `documentElement`, and reading only the first inline `<script>` — the theme bootstrap now precedes the shell, so the shell was never defined).
 - **both C++ programs build and run.** `IamSelectionPagingTest.exe` passes; `IamBridgeShutdownTest.exe` passes in 0 ms. The second one **hung on the first Windows port** and said nothing on stderr — which is how the Windows ordering defect recorded above was found rather than assumed.
@@ -383,3 +395,8 @@ Not yet verified by hand
 
 - **The preview pane has not been photographed inside the Harness UI.** The integration is verified at every layer below that; opening a document in the sidebar needs a session, which the check did not set up.
 - **A native editor has not been started from inside the Harness**, only the launcher and the wire it uses (against a stand-in) and the binary itself (against a listener). What is untested is the one path that joins them: the desktop shell's `profileContext.name`, the configured directories and `spawn()`.
+
+<a id="dev-note"></a>
+## Dev Note
+
+The [Mining bundle](../../bundle/iam/README.md) owns profile composition.

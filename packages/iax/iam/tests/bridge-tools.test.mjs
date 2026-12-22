@@ -86,9 +86,9 @@ function writeWorkflow(workspace, name, required, marker) {
   ].join('\n'))
 }
 
-const PROJECT = 'D:/dev/MiningFlatform/workspace/test1.iam'
+const PROJECT = 'D:/dev/Flatform/workspace/test1.iam'
 const PLATFORM = existsSync(PROJECT)
-const SKIP = 'needs the built platform and D:/dev/MiningFlatform/workspace/test1.iam'
+const SKIP = 'needs the built platform and D:/dev/Flatform/workspace/test1.iam'
 
 /**
  * Call a tool the way the harness does: `execute` yields a VALUE, and the
@@ -119,13 +119,14 @@ describe('the plugin as a bundle', () => {
     assert.equal(typeof apply, 'function')
   })
 
-  test('the discovery plugin alone registers only its four tools', () => {
+  test('the discovery plugin alone registers only its five tools', () => {
     const tools = mountOnly(apply)
     assert.deepEqual([...tools.registered.keys()].sort(), [
       'iam_algorithm_describe',
       'iam_algorithm_run',
       'iam_algorithm_search',
       'iam_mine_describe',
+      'iax_geometry_run',
     ])
   })
 
@@ -139,7 +140,7 @@ describe('the plugin as a bundle', () => {
     ])
   })
 
-  test('the bridge and runtime together register eight tools, and every name is distinct', () => {
+  test('the bridge and runtime together register nine tools, and every name is distinct', () => {
     const tools = mount()
     assert.deepEqual([...tools.registered.keys()].sort(), [
       'iam_algorithm_describe',
@@ -150,6 +151,7 @@ describe('the plugin as a bundle', () => {
       'iam_workflow_freeze',
       'iam_workflow_list',
       'iam_workflow_run',
+      'iax_geometry_run',
     ])
   })
 
@@ -208,7 +210,7 @@ describe('the tools that only read the catalog', () => {
         // turns "is there anything here for this problem" into a question the
         // search itself can answer.
         assert.deepEqual(Object.keys(entry).sort(),
-          ['backend', 'brief', 'call_kind', 'execution', 'id', 'provenance',
+          ['algorithm_source', 'backend', 'brief', 'call_kind', 'execution', 'id',
             'python_direct', 'python_return', 'route', 'select', 'title', 'variant'])
         if (entry.call_kind === 'direct') {
           assert.ok(entry.python_direct)
@@ -318,7 +320,7 @@ describe('the tools that only read the catalog', () => {
     // Built-ins only: a workspace algorithm is the user's own manifest, and
     // whether it carries a summary is theirs to decide.
     const entries = json.families.flatMap((family) => family.entries)
-      .filter((entry) => entry.provenance === 'builtin')
+      .filter((entry) => entry.algorithm_source === 'builtin')
     assert.ok(entries.length > 100, 'operation "*" is the whole catalog')
     for (const entry of entries) {
       // A brief is a sentence, so it ends like one -- and it is bounded, so a
@@ -655,7 +657,7 @@ print(json.dumps(dict(fractions=[s["fraction"] for s in dense["intervals"][0]["i
     assert.equal(json.workspace, workspace, 'the session directory reached the bridge')
     assert.equal(asked.length, 1)
     assert.deepEqual(asked[0][0], { session: 'the-agent' }, 'the tool passed the Session it was given')
-    assert.deepEqual(json.workflow_roots.map((root) => root.provenance), ['builtin', 'workspace'])
+    assert.deepEqual(json.workflow_roots.map((root) => root.workflow_source), ['builtin', 'workspace'])
   })
 
   test('a named workspace cannot escape the session, and the config is the last resort', async () => {
@@ -699,7 +701,7 @@ print(json.dumps(dict(fractions=[s["fraction"] for s in dense["intervals"][0]["i
 
     const listed = await call(tools, 'iam_workflow_list', { workspace })
     const entry = listed.json.workflows.find((w) => w.name === 'explode')
-    assert.equal(entry.provenance, 'workspace')
+    assert.equal(entry.workflow_source, 'workspace')
 
     const outcome = await call(tools, 'iam_workflow_run', { name: 'explode', workspace })
     assert.equal(outcome.json.ok, false)
@@ -913,7 +915,7 @@ print(json.dumps(dict(fractions=[s["fraction"] for s in dense["intervals"][0]["i
     const tools = mount({ workspace })
     const found = await call(tools, 'iam_algorithm_search', { query: 'user.sample', workspace })
     assert.equal(found.json.entry_count, 1)
-    assert.equal(found.json.families[0].entries[0].provenance, 'workspace')
+    assert.equal(found.json.families[0].entries[0].algorithm_source, 'workspace')
     // One malformed manifest is reported beside the valid entries, not allowed
     // to make the whole user algorithm directory undiscoverable.
     const broken = join(workspace, '.iax', 'algorithms', 'broken')
@@ -1102,7 +1104,7 @@ print(json.dumps(dict(fractions=[s["fraction"] for s in dense["intervals"][0]["i
     const listed = await call(tools, 'iam_workflow_list', { workspace })
     const entry = listed.json.workflows.find((workflow) => workflow.name === 'by-product-ore')
     assert.ok(entry, 'the example copied into the workspace is discovered')
-    assert.equal(entry.provenance, 'workspace')
+    assert.equal(entry.workflow_source, 'workspace')
     // The manifest is the contract a caller reads, so its input names are what
     // this call uses -- the same names run() declares, which is what makes
     // `run(**arguments)` work without a translation table.

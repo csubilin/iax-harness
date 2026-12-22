@@ -1,13 +1,13 @@
 ---
 description: "在 Harness 中发布和运行公有或工作区私有的 IAX 功能。"
-kind: "package-reference"
+kind: "package-bundle"
 ---
 
 # @deepseek-ai/iax-frozen-functions
 
 [English](README.md) | 中文
 
-## 概要
+## 概述
 
 将 IAX 能力包发布为公有或工作区私有功能。无需大模型即可查看依赖、启动功能和填写参数。
 
@@ -15,7 +15,7 @@ kind: "package-reference"
 
 - [使用本包](#use-this-package)
 - [实现说明](#understand-the-implementation)
-- [开发说明](#dev-note)
+- [开发备注](#dev-note)
 - [模型体验](#model-experience)
 - [已知限制与待办](#known-limitations-and-deferred-work)
 
@@ -33,6 +33,8 @@ IAX 平台组合包为 Web 和 Desktop 加载此 Host 与 Client 插件。左侧
 <a id="understand-the-implementation"></a>
 ## 实现说明
 
+IAX 受保护配置设置 `allowModelAssistance: false`。功能对话框使用清单默认值和用户填写值，并隐藏助手操作。打开对话框时不会调用模型。
+
 插件将列表注册到侧栏的 `sidebar.sections` slot，将结果提示注册到会话输入框上方的 `conversation.composer.launchers` slot。插件提供 `iax_function_publish`、`iax_function_list` 和 `iax_function_run`；发布应用对话框读取 `GET /iax-app-publisher/functions` 并提交 `POST /iax-app-publisher/publish`，这两个路由由应用发布器插件提供。调用 `iax_function_publish` 时传入 `preview: true` 可先检查能力包。该工具也接受 `frozen_parameters`，用来固定经过验证的覆盖值。两种发布方式都会采用声明中的默认值与唯一枚举值。浏览器对话框还会用清单里的 `suggested` 值预填，并把没有值的必填布尔参数视为 false。`POST /iax-functions/suggest` 会检查会话配置的模型与工作区，以 `iax-frozen-function-suggest` 用途发送一次不调用工具的流式请求，内容包含派生出的对话消息与草稿，并且只保留通过参数声明校验的值；失败或无可用模型时返回空映射，对话框继续使用清单默认值。具体执行以已启用能力包中的程序为准。需要移除 AI 步骤时，用确定性代码或显式输入替换，重新封装能力后再预览。
 
 私有功能保存在 `<workspace>/.iax/functions`。公有功能的存储位置依次取 `publicRoot`、`$IAX_FUNCTIONS_DIR`、`<home>/iax/functions`。HTTP 路由仅供所有者访问，并使用会话 ID 在 Host 上定位工作区。列出功能和直接执行可以跳过模型目录。助手操作会单独用模型目录检查会话选择的路由。模型目录反映配置，端点调用失败会显示在对话中。
@@ -40,7 +42,7 @@ IAX 平台组合包为 Web 和 Desktop 加载此 Host 与 Client 插件。左侧
 运行完成后，报告中的 `run.result_path`、`result_path`、`artifacts`、`out`、包含输出语义的字段（如 `output_path`、`created_files`）以及报告提及且本次运行新写入的文件会显示在对话框上方的结果面板中；相对路径先按结果文件所在目录、再按执行工作区解析，运行前已存在的输入路径不会列出。运行时通过 IAM AlgorithmBridge 使用部署配置的程序沙箱。`python`、`pythonPath`、`bridge`、`platformRoot`、`programRunner` 与 `timeoutSeconds` 用于配置运行器。自定义 `bridge` 必须支持 `workflow-run --published-function`。`allowUnsafeExecution` 用于可信的本地开发环境。请求关闭时会沿 IAM bridge 的取消机制停止运行。
 
 <a id="dev-note"></a>
-## 开发说明
+## 开发备注
 
 源码测试覆盖发布存储、工具和 HTTP 处理器。无密钥的 Web 冒烟用例通过交付的 profile 启动，并操作浏览器对话框。
 

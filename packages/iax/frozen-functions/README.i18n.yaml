@@ -3,26 +3,26 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/iax/frozen-functions/README.md
 /:
-  en: ca64f6b9055e1673
-  zh: f2b5575da3df88d0
+  en: 043b0b0c58059d97
+  zh: 6aea2a86b40d9b63
 /deepseek-ai-iax-frozen-functions:
   en: 24663a863dc686ae
   zh: fffc317eb3a96a3a
 /deepseek-ai-iax-frozen-functions/summary:
   en: 2d2fc488fdd2ea8a
-  zh: b6449e2861b9cdd3
+  zh: 37e0e3d606c49d94
 /deepseek-ai-iax-frozen-functions/table-of-contents:
   en: 3a04aa72d8dd534e
-  zh: 638e7b5a50b4c8e8
+  zh: 693ebe1a8b41f4df
 /deepseek-ai-iax-frozen-functions/use-this-package:
   en: 8451f6cd30ee03af
   zh: 44448ef8f33c4eef
 /deepseek-ai-iax-frozen-functions/understand-the-implementation:
-  en: 4ec5108cab74a47a
-  zh: ebc5f15ee8f17a74
+  en: 4a62109f26fa8f36
+  zh: a29e5ec4d90c1080
 /deepseek-ai-iax-frozen-functions/dev-note:
   en: 448734639bdacf45
-  zh: 0c0c624ff121c847
+  zh: f5518606d5b456c8
 /deepseek-ai-iax-frozen-functions/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90

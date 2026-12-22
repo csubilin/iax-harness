@@ -35,6 +35,19 @@ The shipped `web` profile template lists this bundle beside `@deepseek-ai/iax-vi
 
 ### What you get
 
+The default IAX profile supports ordinary Sessions, workspace tools, and the normal Agent presets. It turns off automatic view notices, model-generated titles, and DeepSeek Session-log upload. **Learn recent operations** sends compact evidence when you request it. Save geometry and job manifests in the workspace and use `/iax-geometry` for local execution without a model. [Geometry jobs](../../iax/iam/algorithm-bridge/README.md#local-geometry-jobs)
+
+<a id="use-model-data-protection-for-geometry"></a>
+### Use model data protection for geometry
+
+Run a dedicated IAX Web instance with the included patch:
+
+```sh
+pnpm dsh web --patch ./packages/bundle/iax/model-protection.patch.yml
+```
+
+Start a fresh Session in the protected instance. The patch limits model-visible tools and request size and disables model-assisted function prefills. Standard Sessions can send content from workspace tools to the configured model. Use the protected instance or the direct command when project material must stay local. [Protected algorithms](../../iax/iam/algorithm-bridge/README.md#protected-mode)
+
 The inserted rows: `iax-brand` (sidebar mark and name), `iax-capability-forge` (the six `capability_*` tools), `iax-app-publisher` (`iam_app_publish`, the `dsh app publish` command, and the `/iax-app-publisher` routes behind the publish-app dialog), `iax-frozen-functions` (the `iax_function_*` tools, the `/iax-functions` routes, the `sidebar.sections` list with the function-publishing and publish-app actions, and the result notice above the composer), and `iax-algorithm-insights` plus its Client row (the reporter, the outbox, the `algorithm_report` tool, the three commands, the General → Data settings row, and the tool-card report action). The forge's Python half and the publisher's source trees are named by the packaged Desktop through environment variables; a source checkout falls back to the sibling IAX build. The reporter is local-only until a deployment names an endpoint; the Desktop app can set that endpoint and its write-only token from **Application → Shared Insights Host…**.
 
 -----
@@ -42,7 +55,7 @@ The inserted rows: `iax-brand` (sidebar mark and name), `iax-capability-forge` (
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
-`src/index.js` is a single `export {}`; `cordis.patch.yml`, named by `dsh.bundle.patch`, is the whole of the package's substance. Each inserted package carries its own identical patch so it can also be installed directly; a profile lists this bundle or those packages for a given plugin, never both.
+`cordis.patch.yml` composes the standard IAX rows. [`model-protection.patch.yml`](model-protection.patch.yml) applies above that composition. Each inserted package can also be installed directly. Install one copy of each row into a profile.
 
 -----
 

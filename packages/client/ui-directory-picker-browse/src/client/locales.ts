@@ -12,6 +12,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 
 /** Simplified Chinese dictionary and key source of truth. */
 export const zh = {
+  'browser.initializeInstructions': '创建项目指令文件（AGENTS.md）',
   'browser.title': '选择工作区目录',
   'browser.home': '主目录',
   'browser.newFolder': '新建文件夹',
@@ -32,6 +33,7 @@ export type DirectoryBrowserLocaleKey = keyof typeof zh
 
 /** English dictionary. */
 export const en: Record<DirectoryBrowserLocaleKey, string> = {
+  'browser.initializeInstructions': 'Create project instructions (AGENTS.md)',
   'browser.title': 'Select Workspace Directory',
   'browser.home': 'Home',
   'browser.newFolder': 'New folder',
@@ -49,6 +51,7 @@ export const en: Record<DirectoryBrowserLocaleKey, string> = {
 
 /** Japanese dictionary. */
 export const ja: Record<DirectoryBrowserLocaleKey, string> = {
+  'browser.initializeInstructions': 'プロジェクト指示ファイルを作成（AGENTS.md）',
   'browser.title': 'ワークスペースディレクトリを選択',
   'browser.home': 'ホーム',
   'browser.newFolder': '新しいフォルダ',
@@ -66,6 +69,7 @@ export const ja: Record<DirectoryBrowserLocaleKey, string> = {
 
 /** Spanish dictionary. */
 export const es: Record<DirectoryBrowserLocaleKey, string> = {
+  'browser.initializeInstructions': 'Crear instrucciones del proyecto (AGENTS.md)',
   'browser.title': 'Seleccionar carpeta de trabajo',
   'browser.home': 'Inicio',
   'browser.newFolder': 'Nueva carpeta',
@@ -83,6 +87,7 @@ export const es: Record<DirectoryBrowserLocaleKey, string> = {
 
 /** French dictionary. */
 export const fr: Record<DirectoryBrowserLocaleKey, string> = {
+  'browser.initializeInstructions': 'Créer les instructions du projet (AGENTS.md)',
   'browser.title': 'Choisir le dossier de travail',
   'browser.home': 'Dossier personnel',
   'browser.newFolder': 'Nouveau dossier',
@@ -100,6 +105,7 @@ export const fr: Record<DirectoryBrowserLocaleKey, string> = {
 
 /** German dictionary. */
 export const de: Record<DirectoryBrowserLocaleKey, string> = {
+  'browser.initializeInstructions': 'Projektanweisungen erstellen (AGENTS.md)',
   'browser.title': 'Arbeitsverzeichnis auswählen',
   'browser.home': 'Persönlicher Ordner',
   'browser.newFolder': 'Neuer Ordner',
@@ -117,6 +123,7 @@ export const de: Record<DirectoryBrowserLocaleKey, string> = {
 
 /** Russian dictionary. */
 export const ru: Record<DirectoryBrowserLocaleKey, string> = {
+  'browser.initializeInstructions': 'Создать инструкции проекта (AGENTS.md)',
   'browser.title': 'Выбрать рабочую папку',
   'browser.home': 'Домашняя папка',
   'browser.newFolder': 'Новая папка',
@@ -134,6 +141,7 @@ export const ru: Record<DirectoryBrowserLocaleKey, string> = {
 
 /** Portuguese dictionary. */
 export const pt: Record<DirectoryBrowserLocaleKey, string> = {
+  'browser.initializeInstructions': 'Criar instruções do projeto (AGENTS.md)',
   'browser.title': 'Selecionar pasta de trabalho',
   'browser.home': 'Pasta pessoal',
   'browser.newFolder': 'Nova pasta',

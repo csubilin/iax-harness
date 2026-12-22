@@ -16,6 +16,7 @@ import {
 import { errorMessage } from '@deepseek-ai/dsh-error'
 import { RemoteError, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import { workspaceView } from './feed.ts'
+import { initializeProjectInstructions } from './project-instructions.ts'
 import type {
   WorkspaceArchiveSessionRequest,
   WorkspaceArchiveValue,
@@ -45,18 +46,16 @@ export class WorkspaceCommands {
 
   /**
    * Create or resolve one Workspace over an existing directory.
-   * @param request - directory path to register.
-   * @returns the Workspace and whether this call created it.
+   * @param request - directory path and optional project instruction setup.
+   * @returns the Workspace and whether this call registered it, after any requested setup.
    */
   create(request: WorkspaceCreateRequest): Promise<WorkspaceCreateValue> {
     return this.enqueue(async () => {
+      let existing: Workspace | undefined
+      let workspace: Workspace
       try {
-        const existing = await this.ctx.workspaceRegistry.resolveByPath(request.path)
-        if (existing !== undefined) {
-          return { workspace: workspaceView(existing), created: false }
-        }
-        const workspace = await this.ctx.workspaceRegistry.create(request.path)
-        return { workspace: workspaceView(workspace), created: true }
+        existing = await this.ctx.workspaceRegistry.resolveByPath(request.path)
+        workspace = existing ?? await this.ctx.workspaceRegistry.create(request.path)
       } catch (error) {
         if (remoteErrorOf(error) !== undefined) throw error
         throw new RemoteError(
@@ -66,6 +65,21 @@ export class WorkspaceCommands {
           { cause: error },
         )
       }
+      if (request.initializeInstructions === true) {
+        try {
+          await initializeProjectInstructions(workspace.path, (error) => {
+            this.ctx.logger.warn('Could not remove the project instructions staging directory: %s', error)
+          })
+        } catch (error) {
+          throw new RemoteError(
+            'workspace/instructions-failed',
+            `could not create AGENTS.md in "${workspace.path}": ${errorMessage(error)}`,
+            { path: workspace.path },
+            { cause: error },
+          )
+        }
+      }
+      return { workspace: workspaceView(workspace), created: existing === undefined }
     })
   }
 

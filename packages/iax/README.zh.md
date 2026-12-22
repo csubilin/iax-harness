@@ -22,28 +22,23 @@ IAX 总目录。平台级共享包直接放在 `iax/` 下；三个领域组分�
 
 | 软件包 | 用途 |
 | --- | --- |
-| `视图` | 共享视图宿主、`.iaxp` 二维预览，以及领域注册服务。 |
-| `品牌` | 平台在侧栏单占位品牌槽中的图标与名称。 |
-| `能力工坊` | 面向工作流能力的候选发现、脚手架、资料提炼、校验、能力封装与审计。 |
-| `发布器` | 把选中的已发布功能连同对应领域原生程序发布成一个可移植桌面应用，并提供侧栏发布应用对话框的路由。 |
-| `功能` | 把能力包发布为公有或工作区私有的 Harness 功能，支持离线罗列与运行，显示在会话对话框上方，并打开发布应用对话框。 |
-| `算法目录` | 库：按领域的 Python 算法包提供检索、描述与运行工具；不注册任何 row。 |
-| [`IAM`](iam/README.md) | 矿山与图件领域组。 |
-| [`IAC`](iac/README.zh.md) | 土木领域组。 |
-| [`IAA`](iaa/README.zh.md) | 建筑领域组。 |
+| [视图](views/README.md) | 共享视图宿主、`.iaxp` 二维预览，以及领域注册服务。 |
+| [品牌](brand/README.md) | 平台在侧栏单占位品牌槽中的图标与名称。 |
+| [能力工坊](capability-forge/README.md) | 面向工作流能力的候选发现、脚手架、资料提炼、校验、能力封装与审计。 |
+| [发布器](app-publisher/README.md) | 把选中的已发布功能连同对应领域原生程序发布成一个可移植桌面应用，并提供侧栏发布应用对话框的路由。 |
+| [功能](frozen-functions/README.zh.md) | 把能力包发布为公有或工作区私有的 Harness 功能，支持离线罗列与运行，显示在会话对话框上方，并打开发布应用对话框。 |
+| [算法目录](algorithm-catalog/README.md) | 按领域的 Python 算法包提供检索、描述与运行工具。 |
 
 <a id="related-documentation"></a>
 ## 相关文档
 
-- [矿山插件](iam/README.md) 贡献 `.iam`/`.iamh` 领域。
-- [土木插件](iac/README.zh.md) 贡献 `.iac`/`.iach` 领域。
-- [建筑插件](iaa/README.zh.md) 贡献 `.iaa`/`.iaah` 领域。
+- [矿山组合包](../bundle/iam/README.zh.md)提供 `.iam`/`.iamh` 支持。
+- [土木组合包](../bundle/iac/README.zh.md)提供 `.iac`/`.iach` 支持。
+- [建筑组合包](../bundle/iaa/README.zh.md)提供 `.iaa`/`.iaah` 支持。
 - [共享平台组合包](../bundle/iax/README.zh.md) 在任一领域旁边一次性安装 `brand`、`capability-forge`、`app-publisher` 与 `frozen-functions`。
 
 <a id="dev-note"></a>
 ## 开发备注
-
-共享 `views` 包没有自己的 README，因为它不是叶子插件：它的契约是两个注册服务（`iaxViewHost` 与 `iaxViewClient`）以及 `host/domains.ts`、`client/domains.ts` 中的描述符结构。
 
 共享二维领域从 `views` 的 row 读取 `nativeBinDir`/`fontsDir`；Mining、Civil 与 Architecture 包读各自的 row。profile 可以分别配置每个视图 row，也可以一次性设置 `IAM_NATIVE_DIR`/`IAM_FONTS_DIR`。
 

@@ -33,6 +33,10 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
   interface RemoteErrorDetailsMap {
     /** The requested directory cannot back a Workspace. */
     'workspace/invalid-path': { readonly path: string }
+    /** The Workspace exists, but the Host could not prepare its project instructions. */
+    'workspace/instructions-failed': { readonly path: string }
+    /** Only the Host owner can request creation of a project instruction file. */
+    'workspace/instructions-denied': {}
     /** Another Workspace already uses the requested name. */
     'workspace/name-conflict': { readonly name: string }
     /**
@@ -76,6 +80,8 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
 /** Existing directory requested for Workspace adoption. */
 export interface WorkspaceCreateRequest {
   readonly path: string
+  /** Create a starter AGENTS.md if the directory has no conventional project instruction file. Defaults to false. */
+  readonly initializeInstructions?: boolean
 }
 
 /** Created or previously registered Workspace. */
