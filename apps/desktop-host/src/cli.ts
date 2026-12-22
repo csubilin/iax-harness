@@ -2,6 +2,7 @@
 
 import { basename, delimiter, dirname, join, resolve } from 'node:path'
 import { runCli } from '@deepseek-ai/dsh/lib/bin.js'
+import { iaxAlgorithmsEnvironment } from './iax-algorithms-environment.ts'
 
 /**
  * Locate the archive containing a packaged runtime.
@@ -19,6 +20,8 @@ export function runtimeArchivePath(runtimeDir: string): string | undefined {
  * @returns Completion of the selected CLI command; profile plugins own their process lifetime.
  */
 export async function runDesktopCli(supportDir: string): Promise<void> {
+  const runtimeDir = resolve(import.meta.dirname, '../../../..')
+  Object.assign(process.env, iaxAlgorithmsEnvironment(process.env, dirname(supportDir), runtimeDir))
   await runCli({
     manageDesktopProfile: true,
     packageManager: {

@@ -347,63 +347,6 @@ function nativeEditorEnvironment(): NodeJS.ProcessEnv {
   }
 }
 
-/**
- * The Python halves a packaged Desktop carries outside app.asar: Python
- * cannot read an asar archive, so the scripts, their vendored bindings and the
- * interpreter matched to them are real files under resources. An explicit
- * IAM_BRIDGE_SCRIPT / IAM_REPOSITORY_SCRIPT / IAM_BRIDGE_PYTHON /
- * IAM_REPOSITORY_PYTHON still wins.
- */
-function iaxAlgorithmsEnvironment(): NodeJS.ProcessEnv {
-  if (!app.isPackaged || process.platform !== 'win32') return {}
-  const root = join(process.resourcesPath, 'iax-algorithms')
-  if (!existsSync(join(root, 'python', 'bridge.py'))) return {}
-  const python = [join(root, 'python-runtime', 'python.exe'),
-    join(root, 'python-runtime', 'bin', 'python.exe'),
-    join(root, 'python-runtime', 'bin', 'python3')].find(candidate => existsSync(candidate))
-  const repository = join(root, 'python', 'repository.py')
-  const capability = join(root, 'capability', 'python', 'capability.py')
-  const vendor = join(root, 'python', 'vendor')
-  // The harness's Windows ACL runner confines writes to the session workspace
-  // and a private temp directory; the adapter names the workspace it is given
-  // and spawns this runner as an Electron-Node child.
-  const sandboxRunner = join(app.getAppPath(), 'dsh', 'node_modules', '@deepseek-ai',
-    'dsh-sandbox-windows-acl', 'lib', 'runner.js')
-  const sandboxWrapper = join(process.resourcesPath, 'iax-sandbox', 'runner-wrapper.cjs')
-  const sandbox = existsSync(sandboxRunner) && existsSync(sandboxWrapper)
-  return {
-    ...(process.env.IAM_BRIDGE_SCRIPT === undefined
-      ? { IAM_BRIDGE_SCRIPT: join(root, 'python', 'bridge.py') } : {}),
-    ...(python === undefined || process.env.IAM_BRIDGE_PYTHON !== undefined ? {} : { IAM_BRIDGE_PYTHON: python }),
-    ...(existsSync(repository) && process.env.IAM_REPOSITORY_SCRIPT === undefined
-      ? { IAM_REPOSITORY_SCRIPT: repository } : {}),
-    ...(python === undefined || process.env.IAM_REPOSITORY_PYTHON !== undefined
-      ? {} : { IAM_REPOSITORY_PYTHON: python }),
-    ...(existsSync(capability) && process.env.IAM_CAPABILITY_SCRIPT === undefined
-      ? { IAM_CAPABILITY_SCRIPT: capability } : {}),
-    ...(python === undefined || process.env.IAM_CAPABILITY_PYTHON !== undefined
-      ? {} : { IAM_CAPABILITY_PYTHON: python }),
-    // The forge freezes through the bridge CLI, and reads the catalog versions
-    // from the vendored bindings; both are named here rather than guessed from
-    // a checkout that an installed application does not have.
-    ...(existsSync(capability) && process.env.IAM_CAPABILITY_BRIDGE === undefined
-      ? { IAM_CAPABILITY_BRIDGE: join(root, 'python', 'bridge.py') } : {}),
-    // The IAC/IAA catalog bridge is outside app.asar for the same reason.
-    ...(existsSync(join(root, 'python', 'catalog-bridge.py'))
-      && process.env.IAX_ALGORITHM_CATALOG_SCRIPT === undefined
-      ? { IAX_ALGORITHM_CATALOG_SCRIPT: join(root, 'python', 'catalog-bridge.py') } : {}),
-    ...(existsSync(join(vendor, 'iam_algorithms')) && process.env.IAM_PYTHON_PACKAGE_DIR === undefined
-      ? { IAM_PYTHON_PACKAGE_DIR: vendor } : {}),
-    // The ACL runner is the default programRunner: session code may write only
-    // in the workspace and a private temp directory. An explicit
-    // IAX_PROGRAM_RUNNER_JSON still wins; no sandbox means the tools refuse.
-    ...(sandbox && process.env.IAM_SANDBOX_RUNNER === undefined
-      ? { IAM_SANDBOX_RUNNER: sandboxRunner } : {}),
-    ...(sandbox && process.env.IAX_PROGRAM_RUNNER_JSON === undefined
-      ? { IAX_PROGRAM_RUNNER_JSON: JSON.stringify([process.execPath, sandboxWrapper]) } : {}),
-  }
-}
-
 function developmentPrimaryRuntime(): string {
   const directory = process.env.DSH_DESKTOP_PRIMARY_RUNTIME_DIR
   if (directory === undefined || directory === '') {
@@ -771,7 +714,7 @@ async function main(): Promise<void> {
     const host = new DesktopHostProcess(resources.node, resources.dsh, activeProject, {
       inspectPort: developmentHostInspectPort(development),
       environment: {
-        ...hostEnvironment, ...nativeEditorEnvironment(), ...iaxAlgorithmsEnvironment(),
+        ...hostEnvironment, ...nativeEditorEnvironment(),
         ...insightsEnvironment(readInsightsSettingsSync(app.getPath('userData'))),
         DSH_CLIENT_VERSION: desktopClientVersion(),
       },

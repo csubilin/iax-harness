@@ -1,6 +1,8 @@
 /** The installed CLI uses the shared pnpm distribution with Electron's package-operation environment. */
 
-import { delimiter, join } from 'node:path'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { delimiter, dirname, join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { runCli } from '@deepseek-ai/dsh/lib/bin.js'
 import { runDesktopCli, runtimeArchivePath } from '../../desktop-host/src/cli.ts'
@@ -30,6 +32,26 @@ it.each(['system-bin', undefined])('dispatches with bundled pnpm when PATH is %s
       },
     },
   })
+})
+
+it('points the IAX bridges at the unpacked payload beside the installed runtime', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'dsh-desktop-cli-'))
+  const resources = join(root, 'resources')
+  const support = join(resources, 'runtime')
+  const bridge = join(resources, 'iax-algorithms', 'python', 'bridge.py')
+  const previous = process.env.IAM_BRIDGE_SCRIPT
+  try {
+    mkdirSync(dirname(bridge), { recursive: true })
+    writeFileSync(bridge, '')
+
+    await runDesktopCli(support)
+
+    expect(process.env.IAM_BRIDGE_SCRIPT).toBe(bridge)
+  } finally {
+    if (previous === undefined) delete process.env.IAM_BRIDGE_SCRIPT
+    else process.env.IAM_BRIDGE_SCRIPT = previous
+    rmSync(root, { recursive: true, force: true })
+  }
 })
 
 it('locates the archive of an ASAR-contained runtime and leaves a prepared runtime without one', () => {
