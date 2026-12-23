@@ -1,0 +1,12 @@
+- id: tool-bash
+  disabled: true
+
+- id: tool-pwsh
+  disabled: true
+
+- id: working-directory-context
+  disabled: true
+
+- insert:
+    - id: iam-import
+      name: ../../../packages/iax/iam/import/host/index.ts
