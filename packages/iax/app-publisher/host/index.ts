@@ -42,6 +42,21 @@ interface WorkspaceRegistryLike {
   list(): readonly PublisherWorkspace[]
 }
 
+interface StoredSessionSnapshot {
+  readonly header: { readonly cwd?: string }
+}
+
+interface SessionPersistenceLike {
+  stat(id: string): Promise<StoredSessionSnapshot | undefined>
+}
+
+interface SessionProjectionsLike {
+  getProjectionsFromCache(
+    header: StoredSessionSnapshot['header'],
+    keys: readonly string[],
+  ): { readonly values?: { readonly workingDirectory?: unknown } } | undefined
+}
+
 /**
  * No `Config` schema: Cordis passes the row's `config:` through unvalidated when
  * none is declared, and this half cannot import `@deepseek-ai/schemastery`.
@@ -66,6 +81,18 @@ export function apply(ctx: Context, config: AppPublisherConfig = {}): void {
       sessions = { get: id => (value as SessionLookup).get(id) }
     }
     return () => { sessions = undefined }
+  })
+
+  let persistence: SessionPersistenceLike | undefined
+  ctx.inject?.(['sessionPersistence'], (scope) => {
+    persistence = (scope as { sessionPersistence?: SessionPersistenceLike }).sessionPersistence
+    return () => { persistence = undefined }
+  })
+
+  let projections: SessionProjectionsLike | undefined
+  ctx.inject?.(['sessionProjections'], (scope) => {
+    projections = (scope as { sessionProjections?: SessionProjectionsLike }).sessionProjections
+    return () => { projections = undefined }
   })
 
   let home: string | undefined
@@ -98,6 +125,13 @@ export function apply(ctx: Context, config: AppPublisherConfig = {}): void {
       config,
       home: () => home,
       sessions: () => sessions,
+      storedSession: async (sessionId) => {
+        const stored = await persistence?.stat(sessionId)
+        if (stored === undefined) return undefined
+        const projected = projections?.getProjectionsFromCache(stored.header, ['workingDirectory'])?.values?.workingDirectory
+        const cwd = typeof projected === 'string' && projected !== '' ? projected : stored.header.cwd
+        return cwd === undefined ? { header: {} } : { header: { cwd } }
+      },
       workspaceOf: (session) => {
         if (directories === undefined) return session.header?.cwd || undefined
         if (directories.host(session) !== undefined) return undefined

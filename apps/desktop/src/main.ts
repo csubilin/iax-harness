@@ -325,8 +325,14 @@ function nativeEditorEnvironment(): NodeJS.ProcessEnv {
       ? { IAM_IMPORT_TOOL: join(bin, 'IamImportTool.exe') } : {}),
     ...(process.env.IAX_MINING_DATA_IMPORT_TOOL === undefined
       ? { IAX_MINING_DATA_IMPORT_TOOL: join(bin, 'IaxMiningDataImportTool.exe') } : {}),
-    ...(process.env.IAX_DRAWING_IMPORT_TOOL === undefined
-      ? { IAX_DRAWING_IMPORT_TOOL: join(bin, 'IaxDrawingImportTool.exe') } : {}),
+    ...(process.env.IAX_MINING_DATA_EXPORT_TOOL === undefined
+      ? { IAX_MINING_DATA_EXPORT_TOOL: join(bin, 'IaxMiningDataExportTool.exe') } : {}),
+    ...(process.env.IAX_DWG_TOOL === undefined
+      ? { IAX_DWG_TOOL: join(bin, 'IaxDwgTool.exe') } : {}),
+    ...(process.env.IAX_DXF_TOOL === undefined
+      ? { IAX_DXF_TOOL: join(bin, 'IaxDxfTool.exe') } : {}),
+    ...(process.env.IAX_PDF_TOOL === undefined
+      ? { IAX_PDF_TOOL: join(bin, 'IaxPdfTool.exe') } : {}),
     ...(process.env.IAX_DRAWING_QUERY_TOOL === undefined
       ? { IAX_DRAWING_QUERY_TOOL: join(bin, 'IaxDrawingQuery.exe') } : {}),
     // The native report pipeline writes final PDF with PRC 3D annotations and

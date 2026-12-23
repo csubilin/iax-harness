@@ -29,6 +29,21 @@ interface WebServerLike {
   register(route: unknown): () => void
 }
 
+interface StoredSessionSnapshot {
+  readonly header: { readonly cwd?: string }
+}
+
+interface SessionPersistenceLike {
+  stat(id: string): Promise<StoredSessionSnapshot | undefined>
+}
+
+interface SessionProjectionsLike {
+  getProjectionsFromCache(
+    header: StoredSessionSnapshot['header'],
+    keys: readonly string[],
+  ): { readonly values?: { readonly workingDirectory?: unknown } } | undefined
+}
+
 interface ProfileContextLike {
   readonly home?: string
 }
@@ -71,6 +86,8 @@ function withTimeout<T>(promise: Promise<T>, milliseconds: number): Promise<T | 
 export function apply(ctx: Context, config: FrozenFunctionConfig = {}): void {
   let directories: WorkingDirectoryService | undefined
   let sessions: SessionCwdLookup['sessions']
+  let persistence: SessionPersistenceLike | undefined
+  let projections: SessionProjectionsLike | undefined
   let home: string | undefined
   let modelController: ModelControllerLike | undefined
   let agents: AgentLookup | undefined
@@ -117,6 +134,16 @@ export function apply(ctx: Context, config: FrozenFunctionConfig = {}): void {
     return () => { sessions = undefined }
   })
 
+  ctx.inject?.(['sessionPersistence'], (scope) => {
+    persistence = (scope as { sessionPersistence?: SessionPersistenceLike }).sessionPersistence
+    return () => { persistence = undefined }
+  })
+
+  ctx.inject?.(['sessionProjections'], (scope) => {
+    projections = (scope as { sessionProjections?: SessionProjectionsLike }).sessionProjections
+    return () => { projections = undefined }
+  })
+
   ctx.inject?.(['profileContext'], (scope) => {
     home = (scope as { profileContext?: ProfileContextLike }).profileContext?.home
     return () => { home = undefined }
@@ -161,6 +188,13 @@ export function apply(ctx: Context, config: FrozenFunctionConfig = {}): void {
       config,
       home: () => home,
       sessions: () => sessions,
+      storedSession: async (sessionId) => {
+        const stored = await persistence?.stat(sessionId)
+        if (stored === undefined) return undefined
+        const projected = projections?.getProjectionsFromCache(stored.header, ['workingDirectory'])?.values?.workingDirectory
+        const cwd = typeof projected === 'string' && projected !== '' ? projected : stored.header.cwd
+        return cwd === undefined ? { header: {} } : { header: { cwd } }
+      },
       workspaceOf: (session) => {
         if (directories === undefined) return session.header?.cwd || undefined
         if (directories.host(session) !== undefined) return undefined

@@ -1,9 +1,10 @@
 import type { Context } from '@deepseek-ai/cordis'
 import {
   createDrawingDescriptionTool,
+  createDrawingExportTool,
   createDrawingImportTool,
+  createMiningExportTool,
   createMiningImportTool,
-  createPdfExportTool,
   createReportExportTool,
   type ImportPluginConfig,
   type JobsRegistry,
@@ -60,11 +61,16 @@ export function apply(ctx: Context, config: ImportPluginConfig = {}): void {
 
   const definitions: RawToolDefinition[] = [
     createMiningImportTool(config, jobsOf),
-    createDrawingImportTool(config, jobsOf),
+    createMiningExportTool(config),
+    createDrawingImportTool(config, jobsOf, 'dwg'),
+    createDrawingImportTool(config, jobsOf, 'dxf'),
+    createDrawingImportTool(config, jobsOf, 'pdf'),
     // No jobs: an export is read-then-draw with one product to wait for, and a
     // sheet that takes long enough to background is one the timeout should end
     // rather than one a caller collects later.
-    createPdfExportTool(config),
+    createDrawingExportTool(config, 'dwg'),
+    createDrawingExportTool(config, 'dxf'),
+    createDrawingExportTool(config, 'pdf'),
     // The platform's one-call report pipeline: final PDF with native PRC 3D
     // annotations, plus optional DOCX from the same model. No jobs for the same
     // reason as export_pdf.

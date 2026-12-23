@@ -1,5 +1,6 @@
 import {
   MAX_DRAWING_JSON_BYTES,
+  parseConversionReport,
   runNativeToolProcess,
   startNativeToolProcess,
   type NativeToolProcessOutcome,
@@ -7,7 +8,7 @@ import {
 } from './native-tool-process.js'
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { isAbsolute, join } from 'node:path'
+import { extname, isAbsolute, join } from 'node:path'
 import {
   resolveDrawingEntityQueryExecutablePath,
   resolveImportExecutablePath,
@@ -256,7 +257,9 @@ function optionalInteger(args: Record<string, unknown>, key: string, tool: strin
  * @param extension - the extension of the product this call writes.
  * @returns the path to write, or undefined when neither `out` nor a source to name it after exists.
  */
-function productPath(args: Record<string, unknown>, extension: '.iaxp' | '.pdf'): string | undefined {
+type DrawingExtension = '.iaxp' | '.pdf' | '.dwg' | '.dxf'
+
+function productPath(args: Record<string, unknown>, extension: DrawingExtension): string | undefined {
   const given = optionalString(args, 'out')
   if (given !== undefined) return given
   const source = optionalString(args, 'source')
@@ -270,7 +273,7 @@ function productPath(args: Record<string, unknown>, extension: '.iaxp' | '.pdf')
 }
 
 /** An import that reached a conclusion, whether or not it succeeded. */
-const FOREGROUND_ARM: Record<string, unknown> = {
+const FOREGROUND_ARM = {
   type: 'object',
   additionalProperties: false,
   required: ['kind', 'ok', 'out', 'exitCode', 'signal', 'timedOut', 'stdout', 'stderr', 'logTruncated'],
@@ -294,6 +297,94 @@ const FOREGROUND_ARM: Record<string, unknown> = {
     stderr: { type: 'string' },
     logTruncated: { type: 'boolean' },
   },
+}
+
+/**
+ * Export a Mining document through the native format registry.
+ * @param config - Native executable resolution and timeout configuration.
+ * @returns The foreground export tool definition.
+ */
+export function createMiningExportTool(config: ImportPluginConfig): RawToolDefinition {
+  const name = 'export_mine'
+  const timeoutMs = (config.timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS) * 1000
+  return {
+    name,
+    description:
+      'Export Mining geometry from .iam or .iamh to another mining application. ' +
+      'Use format "dimine" and a .dmf output for DIMINE points, line segments, 3D polylines, and triangle meshes. ' +
+      'The DMF omits project attribute columns. Unsupported geometry, including block models, fails the export unless ' +
+      'allowPartial is true. Report skipped geometry and use the result link for the exported file.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['source', 'format', 'out'],
+      properties: {
+        source: { type: 'string', description: 'Absolute path to a Mining .iam or .iamh document.' },
+        format: { type: 'string', description: 'Native export format id. Use dimine for .dmf.' },
+        out: { type: 'string', description: 'Absolute destination path with the extension required by the format.' },
+        allowPartial: { type: 'boolean', description: 'Skip unsupported geometry when true. Defaults to false.' },
+        overwrite: { type: 'boolean', description: 'Replace an existing output on success when true. Defaults to false.' },
+      },
+    },
+    output: {
+      schema: {
+        ...FOREGROUND_ARM,
+        properties: {
+          ...FOREGROUND_ARM.properties,
+          ok: { type: 'boolean', description: 'The completed export was published.' },
+          out: { type: 'string', description: 'Absolute destination path.' },
+          signal: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+          report: { type: 'object', additionalProperties: true, description: 'Exported and skipped resource counts.' },
+        },
+      },
+      render: (_args, value) => [{ type: 'text', text: renderOutcome(value as ForegroundOutcome) }],
+    },
+    presentCall: () => ({ card: 'terminal', title: 'Export Mining geometry' }),
+    presentResult: (_args, result) => {
+      const value = result.value as ForegroundOutcome | undefined
+      if (value?.kind !== 'foreground') return undefined
+      const output = renderOutcome(value)
+      if (value.signal !== null) return { card: 'terminal', output, signal: value.signal }
+      return { card: 'terminal', output, exitCode: value.exitCode ?? 0 }
+    },
+    async execute(args, exec): Promise<ForegroundOutcome> {
+      const record = (args ?? {}) as Record<string, unknown>
+      const source = requireString(record, 'source', name)
+      const format = requireString(record, 'format', name)
+      const out = requireString(record, 'out', name)
+      if (!isAbsolute(source) || !['.iam', '.iamh'].includes(extname(source).toLowerCase()))
+        throw new Error(`${name}: source must be an absolute path to a .iam or .iamh file`)
+      if (!isAbsolute(out) || extname(out) === '') throw new Error(`${name}: out must be an absolute file path with an extension`)
+      if (!/^[a-z][a-z0-9-]*$/.test(format)) throw new Error(`${name}: invalid format id`)
+      for (const key of ['allowPartial', 'overwrite']) {
+        if (record[key] !== undefined && typeof record[key] !== 'boolean')
+          throw new Error(`${name}: "${key}" must be a boolean`)
+      }
+      const commandArguments = ['--source', source, '--format', format, '--out', out]
+      if (record.allowPartial === true) commandArguments.push('--allow-partial')
+      const outcome = await runNativeToolProcess({
+        executablePath: resolveImportExecutablePath('miningExport', config.toolsDir),
+        commandArguments,
+        conversionOutputPath: out,
+        overwrite: record.overwrite === true,
+        timeoutMs,
+        abortSignal: exec.signal,
+      })
+      const report = parseConversionReport(outcome.stdout)
+      return {
+        kind: 'foreground',
+        ok: outcome.ok,
+        out,
+        exitCode: outcome.exitCode,
+        signal: outcome.signal,
+        timedOut: outcome.timedOut,
+        report: report.kind === 'miningExport' ? report : undefined,
+        stdout: report.kind === 'miningExport' ? '' : outcome.stdout,
+        stderr: outcome.stderr,
+        logTruncated: outcome.outputTruncated,
+      }
+    },
+  }
 }
 
 /** Native --3d-* flags for the export_pdf `threeD` model groups. */
@@ -333,15 +424,15 @@ function pdf3dArguments(value: unknown): string[] {
   return args
 }
 
-/** A PDF export that reached a conclusion. There is no report: a PDF is not read back. */
+/** A drawing export that reached a conclusion. There is no report: the product is not read back. */
 const EXPORT_OUTPUT_SCHEMA: Record<string, unknown> = {
   type: 'object',
   additionalProperties: false,
   required: ['kind', 'ok', 'out', 'exitCode', 'signal', 'timedOut', 'stdout', 'stderr', 'logTruncated'],
   properties: {
     kind: { type: 'string', const: 'foreground' },
-    ok: { type: 'boolean', description: 'The exporter exited 0 and the PDF was written.' },
-    out: { type: 'string', description: 'The PDF path: `out` as given, or the source-named default. This is the file to open.' },
+    ok: { type: 'boolean', description: 'The exporter exited 0 and the product was written.' },
+    out: { type: 'string', description: 'The product path: `out` as given, or the source-named default. This is the file to open.' },
     exitCode: { oneOf: [{ type: 'integer' }, { type: 'null' }] },
     signal: { oneOf: [{ type: 'string' }, { type: 'null' }], description: 'Set when the exporter crashed; a crash is not a failed export.' },
     timedOut: { type: 'boolean' },
@@ -507,11 +598,26 @@ const IMPORT_OUTPUT_SCHEMA: Record<string, unknown> = {
   ],
 }
 
-function importParameters(kind: 'mine' | 'drawing', extras: Record<string, unknown>): Record<string, unknown> {
+type DrawingImportFormat = 'dwg' | 'dxf' | 'pdf'
+type DrawingExportFormat = 'dwg' | 'dxf' | 'pdf'
+
+const DRAWING_IMPORT_FORMATS: Record<DrawingImportFormat, { toolStem: string; noun: string }> = {
+  dwg: { toolStem: 'IaxDwgTool', noun: 'DWG' },
+  dxf: { toolStem: 'IaxDxfTool', noun: 'DXF' },
+  pdf: { toolStem: 'IaxPdfTool', noun: 'PDF' },
+}
+
+const DRAWING_EXPORT_FORMATS: Record<DrawingExportFormat, { toolStem: string; verb: string; extension: DrawingExtension }> = {
+  dwg: { toolStem: 'IaxDwgTool', verb: '--export', extension: '.dwg' },
+  dxf: { toolStem: 'IaxDxfTool', verb: '--export', extension: '.dxf' },
+  pdf: { toolStem: 'IaxPdfTool', verb: '--export-pdf', extension: '.pdf' },
+}
+
+function importParameters(kind: 'mine' | DrawingImportFormat, extras: Record<string, unknown>): Record<string, unknown> {
   const sourceDescription =
     kind === 'mine'
       ? 'Absolute path to the primary mining file or directory.'
-      : 'Absolute path to the source: a .dwg, .dxf or .pdf drawing.'
+      : `Absolute path to the source .${kind} drawing.`
   const outDescription =
     kind === 'mine'
       ? 'Absolute product path. Required for directories and supplemental files. '
@@ -811,15 +917,35 @@ export function createMiningImportTool(
 export function createDrawingImportTool(
   config: ImportPluginConfig,
   jobsOf: () => JobsRegistry | undefined,
+  format: DrawingImportFormat,
 ): RawToolDefinition {
+  const spec = DRAWING_IMPORT_FORMATS[format]
+  const toolName = `import_${format}`
+  const isPdf = format === 'pdf'
+  const extras: Record<string, unknown> = {
+    project: { type: 'string', description: 'Project id to record on the converted sheet. Defaults to "import".' },
+    sheetId: { type: 'string', description: 'Sheet id to record, so the result is identified by design rather than by filename.' },
+    revision: { type: 'integer', description: 'Revision number to record on the converted sheet.' },
+    viewSpec: { type: 'string', description: 'View specification text to record on the converted sheet.' },
+  }
+  if (isPdf) {
+    extras.page = { type: 'integer', description: 'Page number to import from the PDF, from 1. Defaults to 1.' }
+    extras.textAsGeometry = {
+      type: 'boolean',
+      description: 'Import PDF text as filled glyph outlines instead of MText. Defaults to false.',
+    }
+  }
+  const formatDescription = isPdf
+    ? 'A PDF supplies one page: pass `page` for any page but the first, and `textAsGeometry` to convert text to ' +
+      'filled glyph outlines instead of MText. Raster images and gradient fills become AcDbRasterImage entities ' +
+      'with image sidecars published beside the .iaxp. '
+    : `The ${spec.noun} tool is independent of the other drawing formats; use import_${format === 'dwg' ? 'dxf' : 'dwg'} for the other format. `
   return createImportToolDefinition(
     {
-      name: 'import_drawing',
+      name: toolName,
       description:
-        "Convert a DWG, DXF or PDF drawing into this platform's own .iaxp format, in a separate process. " +
-        'A PDF supplies one page: pass `page` for any page but the first, and `textAsGeometry` to convert text to ' +
-        'filled glyph outlines instead of MText. Raster images and gradient fills become AcDbRasterImage entities ' +
-        'with image sidecars published beside the .iaxp. ' +
+        `Convert a ${spec.noun} drawing into this platform's own .iaxp format, in a separate process. ` +
+        formatDescription +
         'The product is named after the source unless `out` says otherwise, so the drawing the user asked for by ' +
         'name is the file that appears beside it and can be opened from the sidebar. ' +
         "Answer with the result's `link` line copied verbatim, and never retype the path into a link: a backslash " +
@@ -829,38 +955,33 @@ export function createDrawingImportTool(
         'count, with `source - lost == reload` holding by construction. Read `report.lost` rather than the console ' +
         'log: a class the writer never reported -- a proxy entity, a region -- appears there and nowhere else. ' +
         'A non-zero exit is still a completed call -- inspect `signal` to tell a crash from a refusal.',
-      parameters: importParameters('drawing', {
-        page: { type: 'integer', description: 'Page number to import from a PDF, from 1. Defaults to 1; ignored for DWG and DXF.' },
-        textAsGeometry: { type: 'boolean', description: 'Import PDF text as filled glyph outlines instead of MText. Defaults to false; ignored for DWG and DXF.' },
-        project: { type: 'string', description: 'Project id to record on the converted sheet. Defaults to "import".' },
-        sheetId: { type: 'string', description: 'Sheet id to record, so the result is identified by design rather than by filename.' },
-        revision: { type: 'integer', description: 'Revision number to record on the converted sheet.' },
-        viewSpec: { type: 'string', description: 'View specification text to record on the converted sheet.' },
-      }),
+      parameters: importParameters(format, extras),
       resolve: (args) => {
-        const source = requireString(args, 'source', 'import_drawing')
+        const source = requireString(args, 'source', toolName)
         const output = productPath(args, '.iaxp')
-        if (output === undefined) throw new Error('import_drawing: specify out when the source does not have a stem')
+        if (output === undefined) throw new Error(`${toolName}: specify out when the source does not have a stem`)
         const argv = ['--import', source, '--out', output]
-        const page = optionalInteger(args, 'page', 'import_drawing')
-        if (page !== undefined) argv.push('--page', String(page))
-        if (args.textAsGeometry !== undefined) {
-          if (typeof args.textAsGeometry !== 'boolean')
-            throw new Error('import_drawing: "textAsGeometry" must be a boolean')
-          if (args.textAsGeometry) argv.push('--text-as-geometry')
+        if (isPdf) {
+          const page = optionalInteger(args, 'page', toolName)
+          if (page !== undefined) argv.push('--page', String(page))
+          if (args.textAsGeometry !== undefined) {
+            if (typeof args.textAsGeometry !== 'boolean')
+              throw new Error(`${toolName}: "textAsGeometry" must be a boolean`)
+            if (args.textAsGeometry) argv.push('--text-as-geometry')
+          }
         }
         const project = optionalString(args, 'project')
         if (project !== undefined) argv.push('--project', project)
         const sheetId = optionalString(args, 'sheetId')
         if (sheetId !== undefined) argv.push('--sheet-id', sheetId)
-        const revision = optionalInteger(args, 'revision', 'import_drawing')
+        const revision = optionalInteger(args, 'revision', toolName)
         if (revision !== undefined) argv.push('--revision', String(revision))
         const viewSpec = optionalString(args, 'viewSpec')
         if (viewSpec !== undefined) argv.push('--view-spec', viewSpec)
-        return { kind: 'drawing', arguments: argv, output, overwrite: true }
+        return { kind: format, arguments: argv, output, overwrite: true }
       },
       formatImportCommandPreview: args =>
-        `IaxDrawingImportTool --import ${String(args.source ?? '?')} --out ${productPath(args, '.iaxp') ?? '?'}`,
+        `${spec.toolStem} --import ${String(args.source ?? '?')} --out ${productPath(args, '.iaxp') ?? '?'}`,
     },
     config,
     jobsOf,
@@ -868,77 +989,95 @@ export function createDrawingImportTool(
 }
 
 /**
- * Export a .iaxp drawing to PDF.
+ * Export a .iaxp drawing to DWG, DXF or PDF.
  *
- * Foreground only, unlike the imports: a PDF export has one product and no
- * report, and a caller waiting for a sheet has nothing to collect later. The
- * native tool draws onto an A3 landscape sheet fitted to the drawing extents,
- * so no paper or layout argument is offered -- the sheet is the tool's word,
- * not the caller's.
+ * Foreground only, unlike the imports: an export has one product and no report,
+ * and a caller waiting for a sheet has nothing to collect later.  The PDF tool
+ * draws onto an A3 landscape sheet fitted to the drawing extents, so no paper or
+ * layout argument is offered -- the sheet is the tool's word, not the caller's.
  */
-export function createPdfExportTool(config: ImportPluginConfig): RawToolDefinition {
+export function createDrawingExportTool(
+  config: ImportPluginConfig,
+  format: DrawingExportFormat,
+): RawToolDefinition {
+  const spec = DRAWING_EXPORT_FORMATS[format]
+  const isPdf = format === 'pdf'
+  const toolName = `export_${format}`
   const timeoutMs = (config.timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS) * 1000
-  return {
-    name: 'export_pdf',
-    description:
-      'Draw a .iaxp drawing onto an A3 landscape PDF sheet fitted to its extents, in a separate process. ' +
-      'The product is named after the source unless `out` says otherwise, and an existing file is replaced. ' +
-      'Optionally embed selected 3D models from native IAX 3D data as interactive PRC 3D annotations: pass `threeD` groups, ' +
-      'each naming a .iam/.iamh (Mining), .iaa/.iaah (Architecture), or .iac/.iach (Civil) source and one or more model ' +
-      'ids or names from it. A Mining model is an element id or exact element name (or a geometry/surface id), as returned ' +
-      'by iam_mine_describe; an Architecture/Civil model is a resource id, optionally qualified by `kind` (Architecture: wall, ' +
-      'opening, slab, roof, stair, railing, space, zone, structural_member, column_grid, grid_assembly, curtain_wall; ' +
-      'Civil: tin, grid, route, pipe_network, site, catchment, pressure_network, control_network). Each group becomes one ' +
-      'interactive 3D view, appended as a new A3 page by default or placed on an existing `page` with an optional `rect` in ' +
-      'millimetres from the top-left. The PDF 3D preview renders these models interactively. ' +
-      'This tool is for a single drawing sheet; for a multi-page structured report (report-document/v1), ' +
-      'interactive 3D report views, or DOCX export use export_report instead. ' +
-      'Answer with the result\'s `link` line copied verbatim. Import a DWG, DXF or PDF first with import_drawing; ' +
-      'use describe_drawing to inspect what the sheet will contain.',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['source'],
-      properties: {
-        source: { type: 'string', description: 'Absolute path to the .iaxp drawing.' },
-        out: { type: 'string', description: 'Where to write the .pdf, absolute. Omit it and the product keeps the source\'s directory and stem.' },
-        threeD: {
-          type: 'array',
-          description:
-            'Optional 3D model groups to embed as interactive PRC 3D annotations. Each group selects one or more models from ' +
-            'one native 3D file and becomes one 3D view.',
-          items: {
-            type: 'object',
-            additionalProperties: false,
-            required: ['source', 'models'],
-            properties: {
-              source: {
-                type: 'string',
-                description: 'Absolute path to a native 3D file: .iam/.iamh (Mining), .iaa/.iaah (Architecture), or .iac/.iach (Civil).',
-              },
-              kind: {
-                type: 'string',
-                description: 'Optional Architecture or Civil resource kind when the model id is not unique across kinds. Mining ignores kind.',
-              },
-              models: {
-                type: 'array',
-                items: { type: 'string' },
-                description: 'Model selectors: a Mining element id or exact element name (or a geometry id), or an Architecture/Civil resource id.',
-              },
-              page: {
-                type: 'integer',
-                description: '1-based existing PDF page to overlay on; omit to append a new page.',
-              },
-              rect: {
-                type: 'array',
-                items: { type: 'number' },
-                description: 'Optional [x, y, width, height] in millimetres from the page top-left; defaults to a 10 mm inset.',
-              },
-            },
+  const pdfDescription =
+    'Draw a .iaxp drawing onto an A3 landscape PDF sheet fitted to its extents, in a separate process. ' +
+    'The product is named after the source unless `out` says otherwise, and an existing file is replaced. ' +
+    'Optionally embed selected 3D models from native IAX 3D data as interactive PRC 3D annotations: pass `threeD` groups, ' +
+    'each naming a .iam/.iamh (Mining), .iaa/.iaah (Architecture), or .iac/.iach (Civil) source and one or more model ' +
+    'ids or names from it. A Mining model is an element id or exact element name (or a geometry/surface id), as returned ' +
+    'by iam_mine_describe; an Architecture/Civil model is a resource id, optionally qualified by `kind` (Architecture: wall, ' +
+    'opening, slab, roof, stair, railing, space, zone, structural_member, column_grid, grid_assembly, curtain_wall; ' +
+    'Civil: tin, grid, route, pipe_network, site, catchment, pressure_network, control_network). Each group becomes one ' +
+    'interactive 3D view, appended as a new A3 page by default or placed on an existing `page` with an optional `rect` in ' +
+    'millimetres from the top-left. The PDF 3D preview renders these models interactively. ' +
+    'This tool is for a single drawing sheet; for a multi-page structured report (report-document/v1), ' +
+    'interactive 3D report views, or DOCX export use export_report instead. ' +
+    'Answer with the result\'s `link` line copied verbatim. Import a drawing first with import_dwg, import_dxf or ' +
+    'import_pdf; use describe_drawing to inspect what the sheet will contain.'
+  const vectorDescription =
+    `Write a .iaxp drawing as a ${format.toUpperCase()} file, in a separate process. ` +
+    `The ${format.toUpperCase()} tool is independent of the other drawing formats. ` +
+    'The product is named after the source unless `out` says otherwise, and an existing file is replaced. ' +
+    'Answer with the result\'s `link` line copied verbatim. Use describe_drawing to inspect what the sheet contains.'
+  const properties: Record<string, unknown> = {
+    source: { type: 'string', description: 'Absolute path to the .iaxp drawing.' },
+    out: {
+      type: 'string',
+      description: `Where to write the ${spec.extension}, absolute. Omit it and the product keeps the source's directory and stem.`,
+    },
+  }
+  if (isPdf) {
+    properties.threeD = {
+      type: 'array',
+      description:
+        'Optional 3D model groups to embed as interactive PRC 3D annotations. Each group selects one or more models from ' +
+        'one native 3D file and becomes one 3D view.',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['source', 'models'],
+        properties: {
+          source: {
+            type: 'string',
+            description: 'Absolute path to a native 3D file: .iam/.iamh (Mining), .iaa/.iaah (Architecture), or .iac/.iach (Civil).',
+          },
+          kind: {
+            type: 'string',
+            description: 'Optional Architecture or Civil resource kind when the model id is not unique across kinds. Mining ignores kind.',
+          },
+          models: {
+            type: 'array',
+            items: { type: 'string' },
+            description: 'Model selectors: a Mining element id or exact element name (or a geometry id), or an Architecture/Civil resource id.',
+          },
+          page: {
+            type: 'integer',
+            description: '1-based existing PDF page to overlay on; omit to append a new page.',
+          },
+          rect: {
+            type: 'array',
+            items: { type: 'number' },
+            description: 'Optional [x, y, width, height] in millimetres from the page top-left; defaults to a 10 mm inset.',
           },
         },
       },
-    },
+    }
+  }
+  const parameters = {
+    type: 'object',
+    additionalProperties: false,
+    required: ['source'],
+    properties,
+  }
+  return {
+    name: toolName,
+    description: isPdf ? pdfDescription : vectorDescription,
+    parameters,
     output: {
       schema: EXPORT_OUTPUT_SCHEMA,
       render: (_args, value) => [{ type: 'text', text: renderOutcome(value as ForegroundOutcome) }],
@@ -947,8 +1086,8 @@ export function createPdfExportTool(config: ImportPluginConfig): RawToolDefiniti
       const record = args as Record<string, unknown>
       return {
         card: 'terminal',
-        title: `IaxDrawingImportTool --export-pdf ${String(record.source ?? '?')} --out ${productPath(record, '.pdf') ?? '?'}`,
-        description: 'Drawing the sheet in a separate process.',
+        title: `${spec.toolStem} ${spec.verb} ${String(record.source ?? '?')} --out ${productPath(record, spec.extension) ?? '?'}`,
+        description: isPdf ? 'Drawing the sheet in a separate process.' : 'Exporting the drawing in a separate process.',
       }
     },
     presentResult: (_args, result) => {
@@ -963,16 +1102,16 @@ export function createPdfExportTool(config: ImportPluginConfig): RawToolDefiniti
     },
     async execute(args, exec) {
       const record = (args ?? {}) as Record<string, unknown>
-      const source = requireString(record, 'source', 'export_pdf')
-      const out = productPath(record, '.pdf')
-      if (out === undefined) throw new Error('export_pdf: source must name a file')
-      const modelArguments = pdf3dArguments(record.threeD)
+      const source = requireString(record, 'source', toolName)
+      const out = productPath(record, spec.extension)
+      if (out === undefined) throw new Error(`${toolName}: source must name a file`)
+      const modelArguments = isPdf ? pdf3dArguments(record.threeD) : []
       // Resolved per call for the same reason the importers are: a build that
       // finishes while the Harness is up is found without a restart.
-      const executablePath = resolveImportExecutablePath('drawing', config.toolsDir)
+      const executablePath = resolveImportExecutablePath(format, config.toolsDir)
       const outcome: NativeToolProcessOutcome = await runNativeToolProcess({
         executablePath,
-        commandArguments: ['--export-pdf', source, '--out', out, ...modelArguments],
+        commandArguments: [spec.verb, source, '--out', out, ...modelArguments],
         conversionOutputPath: out,
         overwrite: true,
         timeoutMs,
@@ -1231,7 +1370,7 @@ export function createDrawingDescriptionTool(config: ImportPluginConfig): RawToo
     name: 'describe_drawing',
     description:
       'Read drawing structure or entities from a .iaxp file, the current drawing document, or the live view selection. ' +
-      'Entity JSON includes text, coordinates, geometry, loaded database handles, original file record indices, and document digest. Import DWG, DXF or PDF explicitly first.',
+      'Entity JSON includes text, coordinates, geometry, loaded database handles, original file record indices, and document digest. Import DWG, DXF or PDF explicitly first with import_dwg, import_dxf or import_pdf.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -1273,7 +1412,7 @@ export function createDrawingDescriptionTool(config: ImportPluginConfig): RawToo
       return {
         card: 'terminal',
         title: record.scope === 'entities' || record.source === 'document' || record.source === 'selection' ? `Drawing entities: ${String(record.path ?? record.source ?? '?')}`
-          : `IaxDrawingImportTool --describe ${String(record.path ?? record.source ?? '?')}`,
+          : `IaxDrawingQuery --describe ${String(record.path ?? record.source ?? '?')}`,
         description: 'Reading the drawing, not converting it.',
       }
     },
@@ -1295,9 +1434,7 @@ export function createDrawingDescriptionTool(config: ImportPluginConfig): RawToo
           return { error: { code: 'no_view', message: '没有挂载视图；请先打开图纸视图，或用 source="file" 和 path 查询 .iaxp。' } }
         return queryLiveDrawingEntities(toolArguments, executionContext)
       }
-      const executablePath = scope === 'entities'
-        ? resolveDrawingEntityQueryExecutablePath(config.toolsDir)
-        : resolveImportExecutablePath('drawing', config.toolsDir)
+      const executablePath = resolveDrawingEntityQueryExecutablePath(config.toolsDir)
       if (scope === 'entities') {
         const temporaryQueryDirectory = mkdtempSync(join(tmpdir(), 'iax-drawing-query-'))
         const entityPagePath = join(temporaryQueryDirectory, 'entities.json')

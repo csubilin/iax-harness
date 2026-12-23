@@ -55,7 +55,12 @@
       "status": "active",
       "answersFor": [
         "import_mine",
-        "import_drawing",
+        "export_mine",
+        "import_dwg",
+        "import_dxf",
+        "import_pdf",
+        "export_dwg",
+        "export_dxf",
         "export_pdf",
         "export_report",
         "describe_drawing"
@@ -71,7 +76,7 @@
         "sdk",
         "acp"
       ],
-      "note": "Importers, the drawing-sheet PDF exporter, and the platform's native report pipeline. `export_report` runs IaxReportTool once on a report-document/v1 JSON model to write the final PDF with embedded Chinese fonts, mixed A4/A3 pages, tables/images and native PRC 3D annotations, plus an optional editable DOCX from the same model. Prefer it for report deliverables; DOCX is never an intermediate for PDF, and neither Office/LibreOffice conversion nor pypdf page merging is used."
+      "note": "Importers, mining geometry export, independent DWG/DXF import and export, PDF import and drawing-sheet PDF export, and the platform's native report pipeline. `export_report` runs IaxReportTool once on a report-document/v1 JSON model to write the final PDF with embedded Chinese fonts, mixed A4/A3 pages, tables/images and native PRC 3D annotations, plus an optional editable DOCX from the same model. Prefer it for report deliverables; DOCX is never an intermediate for PDF, and neither Office/LibreOffice conversion nor pypdf page merging is used."
     },
     {
       "name": "@deepseek-ai/iam-render",

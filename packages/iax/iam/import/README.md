@@ -1,21 +1,28 @@
 # The platform's importers as a DeepSeek Harness plugin
 
-One Harness plugin bundle exposes the native mining and drawing importers,
-the drawing's PDF export, and the platform's native report PDF/DOCX export to
-agents, PTC scripts and headless runs.
+One Harness plugin bundle exposes native mining and drawing import, mining and drawing export, and native report PDF/DOCX export to agents, PTC scripts and headless runs.
 
 | Tool | Reads | Writes |
 |---|---|---|
 | `import_mine` | Dimine, DataMine, MicroMine, Surpac, MineSight and 3DMine | `.iam`, `.iamh`, or `.iaxp` for the Dimine drawing part |
-| `import_drawing` | `.dwg`, `.dxf`, one page of a `.pdf` | `.iaxp`, this platform's own drawing format |
+| `export_mine` | Mining `.iam` or `.iamh` | DIMINE `.dmf` geometry |
+| `import_dwg` | `.dwg` | `.iaxp`, this platform's own drawing format |
+| `import_dxf` | `.dxf` | `.iaxp`, this platform's own drawing format |
+| `import_pdf` | one page of a `.pdf` | `.iaxp`, this platform's own drawing format |
+| `export_dwg` | `.iaxp` | `.dwg` |
+| `export_dxf` | `.iaxp` | `.dxf` |
 | `export_pdf` | `.iaxp` | `.pdf`, one A3 landscape sheet fitted to the drawing extents, with optional interactive PRC 3D model annotations |
 | `export_report` | `report-document/v1` JSON report model | final `.pdf` (native layout, embedded Chinese fonts, mixed A4/A3 pages, PRC 3D annotations) and optional `.docx` from the same model |
 | `describe_drawing` | `.iaxp`, attached Drawing document or selection | nothing — `scope=structure` returns the existing file projection; `scope=entities` returns common paged entity JSON |
 
-PDF import takes `page` (default 1) and `textAsGeometry` (default false, which
+`import_dwg` and `import_dxf` are independent tools for the two vector formats; they do not accept each other's source extension. `import_pdf` takes `page` (default 1) and `textAsGeometry` (default false, which
 keeps text as MText; true converts it to filled glyph outlines). Raster images
 and gradient fills become `AcDbRasterImage` entities; their image sidecars are
 written beside the `.iaxp` and published with it.
+
+`export_mine` takes an absolute `source` and `out`, and `format: "dimine"`. The tool exports points, line segments, 3D polylines, and triangle meshes. The result reports counts and omitted attribute columns. Unsupported geometry fails the operation by default. Set `allowPartial: true` to export the supported geometry and report the skipped resource counts. Set `overwrite: true` to replace an existing output after a successful export. Use the result link to open the product.
+
+The DIMINE writer requires a native IAX build with the DimineData SDK. Set `IAX_MINING_DATA_EXPORT_TOOL` to an absolute path to `IaxMiningDataExportTool` to override executable discovery. Its `--list-formats` command lists the formats available in that build.
 
 `export_pdf` optionally takes `threeD`: an array of model groups that embed
 selected models from native IAX 3D data as interactive PRC 3D annotations. Each
@@ -128,9 +135,9 @@ watcher is off by default in the shipped profiles.
 In order, and the first hit wins:
 
 1. `IAM_IMPORT_TOOL` for Dimine, `IAX_MINING_DATA_IMPORT_TOOL` for the other
-   mining formats, `IAX_DRAWING_IMPORT_TOOL` for drawings and `IAX_REPORT_TOOL`
-   for the report pipeline. An invalid explicit path causes lookup to fail
-   immediately.
+   mining formats, `IAX_DWG_TOOL` / `IAX_DXF_TOOL` / `IAX_PDF_TOOL` for the three
+   drawing formats and `IAX_REPORT_TOOL` for the report pipeline. An invalid
+   explicit path causes lookup to fail immediately.
 2. `config.toolsDir` from this bundle's row in a profile patch.
 3. The native build's executable directory, derived from this file's own
    location — `<repo>/build/bin/linux-native/` on Linux, and
@@ -216,7 +223,7 @@ at the log bound produced a JSON parse error that blamed the wrong program.
 
 ## What was added to the C++ side, and why
 
-`IaxDrawingImportTool` used to write its drop report only to stdout, while
+`IaxDwgTool` / `IaxDxfTool` / `IaxPdfTool` used to write the drop report only to stdout, while
 `IamImportTool` wrote a `.report` sidecar. That tool's own header says the
 two importers are deliberately the same shape — "two importers with two
 contracts would be two things to learn" — so a `writeReport` was added to close
@@ -261,7 +268,7 @@ writer:
 
 | `kind` | Written by | Product |
 |---|---|---|
-| `drawing` | `IaxDrawingImportTool` | `.iaxp` from a DWG/DXF |
+| `drawing` | `IaxDwgTool`, `IaxDxfTool`, `IaxPdfTool` | `.iaxp` from a DWG, DXF or one PDF page |
 | `drawingHalf` | `IamImportTool --part drawing` | `.iaxp` — the plan geometry in a `.dmf` |
 | `miningHalf` | `IamImportTool --part mining` | `.iam` — the mine in a `.dmf` |
 | `blockModel` | `IamImportTool` on a `.dmb` | `.iamh` |
@@ -270,7 +277,7 @@ writer:
 `miningHalf` was `drawing` until this was straightened out, which was wrong
 twice: that branch reports `elements` and `fields` — mine data — so the label
 sent a reader looking for the wrong thing, and the same value was also being
-written by `IaxDrawingImportTool` for a genuinely different conversion, so a
+written by the drawing import tools for a genuinely different conversion, so a
 caller dispatching on `kind` could not tell the two apart. The three names now
 live in one place in `IamImportTool.cpp` because the string is both the
 label and the selector that chooses which counts to write, and two literals that
@@ -311,7 +318,7 @@ Verified 2026-10-03 against the harness checkout:
   `dsh.profile.bundles`;
 - the loader really imports it — removing `lib/index.js` makes the harness print
   `iam-import (@deepseek-ai/iam-import): failed to import`, and restoring it silences that;
-- `import_drawing` converts real DWG files end to end and writes the new
+- `import_dwg` converts real DWG files end to end and writes the new
   `.report`, reconciling `source - lost == reload` for every file tried
   (`{"source":9574,"reload":9572,"lost":{"AcDbProxyEntity":2}}`);
 - `import_mine` converts a real `.dmf` end to end, both halves: `part=drawing` →
@@ -320,8 +327,8 @@ Verified 2026-10-03 against the harness checkout:
 - `describe_drawing` reads a real v12 `.iaxp` and returns parsed JSON, including
   `--verbose` on a 5,725-entity drawing whose 700 KB projection overflowed the
   log bound before the payload bound was introduced;
-- `describe_drawing` with `scope=entities` delegates to the separate read-only
-  `IaxDrawingQuery` executable; it does not ask the importer to convert or
+- `describe_drawing` uses the read-only `IaxDrawingQuery` executable for both
+  structure (`--describe`) and entity pages; it does not ask an importer to convert or
   describe entity content;
 - the failure paths behave: a wrong source exits 2 and returns `ok: false`; a
   missing argument throws; a bad `--describe` source throws; an explicitly wrong
@@ -341,7 +348,7 @@ own name beside it.**
   tool writes — `.iaxp` for a drawing, `.iamh` for a `.dmb`, `.iam` or `.iaxp` for
   a `.dmf` half by `part` — and a call whose source answers to none of those is
   refused by name rather than given a guess;
-- `import_drawing` with only `source` turned `+4120m中段平面图1.dwg` into
+- `import_dwg` with only `source` turned `+4120m中段平面图1.dwg` into
   `+4120m中段平面图1.iaxp` beside it, **byte-identical** to the same conversion
   asked for with `out` spelled out (`cmp`, 240,774 bytes, `source=4040
   reload=4040 lost=0 status=0`) — so the default changes the name and nothing else;

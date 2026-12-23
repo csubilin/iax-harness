@@ -85,7 +85,7 @@ test('the read-only CLI rejects foreign inputs and resumes handle pages without 
     assert.deepEqual(readFileSync(input), original)
     for (const extension of ['dwg', 'dxf']) {
       const rejected = await run(queryExecutable, [resolve(space.root, `source.${extension}`)])
-      assert.equal(rejected.code, 2); assert.match(rejected.stderr, /Convert first: IaxDrawingImportTool --import/)
+      assert.equal(rejected.code, 2); assert.match(rejected.stderr, /Convert first: Iax(Dwg|Dxf)Tool --import/)
     }
     for (const extension of ['iam', 'iamh']) {
       const rejected = await run(queryExecutable, [resolve(space.root, `source.${extension}`)])

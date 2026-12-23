@@ -49,6 +49,11 @@ export interface FunctionRouteOptions {
   readonly config: FrozenFunctionConfig
   readonly home: () => string | undefined
   readonly sessions: () => SessionCwdLookup['sessions']
+  /**
+   * Resolves a Session that is not live in this process from persistence,
+   * so a conversation opened from history still names its workspace.
+   */
+  readonly storedSession?: (sessionId: string) => Promise<WorkspaceSession | undefined>
   readonly workspaceOf?: (session: WorkspaceSession) => string | undefined
   readonly runtime: (sessionId?: string) => Promise<RuntimeStatus>
   /** Infer parameter defaults from the session conversation; absent answers no suggestions. */
@@ -96,6 +101,18 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
  */
 export function createFunctionRouteHandler(options: FunctionRouteOptions) {
   const cwd = options.workspaceOf ?? (session => session.header?.cwd || undefined)
+  const resolveSession = async (sessionId: string | undefined): Promise<{ readonly known: boolean; readonly workspace?: string }> => {
+    if (sessionId === undefined) return { known: true }
+    const live = options.sessions()?.get(sessionId)
+    if (live !== undefined) {
+      const workspace = cwd(live)
+      return workspace === undefined ? { known: true } : { known: true, workspace }
+    }
+    const stored = options.storedSession === undefined ? undefined : await options.storedSession(sessionId)
+    if (stored === undefined) return { known: false }
+    const workspace = stored.header?.cwd || undefined
+    return workspace === undefined ? { known: true } : { known: true, workspace }
+  }
   return async (req: IncomingMessage, res: ServerResponse, peer?: PeerLike): Promise<void> => {
     if (peer?.principal?.kind !== 'owner') {
       sendJson(res, 403, { error: 'owner access required' })
@@ -106,11 +123,11 @@ export function createFunctionRouteHandler(options: FunctionRouteOptions) {
     if (action === '/list' || action === '/workflows' || action === '/runtime') {
       if (req.method !== 'GET') { sendJson(res, 405, { error: 'GET only' }); return }
       const sessionId = url.searchParams.get('sessionId') ?? undefined
-      const session = sessionId === undefined ? undefined : options.sessions()?.get(sessionId)
-      if (sessionId !== undefined && session === undefined) { sendJson(res, 404, { error: 'no such session' }); return }
-      const workspace = session === undefined ? undefined : cwd(session)
+      const session = await resolveSession(sessionId)
+      if (!session.known) { sendJson(res, 404, { error: 'no such session' }); return }
+      const workspace = session.workspace
       if (action === '/runtime') {
-        sendJson(res, 200, session === undefined
+        sendJson(res, 200, sessionId === undefined
           ? { aiAvailable: false, mode: 'offline', unavailableCapabilities: ['skill'] }
           : await options.runtime(sessionId))
         return
@@ -141,8 +158,8 @@ export function createFunctionRouteHandler(options: FunctionRouteOptions) {
         sendJson(res, 400, { error: '"sessionId", when supplied, must be a non-empty string' })
         return
       }
-      const session = sessionId === undefined ? undefined : options.sessions()?.get(sessionId)
-      if (sessionId !== undefined && session === undefined) {
+      const session = await resolveSession(sessionId)
+      if (!session.known) {
         sendJson(res, 404, { error: 'no such session' })
         return
       }
@@ -151,7 +168,7 @@ export function createFunctionRouteHandler(options: FunctionRouteOptions) {
         sendJson(res, 400, { error: '"arguments" must be an object' })
         return
       }
-      const workspace = session === undefined ? undefined : cwd(session)
+      const workspace = session.workspace
       // Closing the dialog aborts its fetch; stop the bridge child the same way.
       const controller = new AbortController()
       const onClose = (): void => {
@@ -171,8 +188,7 @@ export function createFunctionRouteHandler(options: FunctionRouteOptions) {
             sendJson(res, 400, { error: '"draft", when supplied, must be a string' })
             return
           }
-          if (sessionId === undefined || session === undefined || workspace === undefined
-              || options.suggest === undefined) {
+          if (sessionId === undefined || workspace === undefined || options.suggest === undefined) {
             sendJson(res, 200, { values: {} })
             return
           }
@@ -216,7 +232,7 @@ export function createFunctionRouteHandler(options: FunctionRouteOptions) {
         }
         const id = body.id
         if (typeof id !== 'string' || id.length === 0) { sendJson(res, 400, { error: '"id" is required' }); return }
-        if (session !== undefined && workspace === undefined) {
+        if (sessionId !== undefined && workspace === undefined) {
           sendJson(res, 400, { error: 'this session has no local execution workspace' })
           return
         }

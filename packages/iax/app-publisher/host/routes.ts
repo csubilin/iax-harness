@@ -34,6 +34,11 @@ export interface AppPublisherRouteOptions {
   readonly config: PublishConfig & { readonly workspace?: string }
   readonly home: () => string | undefined
   readonly sessions: () => { get(id: string): PublisherSession | undefined } | undefined
+  /**
+   * Resolves a Session that is not live in this process from persistence,
+   * so a conversation opened from history still names its workspace.
+   */
+  readonly storedSession?: (sessionId: string) => Promise<PublisherSession | undefined>
   readonly workspaceOf?: (session: PublisherSession) => string | undefined
   /** All known workspaces, so private functions are listed everywhere. */
   readonly workspaces: () => readonly PublisherWorkspace[]
@@ -116,6 +121,17 @@ function parseSelections(value: unknown): FunctionSelection[] | string {
  */
 export function createAppPublisherRouteHandler(options: AppPublisherRouteOptions) {
   const cwd = options.workspaceOf ?? (session => session.header?.cwd || undefined)
+  const resolveSession = async (sessionId: string): Promise<{ readonly known: boolean; readonly workspace?: string }> => {
+    const live = options.sessions()?.get(sessionId)
+    if (live !== undefined) {
+      const workspace = cwd(live)
+      return workspace === undefined ? { known: true } : { known: true, workspace }
+    }
+    const stored = options.storedSession === undefined ? undefined : await options.storedSession(sessionId)
+    if (stored === undefined) return { known: false }
+    const workspace = stored.header?.cwd || undefined
+    return workspace === undefined ? { known: true } : { known: true, workspace }
+  }
   const workspaceEntries = (sessionWorkspace: string | undefined): PublisherWorkspace[] => {
     const entries = new Map<string, PublisherWorkspace>()
     for (const item of options.workspaces()) entries.set(item.path, item)
@@ -134,9 +150,9 @@ export function createAppPublisherRouteHandler(options: AppPublisherRouteOptions
     if (action === '/functions') {
       if (req.method !== 'GET') { sendJson(res, 405, { error: 'GET only' }); return }
       const sessionId = url.searchParams.get('sessionId') ?? undefined
-      const session = sessionId === undefined ? undefined : options.sessions()?.get(sessionId)
-      if (sessionId !== undefined && session === undefined) { sendJson(res, 404, { error: 'no such session' }); return }
-      const sessionWorkspace = session === undefined ? undefined : cwd(session)
+      const session = sessionId === undefined ? { known: true } : await resolveSession(sessionId)
+      if (!session.known) { sendJson(res, 404, { error: 'no such session' }); return }
+      const sessionWorkspace = session.workspace
       const warnings: string[] = []
       const publicRoot = resolvePublicFunctionsRoot(options.config, options.home())
       const workspaces = workspaceEntries(sessionWorkspace)
@@ -168,9 +184,9 @@ export function createAppPublisherRouteHandler(options: AppPublisherRouteOptions
         sendJson(res, 400, { error: '"sessionId" is required' })
         return
       }
-      const session = options.sessions()?.get(sessionId)
-      if (session === undefined) { sendJson(res, 404, { error: 'no such session' }); return }
-      const workspace = cwd(session)
+      const session = await resolveSession(sessionId)
+      if (!session.known) { sendJson(res, 404, { error: 'no such session' }); return }
+      const workspace = session.workspace
       if (workspace === undefined) { sendJson(res, 400, { error: 'a local session workspace is required' }); return }
       const base = body.base
       if (base !== 'drawing' && base !== 'mining' && base !== 'architecture' && base !== 'civil') {

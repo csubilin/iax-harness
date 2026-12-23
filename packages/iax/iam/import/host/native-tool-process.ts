@@ -143,7 +143,7 @@ class CapturedProcessStream {
  * Numeric values become numbers so that a caller does not have to know which
  * keys are counts, and the dropped set stays open: the class names are the
  * writer's own dropped-object messages, so there is no fixed list to validate
- * against (see IaxDrawingImportTool.cpp's DropReport).
+ * against (see Drawing/Tools/Common/DrawingToolCommon.cpp's DropReport).
  */
 export function parseConversionReport(reportText: string): Record<string, unknown> {
   const report = new Map<string, unknown>()

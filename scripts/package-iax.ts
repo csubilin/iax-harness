@@ -59,7 +59,10 @@ function requireNativeViewers(): void {
     // The import and drawing-query tools resolve their executables here.
     join(native, 'IamImportTool.exe'),
     join(native, 'IaxMiningDataImportTool.exe'),
-    join(native, 'IaxDrawingImportTool.exe'),
+    join(native, 'IaxMiningDataExportTool.exe'),
+    join(native, 'IaxDwgTool.exe'),
+    join(native, 'IaxDxfTool.exe'),
+    join(native, 'IaxPdfTool.exe'),
     join(native, 'IaxDrawingQuery.exe'),
     // The Civil adapters: route queries and project operations.
     join(native, 'IacProjectTool.exe'),

@@ -38,7 +38,6 @@ from pathlib import Path
 from ._abi import IamError, Library, StationFrame  # noqa: F401  (re-exported)
 
 __all__ = ["load", "require", "schema", "open", "new", "stream", "open_delta", "discover_data", "Port", "Delta", "StreamWriter",
-           "Plot", "PlotError", "discover_plot",
            "IamError", "LibraryMismatch",
            "libraryPath", "ABI_VERSION", "SCHEMA_VERSION",
            "ExplorationData", "Finding", "ImportResult", "Repair",
@@ -340,6 +339,3 @@ from .exploration import (  # noqa: E402
     check_exploration_data, check_exploration_file, import_exploration_data,
     export_exploration_data, read_exploration_project, read_exploration_workbook,
     repair_exploration_data, repair_exploration_file, write_exploration_workbook)
-# The .iaxp output binding.  Importing the module declares the ctypes surface but
-# does not load the library; Plot() does that when a session is asked for.
-from .plot import Plot, PlotError, discover_plot  # noqa: E402

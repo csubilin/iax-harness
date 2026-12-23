@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 /** Which native tool, in this plugin's words rather than in a file's. */
-export type ImportToolKind = 'mine' | 'drawing' | 'externalMine' | 'report'
+export type ImportToolKind = 'mine' | 'dwg' | 'dxf' | 'pdf' | 'externalMine' | 'miningExport' | 'report'
 
 const WINDOWS = process.platform === 'win32'
 
@@ -11,14 +11,20 @@ const WINDOWS = process.platform === 'win32'
 const IMPORT_EXECUTABLE_STEMS: Record<ImportToolKind, string> = {
   mine: 'IamImportTool',
   externalMine: 'IaxMiningDataImportTool',
-  drawing: 'IaxDrawingImportTool',
+  miningExport: 'IaxMiningDataExportTool',
+  dwg: 'IaxDwgTool',
+  dxf: 'IaxDxfTool',
+  pdf: 'IaxPdfTool',
   report: 'IaxReportTool',
 }
 
 const IMPORT_EXECUTABLE_ENVIRONMENT_VARIABLES: Record<ImportToolKind, string> = {
   mine: 'IAM_IMPORT_TOOL',
   externalMine: 'IAX_MINING_DATA_IMPORT_TOOL',
-  drawing: 'IAX_DRAWING_IMPORT_TOOL',
+  miningExport: 'IAX_MINING_DATA_EXPORT_TOOL',
+  dwg: 'IAX_DWG_TOOL',
+  dxf: 'IAX_DXF_TOOL',
+  pdf: 'IAX_PDF_TOOL',
   report: 'IAX_REPORT_TOOL',
 }
 
@@ -73,7 +79,8 @@ const BUILD_HINT = WINDOWS ? '.\\build.ps1 build native' : './build.sh build nat
  */
 export class ImportToolMissingError extends Error {
   constructor(importKind: ImportToolKind, attemptedPaths: readonly string[]) {
-    const outcome = importKind === 'report' ? 'no report was exported' : 'nothing was imported'
+    const exporting = importKind === 'report' || importKind === 'miningExport'
+    const outcome = exporting ? 'nothing was exported' : 'nothing was imported'
     super(
       `no ${importExecutableName(importKind)} found, so ${outcome}. Tried, in order: ` +
         `${attemptedPaths.join(', ')}. Set ${IMPORT_EXECUTABLE_ENVIRONMENT_VARIABLES[importKind]} to its absolute path.`,

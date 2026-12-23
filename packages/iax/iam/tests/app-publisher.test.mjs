@@ -667,7 +667,7 @@ test('fails the call when the deployment has no base executable', async () => {
 
 /** The native tools the shipped built-in functions run. */
 function addFunctionTools(nativeDirectory) {
-  for (const stem of ['IamImportTool', 'IaxDrawingImportTool', 'IaxMiningDataImportTool', 'IamNativeHeadlessMining']) {
+  for (const stem of ['IamImportTool', 'IaxDwgTool', 'IaxDxfTool', 'IaxMiningDataImportTool', 'IamNativeHeadlessMining']) {
     writeFileSync(join(nativeDirectory, process.platform === 'win32' ? `${stem}.exe` : stem), 'exe')
   }
 }
@@ -720,7 +720,7 @@ test('publishes built-in app functions as workflows that carry their native tool
   assert.deepEqual(value.builtins, ['import-document', 'render-document'])
   assert.deepEqual(value.functions, [])
   const output = value.output
-  for (const stem of ['IamImportTool', 'IaxDrawingImportTool', 'IaxMiningDataImportTool', 'IamNativeHeadlessMining']) {
+  for (const stem of ['IamImportTool', 'IaxDwgTool', 'IaxDxfTool', 'IaxMiningDataImportTool', 'IamNativeHeadlessMining']) {
     assert.ok(existsSync(join(output, process.platform === 'win32' ? `${stem}.exe` : stem)), stem)
   }
   const program = join(output, 'workflows', 'render-document', 'workflow.py')
@@ -827,7 +827,9 @@ test('the shipped function programs name products and encode PPM frames', () => 
     'assert importer._product(base / "a.dmf", None, {})[0].suffix == ".iam"',
     'assert importer._product(base / "a.dmb", None, {})[0].suffix == ".iamh"',
     'product, tool, _ = importer._product(base / "a.dwg", "mining", {})',
-    'assert product.suffix == ".iaxp" and tool == "IaxDrawingImportTool"',
+    'assert product.suffix == ".iaxp" and tool == "IaxDwgTool"',
+    'product, tool, _ = importer._product(base / "a.dxf", "mining", {})',
+    'assert product.suffix == ".iaxp" and tool == "IaxDxfTool"',
     'print("ok")',
   ].join('\n')
   const outcome = spawnSync(python, ['-X', 'utf8', '-c', script,
@@ -861,6 +863,9 @@ test('ships only the DLLs the selected executables and dynamic modules need', as
   writePe(join(config.nativeDir, baseExecutableName('drawing')), ['shared.dll'])
   writePe(join(config.nativeDir, baseExecutableName('architecture')), ['arch.dll'])
   writePe(join(config.nativeDir, baseExecutableName('civil')), ['civil.dll'])
+  const exporter = process.platform === 'win32' ? 'IaxMiningDataExportTool.exe' : 'IaxMiningDataExportTool'
+  writePe(join(config.nativeDir, exporter), ['mining-export.dll'])
+  writePe(join(config.nativeDir, 'mining-export.dll'), [])
   writePe(join(config.nativeDir, 'shared.dll'), ['leaf.dll'])
   writePe(join(config.nativeDir, 'arch.dll'), [])
   writePe(join(config.nativeDir, 'civil.dll'), [])
@@ -883,9 +888,10 @@ test('ships only the DLLs the selected executables and dynamic modules need', as
     builtins: [],
   })
   assert.equal(plain.value.ok, true, plain.value.refused ?? plain.value.error)
+  assert.ok(existsSync(join(plain.value.output, exporter)))
   assert.deepEqual(
     readdirSync(plain.value.output).filter(entry => entry.endsWith('.dll')).sort(),
-    ['IAXVulkan.dll', 'leaf.dll', 'shared.dll', 'vulkan-dep.dll'],
+    ['IAXVulkan.dll', 'leaf.dll', 'mining-export.dll', 'shared.dll', 'vulkan-dep.dll'],
   )
 
   // The architecture program brings its own DLL closure instead of mining's.
@@ -896,6 +902,7 @@ test('ships only the DLLs the selected executables and dynamic modules need', as
     builtins: [],
   })
   assert.equal(architecture.value.ok, true, architecture.value.refused ?? architecture.value.error)
+  assert.equal(existsSync(join(architecture.value.output, exporter)), false)
   assert.deepEqual(
     readdirSync(architecture.value.output).filter(entry => entry.endsWith('.dll')).sort(),
     ['IAXVulkan.dll', 'arch.dll', 'leaf.dll', 'shared.dll', 'vulkan-dep.dll'],
@@ -915,7 +922,7 @@ test('ships only the DLLs the selected executables and dynamic modules need', as
   assert.equal(algo.value.ok, true, algo.value.refused ?? algo.value.error)
   assert.deepEqual(
     readdirSync(algo.value.output).filter(entry => entry.endsWith('.dll')).sort(),
-    ['IAXVulkan.dll', 'leaf.dll', 'native-dep.dll', 'shared.dll', 'vulkan-dep.dll'],
+    ['IAXVulkan.dll', 'leaf.dll', 'mining-export.dll', 'native-dep.dll', 'shared.dll', 'vulkan-dep.dll'],
   )
 
   // A function that bundles a native tool brings the platform DLLs it imports.
@@ -933,7 +940,7 @@ test('ships only the DLLs the selected executables and dynamic modules need', as
   assert.equal(report.value.ok, true, report.value.refused ?? report.value.error)
   assert.deepEqual(
     readdirSync(report.value.output).filter(entry => entry.endsWith('.dll')).sort(),
-    ['IAXVulkan.dll', 'IaxPdf.dll', 'leaf.dll', 'pdfium.dll', 'shared.dll', 'vulkan-dep.dll'],
+    ['IAXVulkan.dll', 'IaxPdf.dll', 'leaf.dll', 'mining-export.dll', 'pdfium.dll', 'shared.dll', 'vulkan-dep.dll'],
   )
 })
 
@@ -999,6 +1006,7 @@ test('lists functions from the public store and every workspace over HTTP', asyn
   let route
   mount(config, {
     sessions,
+    sessionPersistence: { stat: async id => id === 'cold' ? { header: { cwd: workspace } } : undefined },
     profileContext: { home: join(config.workspace, 'unused-home') },
     workspaceRegistry: { list: () => [{ path: workspace, title: 'Mine' }, { path: otherWorkspace, title: 'Civil' }] },
     webServer: { register: registered => { route = registered; return () => {} } },
@@ -1028,6 +1036,9 @@ test('lists functions from the public store and every workspace over HTTP', asyn
 
   const missing = await callRoute(route, { url: '/functions?sessionId=nope' })
   assert.equal(missing.status, 404)
+  const cold = await callRoute(route, { url: '/functions?sessionId=cold' })
+  assert.equal(cold.status, 200)
+  assert.ok(cold.value.functions.some(item => item.name === 'orebody-model'))
   assert.ok(functionsRoot)
 
   const published = await callRoute(route, {

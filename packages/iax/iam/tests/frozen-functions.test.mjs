@@ -458,6 +458,13 @@ test('the HTTP routes list by session workspace and run with owner access only',
   let route
   const { tools } = mount({ ...config, allowUnsafeExecution: true }, {
     sessions,
+    sessionPersistence: {
+      stat: async id => id === 'cold' ? { header: { cwd: workspace } }
+        : id === 'moved' ? { header: { cwd: other } } : undefined,
+    },
+    sessionProjections: {
+      getProjectionsFromCache: header => header.cwd === other ? { values: { workingDirectory: workspace } } : undefined,
+    },
     profileContext: { home },
     webServer: { register: registered => { route = registered; return () => {} } },
   })
@@ -479,6 +486,19 @@ test('the HTTP routes list by session workspace and run with owner access only',
 
   const otherList = await callRoute(route, { url: '/list?sessionId=s2' })
   assert.equal(otherList.value.functions.length, 0)
+
+  const coldList = await callRoute(route, { url: '/list?sessionId=cold' })
+  assert.equal(coldList.status, 200)
+  assert.deepEqual(coldList.value.functions.map(item => item.id), ['private:route-demo'])
+  const movedList = await callRoute(route, { url: '/list?sessionId=moved' })
+  assert.equal(movedList.status, 200)
+  assert.deepEqual(movedList.value.functions.map(item => item.id), ['private:route-demo'])
+  const coldRun = await callRoute(route, {
+    method: 'POST', url: '/run',
+    body: { sessionId: 'cold', id: 'private:route-demo', arguments: { input: 'a.txt', mode: 'fast' } },
+  })
+  assert.equal(coldRun.status, 200, JSON.stringify(coldRun.value))
+  assert.equal(coldRun.value.ok, true)
 
   const forbidden = await callRoute(route, { url: '/list?sessionId=s1', peer: { principal: { kind: 'guest' } } })
   assert.equal(forbidden.status, 403)

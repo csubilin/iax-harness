@@ -33,8 +33,8 @@ Ask with real candidates: list field names, units and value types with the descr
 用户展示过往资料（设计说明书、汇报 PPT、DWG 图件）时，先读它们，再把规则写进能力；不要凭印象复述。
 When the user shows prior materials (design documents, decks, DWG drawings), read them first and write their rules into the capability; never restate an impression.
 
-用 office / `import_drawing` / `describe_drawing` 读；每条规则带 `source`（材料 id + 页码/章节），资料路径交给 `capability_distill` 计算哈希并写进 report spec。报告 PDF/DOCX 交付优先用平台 `export_report`（`report-document/v1` + `IaxReportTool`）；不要用 DOCX 转 PDF 或 pypdf 拼页。
-Read with office / `import_drawing` / `describe_drawing`; give every rule a `source` (material id + page/section) and let `capability_distill` hash the paths into the report spec. Prefer the platform `export_report` (`report-document/v1` + `IaxReportTool`) for report PDF/DOCX deliverables; do not convert DOCX to PDF or merge pages with pypdf.
+用 office / `import_dwg / import_dxf` / `describe_drawing` 读；每条规则带 `source`（材料 id + 页码/章节），资料路径交给 `capability_distill` 计算哈希并写进 report spec。报告 PDF/DOCX 交付优先用平台 `export_report`（`report-document/v1` + `IaxReportTool`）；不要用 DOCX 转 PDF 或 pypdf 拼页。
+Read with office / `import_dwg / import_dxf` / `describe_drawing`; give every rule a `source` (material id + page/section) and let `capability_distill` hash the paths into the report spec. Prefer the platform `export_report` (`report-document/v1` + `IaxReportTool`) for report PDF/DOCX deliverables; do not convert DOCX to PDF or merge pages with pypdf.
 
 硬规则是能检查的约束，软规则是偏好；资料互相矛盾时把两处都报给用户，不要自行取舍。阈值进 `acceptance_checks`，版式与口径进 report spec。
 Hard rules are checkable constraints; soft rules are preferences. When materials disagree, show both to the user; never choose silently. Thresholds go to `acceptance_checks`; layout and conventions go to the report spec.

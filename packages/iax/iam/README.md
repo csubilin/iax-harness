@@ -29,7 +29,7 @@ Each package is a **bundle package**: a `package.json` declaring `dsh.bundle.pat
 | Plugin | Kind | Answers for |
 |---|---|---|
 | `Views` | view | `.iam` `.iamh`, the `IamMiningView` wasm view; `.iaxp` and the shared view host are in [`iax-views`](../README.md) |
-| `Import` | **tool** | `import_mine`, `import_drawing`, `export_pdf`, `export_report`, `describe_drawing` |
+| `Import` | **tool** | `import_mine`, `export_mine`, `import_dwg`, `import_dxf`, `import_pdf`, `export_dwg`, `export_dxf`, `export_pdf`, `export_report`, `describe_drawing` |
 | `Render` | **tool** | `iam_render_document` |
 | `AlgorithmBridge` | **tool** | `iam_algorithm_search`, `iam_algorithm_describe`, `iam_algorithm_run`, `iam_mine_describe` |
 | `AlgorithmRuntime` | **tool** | `iam_program_run`, `iam_workflow_list`, `iam_workflow_run`, `iam_workflow_freeze` |

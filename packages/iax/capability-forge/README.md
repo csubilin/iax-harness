@@ -130,7 +130,7 @@ capability_candidates
 
 用户在一项工作里会不断给 harness 看过往资料：设计说明书、汇报 PPT、DWG 图件、 以前的报告。这些资料里真正要留下的是**模板、要求与约束**——下一次做同类成果时 必须遵守的形状和口径。`capability_distill` 就是那一步：模型先读资料，再把规则 写成 report spec；工坊负责让每一条规则都能追溯、能合并、能随能力走。
 
-**工坊不读资料，模型读。** PPT/DOCX 走 `office`，DWG 走 `import_drawing` / `describe_drawing`（先转成 `.iaxp`），图纸与报告走 `describe`。工坊不猜一份 PPT 的标题字号， 也不替模型总结一段设计说明；它只验证模型写下的规则有没有来源、来源的字节是否 与哈希一致。
+**工坊不读资料，模型读。** PPT/DOCX 走 `office`，DWG 走 `import_dwg / import_dxf` / `describe_drawing`（先转成 `.iaxp`），图纸与报告走 `describe`。工坊不猜一份 PPT 的标题字号， 也不替模型总结一段设计说明；它只验证模型写下的规则有没有来源、来源的字节是否 与哈希一致。
 
 `capability_distill` 写 `<W>/.iax/specs/<name>.report.json`，内容就是 report-spec：
 
@@ -389,7 +389,7 @@ profile 挂载 `ctx.systemPrompt` 时，工坊注册 `iax:platform-conventions` 
 
 - **不执行能力。** 这是设计，不是缺功能。见第一段。步骤选择因此也是工作流层的 契约：工坊校验 `steps`/`resume` 的形状，真正的选择由 `iam_workflow_run` 把参数 传给封装后的 workflow；没有声明 `steps` 的能力仍然整条执行。
 - **没有 JSON Schema 校验器依赖。** 三份 schema 是契约和数据；工坊只执行表中列出的 结构性规则，不假装自己是一份完整的 JSON Schema 实现。
-- **工坊不自动读资料。** PPT、DOCX、DWG 的读取与归纳由模型用 `office`、 `import_drawing`、`describe_drawing` 完成；`capability_distill` 只把模型写出的规则 变成可追溯、可合并的规范。一个未被模型读进上下文的资料，不会因为放在工作区里 就自动变成规则。
+- **工坊不自动读资料。** PPT、DOCX、DWG 的读取与归纳由模型用 `office`、 `import_dwg / import_dxf`、`describe_drawing` 完成；`capability_distill` 只把模型写出的规则 变成可追溯、可合并的规范。一个未被模型读进上下文的资料，不会因为放在工作区里 就自动变成规则。
 - **只有 report spec 按规则校验。** DWG 图件的版式模板由 figure spec 随能力携带， 但它是“一张图的形状”，不是可逐条检查的规则集；图件相关的约束可写进 report spec 的 `legend`/`format` 规则，或在 `figure` 的实例里体现。
 - **资料不随能力打包。** `materials[]` 记录路径与哈希，是来源证据；能力换到另一台 机器后原资料可能不存在，规则仍然可读。蒸馏时资料必须在 workspace 内且哈希可算， 封装与校验阶段找不到原资料只发 warning。
 - **`lib/` 不随 git 提交**（与兄弟包一致；`.gitignore` 已覆盖）。`npm pack` 的 `prepack` 会构建，`postpack` 清理。

@@ -6,6 +6,18 @@ import { test } from 'node:test'
 
 import { resolveMiningImport } from '../import/lib/mining-import-request.js'
 import { runNativeToolProcess } from '../import/lib/native-tool-process.js'
+import { createMiningExportTool } from '../import/lib/import-and-describe-tools.js'
+
+test('mining export requires explicit paths and format and validates the flags before starting a process', async () => {
+  const tool = createMiningExportTool({})
+  const request = { source: resolve('mine.iamh'), out: resolve('mine.dmf'), format: 'dimine' }
+  const exec = { signal: new AbortController().signal }
+  assert.deepEqual(tool.parameters.required, ['source', 'format', 'out'])
+  await assert.rejects(() => tool.execute({ ...request, source: 'mine.iamh' }, exec), /source must be an absolute path/)
+  await assert.rejects(() => tool.execute({ ...request, out: 'mine.dmf' }, exec), /out must be an absolute file path/)
+  await assert.rejects(() => tool.execute({ ...request, format: '--overwrite' }, exec), /invalid format id/)
+  await assert.rejects(() => tool.execute({ ...request, allowPartial: 'true' }, exec), /must be a boolean/)
+})
 
 test('resolves explicit companions, metadata and block-model options', () => {
   const source = resolve('points.dm')

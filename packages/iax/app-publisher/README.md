@@ -33,7 +33,8 @@ Publish selected IAX functions with the domain executable, native libraries, and
 ```
 <out>/
   IamMining.exe + IaxDrawing.exe + 运行时 DLL   （对应领域程序 + 2D Drawing 查看器；DLL 只含实际依赖闭包）
-  IamImportTool.exe / IaxDrawingImportTool.exe / IaxMiningDataImportTool.exe （选中 import-document 时）
+  IaxMiningDataExportTool.exe                  （包含 IamMining 且原生工具可用时）
+  IamImportTool.exe / IaxDwgTool.exe / IaxDxfTool.exe / IaxMiningDataImportTool.exe （选中 import-document 时）
   IamNativeHeadlessMining.exe                   （选中 render-document 时）
   Fonts/  resource/                  （resource 不含浏览器用的 fonts/ 大字库）
   workflows/<name>/manifest.json + workflow.py + function.json + icon.svg （已发布功能 + 生成的内置功能）
@@ -73,7 +74,7 @@ Publish selected IAX functions with the domain executable, native libraries, and
 
 | 功能 id | 来源插件 | 做什么 | 随包工具 |
 |---|---|---|---|
-| `import-document` | `@deepseek-ai/iam-import` | 导入 DWG/DXF、Dimine、DataMine、MicroMine、Surpac、MineSight、3DMine，返回转换计数 | `IamImportTool`、`IaxDrawingImportTool`、`IaxMiningDataImportTool` |
+| `import-document` | `@deepseek-ai/iam-import` | 导入 DWG/DXF、Dimine、DataMine、MicroMine、Surpac、MineSight、3DMine，返回转换计数 | `IamImportTool`、`IaxDwgTool`、`IaxDxfTool`、`IaxMiningDataImportTool` |
 | `render-document` | `@deepseek-ai/iam-render` | `.iam/.iamh` → PNG，可给尺寸、视角与整幅取景 | `IamNativeHeadlessMining` |
 
 生成的工作流自带 `source_sha256`，运行端按同一规则核对；程序被改过就拒绝运行。 导入的非零退出与「没有产物」都是拒绝，导入器写出的报告（`<out>.report`）解析后 随结果返回，读完即删——和 Import 插件一样，避免把上一次的计数当成本次的。

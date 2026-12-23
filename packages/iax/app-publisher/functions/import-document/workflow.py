@@ -91,7 +91,7 @@ def _product(source: Path, part, kwargs, format=None, directory=False, additiona
         tool = 'IaxMiningDataImportTool'
         extension = '.iamh' if block_only else '.iam'
     elif suffix in DRAWING_SOURCES:
-        tool = 'IaxDrawingImportTool'
+        tool = 'IaxDwgTool' if suffix == '.dwg' else 'IaxDxfTool'
         extension = '.iaxp'
         part = None
     elif suffix in MINE_SOURCES:

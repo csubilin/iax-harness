@@ -144,7 +144,7 @@ export const APP_FUNCTIONS: readonly AppFunction[] = [
     label: { en: 'Import', zh: '导入' },
     group: { en: 'Tools', zh: '工具' },
     icon: 'import',
-    executables: ['IamImportTool', 'IaxDrawingImportTool', 'IaxMiningDataImportTool'],
+    executables: ['IamImportTool', 'IaxDwgTool', 'IaxDxfTool', 'IaxMiningDataImportTool'],
   },
   {
     id: 'render-document',
@@ -1588,6 +1588,14 @@ function publishLocked(options: PublishOptions, workspace: string): PublishResul
       if (shippedExecutables.includes(name)) continue
       cpSync(join(options.nativeDirectory, name), join(build, name))
       shippedExecutables.push(name)
+    }
+    if (shippedExecutables.includes(baseExecutableName('mining'))) {
+      const exporter = toolExecutableName('IaxMiningDataExportTool')
+      const exporterPath = join(options.nativeDirectory, exporter)
+      if (statSync(exporterPath, { throwIfNoEntry: false })?.isFile()) {
+        cpSync(exporterPath, join(build, exporter))
+        shippedExecutables.push(exporter)
+      }
     }
     // A built-in app function runs a native tool that must travel with it: the
     // base executable already looks beside itself for the importers, and the
