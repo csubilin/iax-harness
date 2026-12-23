@@ -85,7 +85,7 @@ function buildHost() {
   // refresh it from the platform checkout when the Python binding changes.
   const platformRoot = process.env.IAX_PLATFORM_ROOT ||
     resolve(root, '..', '..', '..', '..', '..', 'IAX')
-  const pythonSource = resolve(platformRoot, 'Mining', 'Host', 'python', 'iam')
+  const pythonSource = resolve(platformRoot, 'IAX', 'IAM', 'Host', 'Python', 'iam')
   if (existsSync(pythonSource)) {
     cpSync(pythonSource, resolve(root, 'python', 'vendor', 'iam'),
       { recursive: true, force: true, filter: excludesPyc })

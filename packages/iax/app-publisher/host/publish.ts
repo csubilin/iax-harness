@@ -1077,7 +1077,7 @@ export const skipPythonRuntimeExtras: CopyFilter = (relativePath, isDirectory) =
  * its PE import table: the Vulkan device module, the drawing grip module and
  * the two C bindings the `iam` Python package loads with ctypes.
  */
-const RUNTIME_DYNAMIC_DLLS = ['IAXVulkan.dll', 'IAXGripPoints.dll', 'IamC.dll', 'IamPlotC.dll']
+const RUNTIME_DYNAMIC_DLLS = ['IAXVulkan.dll', 'IAXGripPoints.dll', 'IamC.dll', 'IAXDrawingDraft.dll']
 
 interface PeSection
 {
@@ -1808,7 +1808,7 @@ export function resolvePublishSources(
     algorithmsRoot: config.algorithms ?? environment.IAM_PYTHON_PACKAGE_DIR
       ?? (existsSync(join(vendor, 'iam_algorithms')) ? vendor : join(iax, 'build', 'CMakePlatforms', platform, 'IAX', 'IAM', 'Host', 'Python')),
     iamRoot: config.iam ?? environment.IAM_MINING_PYTHON_DIR
-      ?? (existsSync(join(vendor, 'iam')) ? vendor : join(iax, 'Mining', 'Host', 'python')),
+      ?? (existsSync(join(vendor, 'iam')) ? vendor : join(iax, 'IAX', 'IAM', 'Host', 'Python')),
     fontsDirectory: config.fonts ?? environment.IAM_FONTS_DIR ?? environment.ACAD ?? join(iax, 'Fonts'),
     resourceDirectory: config.resource ?? environment.IAX_RESOURCE
       ?? (existsSync(join(nativeDirectory, 'resource')) ? join(nativeDirectory, 'resource') : join(iax, 'resource')),

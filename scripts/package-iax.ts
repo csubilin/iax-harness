@@ -64,6 +64,8 @@ function requireNativeViewers(): void {
     join(native, 'IaxDxfTool.exe'),
     join(native, 'IaxPdfTool.exe'),
     join(native, 'IaxDrawingQuery.exe'),
+    // The Python iam.Draft writer loads this ctypes binding.
+    join(native, 'IAXDrawingDraft.dll'),
     // The Civil adapters: route queries and project operations.
     join(native, 'IacProjectTool.exe'),
     join(native, 'IacAlignmentTool.exe'),
@@ -91,7 +93,7 @@ function requireIaxAlgorithms(environment: NodeJS.ProcessEnv): void {
   const iax = environment.IAX_ROOT ?? join(ROOT, '..', 'IAX')
   const algorithms = environment.IAM_PYTHON_PACKAGE_DIR
     ?? join(iax, 'build', 'CMakePlatforms', 'win-native', 'IAX', 'IAM', 'Host', 'Python')
-  const mining = environment.IAM_MINING_PYTHON_DIR ?? join(iax, 'Mining', 'Host', 'python')
+  const mining = environment.IAM_MINING_PYTHON_DIR ?? join(iax, 'IAX', 'IAM', 'Host', 'Python')
   const runtime = environment.IAM_PYTHON_RUNTIME_DIR
   const python = runtime === undefined ? [] : [
     join(runtime, 'python.exe'), join(runtime, 'bin', 'python.exe'), join(runtime, 'bin', 'python3'),
@@ -117,7 +119,7 @@ function requireIaxAlgorithms(environment: NodeJS.ProcessEnv): void {
   // PowerShell stores the variable as `Path`; a copied env object reads keys
   // case-sensitively, and this file already normalizes it for the pack step.
   const pathKey = Object.keys(environment).find(name => name.toLowerCase() === 'path') ?? 'PATH'
-  const probe = spawnSync(interpreter, ['-I', '-c', 'import binascii, hashlib, zipfile, xml.etree.ElementTree'], {
+  const probe = spawnSync(interpreter, ['-I', '-c', 'import numpy, binascii, hashlib, zipfile, xml.etree.ElementTree'], {
     env: {
       ...environment,
       [pathKey]: [dirname(interpreter), join(environment.SystemRoot ?? 'C:\\Windows', 'System32')].join(';'),

@@ -23,6 +23,7 @@ function layout(): { resources: string; runtime: string } {
   mkdirSync(join(payload, 'python', 'vendor', 'iam_algorithms'), { recursive: true })
   touch(join(payload, 'capability', 'python', 'capability.py'))
   touch(join(payload, 'python-runtime', 'bin', 'python.exe'))
+  touch(join(resources, 'iax-native', 'win-x64', 'IAXDrawingDraft.dll'))
   touch(join(resources, 'iax-sandbox', 'runner-wrapper.cjs'))
   touch(join(runtime, 'node_modules', '@deepseek-ai', 'dsh-sandbox-windows-acl', 'lib', 'runner.js'))
   return { resources, runtime }
@@ -46,6 +47,7 @@ it('names every unpacked payload the installed runtime carries', () => {
     IAM_CAPABILITY_BRIDGE: bridge,
     IAX_ALGORITHM_CATALOG_SCRIPT: join(resources, 'iax-algorithms', 'python', 'catalog-bridge.py'),
     IAM_PYTHON_PACKAGE_DIR: join(resources, 'iax-algorithms', 'python', 'vendor'),
+    IAM_DRAFT_C_LIBRARY: join(resources, 'iax-native', 'win-x64', 'IAXDrawingDraft.dll'),
     IAM_SANDBOX_RUNNER: join(runtime, 'node_modules', '@deepseek-ai', 'dsh-sandbox-windows-acl', 'lib', 'runner.js'),
     IAX_PROGRAM_RUNNER_JSON: JSON.stringify([process.execPath, join(resources, 'iax-sandbox', 'runner-wrapper.cjs')]),
   })

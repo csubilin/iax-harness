@@ -28,7 +28,12 @@ export const BIN_FILES = [
   'zlib1.dll', 'libbz2-1.dll', 'liblzma-5.dll', 'libexpat-1.dll',
   'libssl-3-x64.dll', 'libcrypto-3-x64.dll', 'libmpdec-4.dll', 'libsqlite3-0.dll',
   'libzstd.dll', 'libstdc++-6.dll',
+  // NumPy's extension modules and BLAS/LAPACK runtime.  Kept beside the
+  // interpreter so the loader finds them without PATH, msys64 or add_dll_directory.
+  'libopenblas.dll', 'libgfortran-5.dll', 'libgomp-1.dll', 'libquadmath-0.dll',
 ]
+
+const NUMPY_DISTRIBUTION_PATTERN = /^numpy-.*\.dist-info$/u
 
 /** Stdlib directories the bridge never imports. */
 const SKIP_DIRECTORIES = new Set([
@@ -47,28 +52,49 @@ export function pythonSource(env: NodeJS.ProcessEnv = process.env): string {
  * @returns The number of files copied.
  */
 export function stageIamPython(source: string, out: string): number {
+  const stdlib = join(source, 'lib', 'python3.14')
+  const sourceSitePackages = join(stdlib, 'site-packages')
+  const numpySource = join(sourceSitePackages, 'numpy')
+  const numpyDistribution = existsSync(sourceSitePackages)
+    ? readdirSync(sourceSitePackages).filter(name => NUMPY_DISTRIBUTION_PATTERN.test(name)).sort()[0]
+    : undefined
   const required = [
     ...BIN_FILES.map(file => join(source, 'bin', file)),
-    join(source, 'lib', 'python3.14'),
+    stdlib,
+    numpySource,
+    ...(numpyDistribution === undefined ? [] : [join(sourceSitePackages, numpyDistribution)]),
   ]
   const missing = required.filter(path => !existsSync(path))
   if (missing.length > 0) {
-    throw new Error(`stage-iam-python: ${source} is not a UCRT64 Python 3.14 with the bindings' runtime; `
+    throw new Error(`stage-iam-python: ${source} is not a UCRT64 Python 3.14 with the bindings' runtime and NumPy; `
       + `missing ${missing.join(', ')} (set IAM_MSYS2_ROOT or IAM_PYTHON_SOURCE to one)`)
   }
   rmSync(out, { recursive: true, force: true })
   mkdirSync(join(out, 'bin'), { recursive: true })
   for (const file of BIN_FILES) cpSync(join(source, 'bin', file), join(out, 'bin', file))
   const library = join(out, 'lib', 'python3.14')
-  cpSync(join(source, 'lib', 'python3.14'), library, {
+  cpSync(stdlib, library, {
     recursive: true,
     filter: (path) => {
       const name = path.slice(path.replaceAll('\\', '/').lastIndexOf('/') + 1)
       if (name === '__pycache__') return false
-      return !(path.replaceAll('\\', '/').startsWith(join(source, 'lib', 'python3.14').replaceAll('\\', '/') + '/')
+      return !(path.replaceAll('\\', '/').startsWith(stdlib.replaceAll('\\', '/') + '/')
         && SKIP_DIRECTORIES.has(name))
     },
   })
+  const targetSitePackages = join(library, 'site-packages')
+  mkdirSync(targetSitePackages, { recursive: true })
+  const copyWithoutBytecode = (from: string, to: string): void => {
+    cpSync(from, to, {
+      recursive: true,
+      filter: path => !path.includes('__pycache__') && !path.endsWith('.pyc'),
+    })
+  }
+  copyWithoutBytecode(numpySource, join(targetSitePackages, 'numpy'))
+  if (numpyDistribution !== undefined) {
+    copyWithoutBytecode(join(sourceSitePackages, numpyDistribution),
+      join(targetSitePackages, numpyDistribution))
+  }
   return BIN_FILES.length + countFiles(library)
 }
 
@@ -87,7 +113,9 @@ export function stageIfStale(source: string, out: string): boolean {
   const origin = join(source, 'bin', 'python3.14.exe')
   // Every runtime file counts: a staged copy from before a BIN_FILES addition
   // has the right executable and lacks the libraries that make it run.
-  if (existsSync(staged) && existsSync(origin) && BIN_FILES.every(file => existsSync(join(out, 'bin', file)))) {
+  const numpyMarker = join(out, 'lib', 'python3.14', 'site-packages', 'numpy', '__init__.py')
+  if (existsSync(staged) && existsSync(origin) && existsSync(numpyMarker)
+    && BIN_FILES.every(file => existsSync(join(out, 'bin', file)))) {
     const stagedAt = statTime(staged)
     if (stagedAt >= statTime(origin)) return false
   }

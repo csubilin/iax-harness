@@ -39,6 +39,7 @@ from ._abi import IamError, Library, StationFrame  # noqa: F401  (re-exported)
 
 __all__ = ["load", "require", "schema", "open", "new", "stream", "open_delta", "discover_data", "Port", "Delta", "StreamWriter",
            "IamError", "LibraryMismatch",
+           "Draft", "Plot", "DraftError", "PlotError", "discover_draft", "discover_plot",
            "libraryPath", "ABI_VERSION", "SCHEMA_VERSION",
            "ExplorationData", "Finding", "ImportResult", "Repair",
            "ExportResult", "read_exploration_workbook", "check_exploration_data",
@@ -227,8 +228,9 @@ def libraryPath(explicit=None):
         _configured_library(from_env, _LIBRARY_ENV)
         return Path(from_env)
 
-    # .../Mining/Host/python/iam/__init__.py -> the repository root.
-    root = Path(__file__).resolve().parents[4]
+    # .../IAX/IAM/Host/Python/iam/__init__.py -> the repository root.
+    package = Path(__file__).resolve()
+    roots = [package.parents[5], package.parents[4]]
     candidates = []
     # TWO ROOTS, and the second one is not a nicety.  The tree picks its output
     # leaf by compiler family -- `build/bin/<platform>` for GCC and Clang,
@@ -236,12 +238,13 @@ def libraryPath(explicit=None):
     # finds nothing at all on Windows and reports the library as missing while
     # it sits exactly where the build put it.  `iam_algorithms`' own
     # `_build_library_directories()` carries the same pair for the same reason.
-    for name in ("linux-native", "linux", "linux-static", "macos-native", "macos", "win-native", "win"):
-        for leaf in ("bin", "exe"):
-            directory = root / "build" / leaf / name
-            candidates.extend(sorted(directory.glob("libIamC.so*")))
-            candidates.extend(sorted(directory.glob("IamC.dll")))
-            candidates.extend(sorted(directory.glob("libIamC*.dylib")))
+    for root in roots:
+        for name in ("linux-native", "linux", "linux-static", "macos-native", "macos", "win-native", "win"):
+            for leaf in ("bin", "exe"):
+                directory = root / "build" / leaf / name
+                candidates.extend(sorted(directory.glob("libIamC.so*")))
+                candidates.extend(sorted(directory.glob("IamC.dll")))
+                candidates.extend(sorted(directory.glob("libIamC*.dylib")))
     # A versioned name sorts before the bare symlink, and both work; prefer the
     # real file so a stale symlink cannot shadow it.
     candidates = [path for path in candidates if path.is_file()]
@@ -339,3 +342,7 @@ from .exploration import (  # noqa: E402
     check_exploration_data, check_exploration_file, import_exploration_data,
     export_exploration_data, read_exploration_project, read_exploration_workbook,
     repair_exploration_data, repair_exploration_file, write_exploration_workbook)
+# Native .iaxp drafting surface (formally iam.Draft; iam.Plot is the
+# compatibility name for the retired plot binding).
+from .draft import (  # noqa: E402
+    Draft, Plot, DraftError, PlotError, discover_draft, discover_plot)

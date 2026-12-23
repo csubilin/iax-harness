@@ -73,7 +73,7 @@ Optional
   --algorithms <dir>        Directory holding iam_algorithms/. Default IAM_PYTHON_PACKAGE_DIR,
                             the bridge's sibling vendor/, or the IAX build.
   --iam <dir>               Directory holding iam/. Default IAM_MINING_PYTHON_DIR, the bridge's
-                            sibling vendor/, or <IAX>/Mining/Host/python.
+                            sibling vendor/, or <IAX>/IAX/IAM/Host/Python.
   --functions-root <dir>    Public function store. Default IAX_FUNCTIONS_DIR or
                             $DSH_HOME/iax/functions (or ~/.dsh/iax/functions).
   --fonts <dir>             Default IAM_FONTS_DIR / ACAD / <IAX>/Fonts.

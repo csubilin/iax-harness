@@ -125,7 +125,7 @@ def _platform_root():
     for parent in Path(__file__).resolve().parents:
         if (parent / "IAX" / "IAM" / "Algorithms").is_dir():
             return parent / "IAX"
-        if (parent / "Mining" / "Host" / "python").is_dir():
+        if (parent / "IAX" / "IAM" / "Host" / "Python").is_dir():
             return parent
     # Development default: the two checkouts are siblings.
     return Path(__file__).resolve().parents[6] / "IAX"
@@ -138,12 +138,12 @@ ALGORITHMS_PYTHON = (Path(_configured_package).resolve() if _configured_package 
                      ROOT / "build" / "CMakePlatforms" / (_platform or "unsupported") / "IAX/IAM/Host/Python")
 if _configured_package and not (ALGORITHMS_PYTHON / "iam_algorithms/__init__.py").is_file():
     raise RuntimeError("IAM_PYTHON_PACKAGE_DIR must name a generated IAM package; build IamAlgorithmsPython or stage_iam_python")
-MINING_PYTHON = ROOT / "Mining" / "Host" / "python"
+IAM_PYTHON = ROOT / "IAX" / "IAM" / "Host" / "Python"
 VENDOR_PYTHON = PACKAGE_ROOT / "python" / "vendor"
 # This ordered list is the import contract for both the bridge and the programs
 # it starts. Generated build output wins in a checkout; deployments use vendor.
 PYTHON_PACKAGE_PATHS = tuple(directory for directory in
-                             (ALGORITHMS_PYTHON, MINING_PYTHON, VENDOR_PYTHON)
+                             (ALGORITHMS_PYTHON, IAM_PYTHON, VENDOR_PYTHON)
                              if directory.is_dir())
 # SAME RULE AS THE PYTHON PACKAGES BELOW: the checkout wins when it is there,
 # and the packaged copy answers when it is not.  The first version preferred the
@@ -168,10 +168,10 @@ for directory in reversed(PYTHON_PACKAGE_PATHS):
 
 for variable, names in (
         ("IAM_C_LIBRARY", ("IamC.dll", "libIamC.so")),
-        # The .iaxp output binding.  It is a separate library from IamC for the
-        # reason its header states: writing a drawing needs the Drawing/Plot
+        # The .iaxp drafting binding.  It is a separate library from IamC for
+        # the reason its header states: writing a drawing needs the Drawing/Plot
         # closure, which the data binding deliberately does not carry.
-        ("IAM_PLOT_C_LIBRARY", ("IamPlotC.dll", "libIamPlotC.so", "libIamPlotC.dylib"))):
+        ("IAM_DRAFT_C_LIBRARY", ("IAXDrawingDraft.dll", "libIAXDrawingDraft.so", "libIAXDrawingDraft.dylib"))):
     if variable in os.environ:
         continue
     for platform in ("win-native", "win", "linux-native", "linux", "macos-native", "macos"):
@@ -1016,7 +1016,7 @@ def child_environment(workspace=None):
     allowed = ("PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "HOME",
                "USERPROFILE", "LANG", "LC_ALL", "LD_LIBRARY_PATH",
                "DYLD_LIBRARY_PATH", "IAM_ALGORITHMS_LIBRARY",
-               "IAM_C_LIBRARY", "IAM_PLOT_C_LIBRARY", "IAM_ALGORITHMS_PYTHON_MODULE", "IAM_PYTHON_PACKAGE_DIR",
+               "IAM_C_LIBRARY", "IAM_DRAFT_C_LIBRARY", "IAM_ALGORITHMS_PYTHON_MODULE", "IAM_PYTHON_PACKAGE_DIR",
                 "IAM_ALGORITHM_PROVIDERS", "IAM_ALGORITHM_USER_IMPLEMENTATIONS",
                "IAX_PLATFORM_ROOT",
                # The packaged Desktop's programRunner adapter needs these to

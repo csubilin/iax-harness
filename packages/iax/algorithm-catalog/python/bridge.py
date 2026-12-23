@@ -65,7 +65,7 @@ def platform_root():
     for parent in Path(__file__).resolve().parents:
         if (parent / "IAX" / "IAA" / "Host").is_dir() or (parent / "IAX" / "IAC" / "Host").is_dir():
             return parent
-        if (parent / "Mining" / "Host").is_dir():
+        if (parent / "IAX" / "IAM" / "Host").is_dir():
             return parent
     # Development default: the harness and IAX checkouts are siblings.
     return Path(__file__).resolve().parents[5] / "IAX"

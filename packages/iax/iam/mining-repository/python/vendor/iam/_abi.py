@@ -4,7 +4,7 @@ Nothing here decides anything: it declares the C surface, converts its two-stage
 UTF-8 reads and its status codes, and raises IamError on failure.  The
 ergonomic layer is :mod:`iam.port`.
 
-The declarations mirror Mining/Host/C/Include/IamC.h.  A function that is not
+The declarations mirror IAX/IAM/Host/C/Include/IamC.h.  A function that is not
 declared here does not exist as far as Python is concerned, which is deliberate:
 every call goes through a prototype, so a signature that drifts from the header
 fails loudly instead of corrupting the stack.

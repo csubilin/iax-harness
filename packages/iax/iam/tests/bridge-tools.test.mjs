@@ -840,7 +840,7 @@ print(json.dumps(dict(fractions=[s["fraction"] for s in dense["intervals"][0]["i
     assert.ok(algorithms.includes(join('build', 'CMakePlatforms')) &&
       algorithms.endsWith(join('IAX', 'IAM', 'Host', 'Python', 'iam_algorithms', '__init__.py')),
       `expected the generated build package, got ${algorithms}`)
-    assert.ok(mining.endsWith(join('Mining', 'Host', 'python', 'iam', '__init__.py')),
+    assert.ok(mining.endsWith(join('IAX', 'IAM', 'Host', 'Python', 'iam', '__init__.py')),
       `expected the checkout's iam, got ${mining}`)
     assert.ok(!algorithms.includes('vendor') && !mining.includes('vendor'),
       'the packaged copy shadowed the checkout, which is the bug this pins')

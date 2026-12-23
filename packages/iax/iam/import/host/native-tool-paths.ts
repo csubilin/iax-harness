@@ -109,7 +109,7 @@ function platformRoot(): string {
   if (configured !== undefined && configured !== '') return resolve(configured)
   const harnessRoot = resolve(fileURLToPath(new URL('../../../../../', import.meta.url)))
   for (const candidate of [join(harnessRoot, '..', 'IAX'), process.cwd(), resolve(process.cwd(), '..', 'IAX')]) {
-    if (existsSync(join(candidate, 'IAX', 'IAM', 'Algorithms')) && existsSync(join(candidate, 'Mining', 'Host'))) return candidate
+    if (existsSync(join(candidate, 'IAX', 'IAM', 'Algorithms')) && existsSync(join(candidate, 'IAX', 'IAM', 'Host'))) return candidate
   }
   return join(harnessRoot, '..', 'IAX')
 }

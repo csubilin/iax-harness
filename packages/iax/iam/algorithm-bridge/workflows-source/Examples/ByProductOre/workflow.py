@@ -73,7 +73,7 @@ from contextlib import ExitStack
 # --------------------------------------------------------------------------
 
 def _repository_root():
-    """The IAX root, from the environment or by walking up to Mining/Host/python.
+    """The IAX root, from the environment or by walking up to IAX/IAM/Host/Python.
 
     THE WORKFLOW MAY LIVE ANYWHERE.  The example sits under Workflows/Examples/,
     a frozen copy sits under a workspace, and a copied file has no fixed depth;
@@ -85,17 +85,17 @@ def _repository_root():
     if configured:
         return Path(configured).resolve()
     for parent in Path(__file__).resolve().parents:
-        if (parent / "Mining" / "Host" / "python").is_dir():
+        if (parent / "IAX" / "IAM" / "Host" / "Python").is_dir():
             return parent
         # The workflow now lives in the Harness checkout; its sibling IAX is
         # where the platform sources and build tree are.
-        if (parent / "IAX" / "Mining" / "Host" / "python").is_dir():
+        if (parent / "IAX" / "IAX" / "IAM" / "Host" / "Python").is_dir():
             return parent / "IAX"
     raise RuntimeError("cannot find the IAX platform root; set IAX_PLATFORM_ROOT")
 
 
 REPO = _repository_root()
-for relative in ("Mining/Host/python",):
+for relative in ("IAX/IAM/Host/Python",):
     candidate = str(REPO / relative)
     if candidate not in sys.path:
         sys.path.insert(0, candidate)

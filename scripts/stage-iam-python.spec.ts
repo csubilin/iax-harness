@@ -15,6 +15,7 @@ function fixture(): string {
   for (const [path, body] of [
     ['os.py', 'os'], ['lib-dynload/_codecs.pyd', 'pyd'], ['encodings/utf_8.py', 'utf8'],
     ['test/test_os.py', 'tests'], ['site-packages/pip.py', 'pip'], ['tkinter/__init__.py', 'tk'],
+    ['site-packages/numpy/__init__.py', 'numpy'], ['site-packages/numpy-2.5.3.dist-info/METADATA', 'numpy'],
     ['__pycache__/os.cpython-314.pyc', 'pyc'],
   ] as const) {
     mkdirSync(join(library, path, '..'), { recursive: true })
@@ -29,10 +30,12 @@ it('stages the interpreter and stdlib without tests, pip, tkinter or bytecode ca
   try {
     expect(stageIamPython(source, out)).toBeGreaterThan(0)
     for (const file of ['bin/python3.14.exe', 'bin/libpython3.14.dll', 'lib/python3.14/os.py',
-      'lib/python3.14/lib-dynload/_codecs.pyd', 'lib/python3.14/encodings/utf_8.py']) {
+      'lib/python3.14/lib-dynload/_codecs.pyd', 'lib/python3.14/encodings/utf_8.py',
+      'lib/python3.14/site-packages/numpy/__init__.py',
+      'lib/python3.14/site-packages/numpy-2.5.3.dist-info/METADATA']) {
       expect(existsSync(join(out, file)), file).toBe(true)
     }
-    for (const file of ['lib/python3.14/test', 'lib/python3.14/site-packages', 'lib/python3.14/tkinter',
+    for (const file of ['lib/python3.14/test', 'lib/python3.14/site-packages/pip.py', 'lib/python3.14/tkinter',
       'lib/python3.14/__pycache__']) {
       expect(existsSync(join(out, file)), file).toBe(false)
     }

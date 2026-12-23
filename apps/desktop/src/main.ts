@@ -314,8 +314,8 @@ function nativeEditorEnvironment(): NodeJS.ProcessEnv {
     ...(process.env.IAM_FONTS_DIR === undefined && process.env.ACAD === undefined
       ? { IAM_FONTS_DIR: join(root, 'fonts') } : {}),
     ...(process.env.IAM_C_LIBRARY === undefined ? { IAM_C_LIBRARY: join(bin, 'IamC.dll') } : {}),
-    ...(process.env.IAM_PLOT_C_LIBRARY === undefined
-      ? { IAM_PLOT_C_LIBRARY: join(bin, 'IamPlotC.dll') } : {}),
+    ...(process.env.IAM_DRAFT_C_LIBRARY === undefined
+      ? { IAM_DRAFT_C_LIBRARY: join(bin, 'IAXDrawingDraft.dll') } : {}),
     // The renderer is shipped in the same directory; naming it here is the
     // render plugin's documented override and needs no profile configuration.
     ...(process.env.IAM_NATIVE_HEADLESS_TOOL === undefined

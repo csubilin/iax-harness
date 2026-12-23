@@ -105,7 +105,7 @@ export function bridgeScript(configured?: string): string {
 function platformRoot(configured?: string): string {
   if (configured) return resolve(configured)
   for (const candidate of [resolve(packageRoot, '..', '..', '..'), process.cwd(), resolve(process.cwd(), '..', 'IAX')]) {
-    if (existsSync(join(candidate, 'IAX', 'IAM', 'Algorithms')) && existsSync(join(candidate, 'Mining', 'Host'))) return candidate
+    if (existsSync(join(candidate, 'IAX', 'IAM', 'Algorithms')) && existsSync(join(candidate, 'IAX', 'IAM', 'Host'))) return candidate
   }
   return resolve(packageRoot, '..', '..', '..')
 }

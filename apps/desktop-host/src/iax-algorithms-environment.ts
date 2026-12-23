@@ -57,6 +57,8 @@ export function iaxAlgorithmsEnvironment(
   const catalogBridge = join(root, 'python', 'catalog-bridge.py')
   if (existsSync(catalogBridge)) add('IAX_ALGORITHM_CATALOG_SCRIPT', catalogBridge)
   if (existsSync(join(vendor, 'iam_algorithms'))) add('IAM_PYTHON_PACKAGE_DIR', vendor)
+  const draftLibrary = join(resourcesDir, 'iax-native', 'win-x64', 'IAXDrawingDraft.dll')
+  if (existsSync(draftLibrary)) add('IAM_DRAFT_C_LIBRARY', draftLibrary)
   // The ACL runner is the default programRunner: session code may write only
   // in the workspace and a private temp directory. An explicit
   // IAX_PROGRAM_RUNNER_JSON still wins; no sandbox means the tools refuse.
