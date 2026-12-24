@@ -6,6 +6,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import type {} from '@deepseek-ai/dsh-agent'
+import type { PostToolDecision, ToolExecution, ToolExecutionResult } from '@deepseek-ai/dsh-tools'
 
 import {
   basenameOf,
@@ -34,6 +35,7 @@ import { drawingDomain, pdfDomain, type ViewDomain } from './domains.js'
 import { BrowserDrawingEntityQueryQueue, parseDrawingEntityQueryParameters } from './drawing-entity-query.js'
 import { VIEW_LEARNING_SOURCE, ViewBusinessReferences, workspaceHasReferences } from './business-references.ts'
 import { applyModelDataPolicy, geometryFilePolicy, MODEL_DATA_BLOCKED, type ModelDataAuditEvent } from './model-data-policy.ts'
+import { corpusAllowed, MODEL_CORPUS_SCHEMA } from './model-corpus.ts'
 import { applyModelProtection } from './model-protection.ts'
 
 export { drawingDomain, pdfDomain } from './domains.js'
@@ -98,8 +100,55 @@ export interface ViewPluginConfig {
   fontsDir?: string
 }
 
+const GEOMETRY_RESULT_TOOLS = new Set([
+  'iam_algorithm_run', 'iam_workflow_run', 'iam_program_run', 'iam_mine_describe', 'describe_drawing',
+])
+const GEOMETRY_RESULT_KEYS = new Set([
+  'ok', 'corpus', 'algorithm', 'algorithm_source', 'workflow', 'needs_input',
+  'questions', 'refused', 'exit_code', 'timeout', 'record', 'truncated',
+])
+
+/** Whether a geometry tool result is a corpus (or a small refusal/needs_input value). */
+function geometryPayloadAllowed(value: unknown): boolean {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false
+  const record = value as Record<string, unknown>
+  if (record.schema === MODEL_CORPUS_SCHEMA) return corpusAllowed(record)
+  if (!Object.keys(record).every(key => GEOMETRY_RESULT_KEYS.has(key))) return false
+  if (record.ok === true) return corpusAllowed(record.corpus)
+  if (record.ok === false) {
+    if (corpusAllowed(record.corpus)) return true
+    return typeof record.refused === 'string' || record.needs_input === true
+  }
+  return false
+}
+
+/** Model-facing gate for geometry-processing tools in ordinary IAX profiles. */
+function geometryResultGate(
+  exec: Readonly<ToolExecution>,
+  result: Readonly<ToolExecutionResult>,
+  decision: PostToolDecision,
+): PostToolDecision | undefined {
+  if (!GEOMETRY_RESULT_TOOLS.has(exec.name) || result.isError) return undefined
+  if (decision.kind !== 'accept') return undefined
+  const content = decision.content ?? result.content
+  const text = content.filter(block => block.type === 'text').map(block => block.text).join('')
+  if (text.length === 0) return undefined
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    parsed = undefined
+  }
+  if (parsed !== undefined && geometryPayloadAllowed(parsed)) return undefined
+  return {
+    kind: 'block',
+    feedback: [{ type: 'text', text: 'Geometry tool results must be an iax.model-corpus/1 corpus. Raw geometry payloads stay local; use a local analysis tool for a bounded summary.' }],
+    info: { name: 'HarnessError', code: MODEL_DATA_BLOCKED },
+  }
+}
+
 /** Short model-facing statement of the data boundary for ordinary IAX profiles. */
-const DATA_POLICY_GUIDANCE = 'Geometry and spatial data stay on this machine. Do not read geometry documents or directories with file tools; run local analysis tools and work from their returned summaries or corpus. Keep coordinates, meshes and raw file contents out of replies.'
+const DATA_POLICY_GUIDANCE = 'Geometry and spatial data stay on this machine. Do not read geometry documents or directories with file tools. Start from the task, query geometry through the local tools (search and describe the algorithm, run it or a local program/workflow with object references), read the returned corpus summaries, and continue with the next local query until the task is answered. Keep coordinates, meshes and raw file contents out of replies.'
 
 /** Validate one optional list of non-empty path strings. */
 function optionList(value: unknown, field: string): readonly string[] | undefined {
@@ -215,7 +264,10 @@ export function apply(ctx: Pick<Context, 'on' | 'effect' | 'systemPrompt' | 'too
     applyModelProtection(ctx, maxModelContextBytes, filePolicy, auditSink)
     ctx.provide?.('iaxModelProtection', { active: true })
   } else {
-    applyModelDataPolicy(ctx, { name: level, code: MODEL_DATA_BLOCKED, files: filePolicy, audit: auditSink })
+    applyModelDataPolicy(ctx, {
+      name: level, code: MODEL_DATA_BLOCKED, files: filePolicy,
+      audit: auditSink, admitResult: geometryResultGate,
+    })
     ctx.effect(() => ctx.systemPrompt.section({
       name: 'iax:data-policy',
       order: ctx.systemPrompt.getSectionOrder('DELIVERABLE_FILE_REFERENCES') + 2,

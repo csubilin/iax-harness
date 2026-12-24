@@ -161,6 +161,41 @@ test('the corpus projector follows a manifest spec and bounds arrays and paths',
   assert.equal(JSON.stringify(corpus).includes('C:/private'), false)
 })
 
+test('mine and program corpus projections drop geometry and bound findings', { skip }, () => {
+  const script = [
+    'import importlib.util, json',
+    `spec = importlib.util.spec_from_file_location('bridge_under_test', ${JSON.stringify(bridge)})`,
+    'module = importlib.util.module_from_spec(spec)',
+    'spec.loader.exec_module(module)',
+    "features = [{'id': i, 'name': 'f%d' % i, 'metadata': 'm' * 600, 'geometry_ids': ['g'], 'surface': {'vertices': 10, 'triangles': 20}} for i in range(60)]",
+    "columns = [{'field_name': 'grade', 'value_type': 'float', 'field_unit': '%', 'numeric': True, 'values': 10}] * 20",
+    "document = {'project': 'C:/private/mine.iam', 'coordinate_frame': {'origin': [1, 2, 3]}, 'feature_count': 60, 'offset': 0, 'features': features, 'block_models': [{'id': 'body', 'columns': columns}], 'counts': {'surfaces': 3}}",
+    'mine = module.mine_describe_corpus(document)',
+    "print(json.dumps({'mine': mine, 'ok': module.program_run_corpus({'ok': True, 'stdout': json.dumps({'value': 2, 'rings': [[1, 2], [3, 4]]}), 'stderr': ''}), 'text': module.program_run_corpus({'ok': True, 'stdout': 'C:/private/raw', 'stderr': ''}), 'failed': module.program_run_corpus({'ok': False, 'exit_code': 3, 'stdout': '', 'stderr': 'local failure'})}))",
+  ].join('\n')
+  const result = spawnSync(python, ['-c', script], { encoding: 'utf8' })
+  assert.equal(result.status, 0, result.stderr)
+  const value = JSON.parse(result.stdout)
+  assert.equal(value.mine.schema, 'iax.model-corpus/1')
+  assert.deepEqual(value.mine.source, { kind: 'tool', id: 'iam_mine_describe' })
+  assert.equal(value.mine.metrics.feature_count, 60)
+  assert.deepEqual(value.mine.metrics.counts, { surfaces: 3 })
+  assert.equal(value.mine.findings.length, 50)
+  assert.equal(value.mine.findings[0], ('f0 (id 0): ' + 'm'.repeat(600) + ' [mesh: 10 vertices, 20 triangles]').slice(0, 500))
+  assert.equal(value.mine.truncated, true)
+  assert.equal(JSON.stringify(value.mine).includes('C:/private'), false)
+  assert.equal(JSON.stringify(value.mine).includes('origin'), false)
+  assert.equal(JSON.stringify(value.mine).includes('geometry_ids'), false)
+  assert.deepEqual(value.ok.source, { kind: 'program', id: 'iam_program_run' })
+  assert.deepEqual(value.ok.metrics, { value: 2, rings: { length: 2 } })
+  assert.equal(JSON.stringify(value.ok).includes('C:/private'), false)
+  assert.equal(value.text.metrics, undefined)
+  assert.equal(JSON.stringify(value.text).includes('C:/private'), false)
+  assert.equal(value.text.warnings.length, 1)
+  assert.equal(value.failed.metrics.exit_code, 3)
+  assert.deepEqual(value.failed.warnings, ['local failure'])
+})
+
 test('search routes built-in entries to iam_algorithm_run', { skip }, () => {
   const value = run('search', ['--query', 'test'])
   assert.deepEqual(value.families.map(family => family.operation), ['test'])

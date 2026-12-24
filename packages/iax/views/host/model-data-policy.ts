@@ -73,6 +73,12 @@ export interface ModelDataPolicy {
     result: Readonly<ToolExecutionResult>,
     decision: PostToolDecision,
   ): PostToolDecision
+  /** Checks one normalized tool outcome before it reaches the model; return a decision to replace or block it. */
+  admitResult?(
+    exec: Readonly<ToolExecution>,
+    result: Readonly<ToolExecutionResult>,
+    decision: PostToolDecision,
+  ): PostToolDecision | undefined
   /** Geometry file access rule for ordinary file tools. */
   readonly files?: GeometryFilePolicy
   /** Receives one metadata-only record per policy decision; failures are contained. */
@@ -221,6 +227,13 @@ export function applyModelDataPolicy(
       })
       return denial
     }))
+  }
+  if (policy.admitResult !== undefined) {
+    const admitResult = policy.admitResult
+    ctx.on('tools/post-execute', async (exec, result, next) => {
+      const decision = await next()
+      return admitResult(exec, result, decision) ?? decision
+    }, { prepend: true })
   }
   if (policy.redactFailure !== undefined) {
     const redact = policy.redactFailure

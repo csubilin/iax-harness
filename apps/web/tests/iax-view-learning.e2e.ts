@@ -106,7 +106,7 @@ it.skipIf(MODE === 'record')('learns recent drawing operations through the Web p
     expect(command?.result.text).toMatch(/^needs_input\./)
     const rawTool = await scaffold.ctx.tools.execute({
       agent, signal: new AbortController().signal,
-      calls: [{ type: 'tool-call', id: brandString<ToolCallId>('private-tool'), name: 'iam_mine_describe', arguments: '{}' }],
+      calls: [{ type: 'tool-call', id: brandString<ToolCallId>('private-tool'), name: 'read', arguments: JSON.stringify({ file_path: 'sheet.iaxp' }) }],
     })
     expect(rawTool.results[0]?.result).toMatchObject({
       isError: true, error: { info: { code: 'UNKNOWN_TOOL' } },
@@ -204,7 +204,7 @@ it.skipIf(MODE === 'record')('learns recent drawing operations through the Web p
     expect(await find({ operation: 'move' })).toMatchObject({ isError: false, value: { matches: [] } })
     expect(await find({ query: LOCAL_VALUE })).toMatchObject({ isError: true })
     expect([...new Set(adapter.requests.flatMap(request => request.tools?.map(tool => tool.name) ?? []))].sort()).toEqual([
-      'iam_algorithm_describe', 'iam_algorithm_run', 'iam_algorithm_search',
+      'iam_algorithm_describe', 'iam_algorithm_run', 'iam_algorithm_search', 'iam_mine_describe',
       'iax_geometry_run', 'iax_view_find_business_references', 'iax_view_save_business_reference',
     ])
     const learningRequest = adapter.requests.find(request => request.messages.some(message =>

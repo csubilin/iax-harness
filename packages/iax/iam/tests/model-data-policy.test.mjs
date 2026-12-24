@@ -220,3 +220,48 @@ test('the default audit sink writes a hashed JSONL record under the Session work
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+test('the standard profile gates geometry tool results to bounded corpus payloads', async () => {
+  const h = host()
+  views.apply(h.ctx, { shareViewNotices: false })
+  const gate = h.listeners.get('tools/post-execute')?.at(-1)
+  assert.equal(typeof gate, 'function')
+  const next = async () => ({ kind: 'accept' })
+  const run = (name, value, isError = false) => gate(
+    { name },
+    { isError, content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value) }] },
+    next,
+  )
+  const corpus = (kind, id, extra = {}) => ({
+    schema: 'iax.model-corpus/1', source: { kind, id }, summary: 'Bounded local summary.', ...extra,
+  })
+  const accepted = [
+    ['iam_algorithm_run', { ok: true, algorithm: 'x', corpus: corpus('algorithm', 'x') }],
+    ['iam_mine_describe', { ok: true, corpus: corpus('tool', 'iam_mine_describe') }],
+    ['describe_drawing', { ok: true, corpus: corpus('tool', 'describe_drawing') }],
+    ['iam_program_run', { ok: true, exit_code: 0, corpus: corpus('program', 'iam_program_run') }],
+    ['iam_program_run', { ok: false, exit_code: 2, corpus: corpus('program', 'iam_program_run') }],
+    ['iam_workflow_run', { ok: true, workflow: 'w', corpus: corpus('capability', 'w') }],
+    ['iam_workflow_run', { ok: false, workflow: 'w', refused: 'no such workflow' }],
+    ['iam_program_run', { ok: false, needs_input: true, questions: [] }],
+    ['iam_algorithm_describe', { id: 'x', raw: true }],
+  ]
+  for (const [name, value] of accepted) {
+    assert.deepEqual(await run(name, value), { kind: 'accept' }, `${name}: ${JSON.stringify(value)}`)
+  }
+  assert.deepEqual(await run('iam_algorithm_run', 'raw non-json output', true), { kind: 'accept' })
+  const refused = [
+    ['iam_algorithm_run', { ok: true, algorithm: 'x', result: { rings: [[0, 0, 0]] } }],
+    ['iam_algorithm_run', { ok: true, algorithm: 'x', corpus: { ...corpus('algorithm', 'x'), metrics: { rings: [[0, 0, 0]] } } }],
+    ['iam_mine_describe', { project: 'C:/private/mine.iam', features: [] }],
+    ['describe_drawing', 'raw text'],
+    ['iam_program_run', { ok: true, exit_code: 0, stdout: '{"rings":[[1,2,3]]}' }],
+    ['iam_workflow_run', { ok: true, workflow: 'w', report: { rows: [[1, 2, 3]] } }],
+  ]
+  for (const [name, value] of refused) {
+    const decision = await run(name, value)
+    assert.equal(decision.kind, 'block', `${name}: ${JSON.stringify(value)}`)
+    assert.equal(decision.info?.code, 'IAX_MODEL_DATA_BLOCKED')
+    assert.match(decision.feedback[0].text, /iax\.model-corpus\/1/u)
+  }
+})

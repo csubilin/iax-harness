@@ -40,7 +40,7 @@ function sourceAllowed(value: unknown): boolean {
   const source = record(value)
   if (source === undefined) return false
   if (!Object.keys(source).every(key => key === 'kind' || key === 'id' || key === 'version')) return false
-  if (source.kind !== 'algorithm' && source.kind !== 'capability') return false
+  if (!['algorithm', 'capability', 'program', 'tool'].includes(String(source.kind))) return false
   if (typeof source.id !== 'string' || source.id.length === 0 || source.id.length > 200) return false
   return source.version === undefined || (typeof source.version === 'string' && source.version.length <= 80)
 }

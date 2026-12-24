@@ -821,6 +821,102 @@ def project_corpus(source, spec, kind, identifier, version=None):
     return corpus
 
 
+def mine_describe_corpus(document):
+    """Project a mine description into the model corpus: names, columns, counts only."""
+    state = {"truncated": False}
+    features = document.get("features") if isinstance(document.get("features"), list) else []
+    findings = []
+    for item in features[:CORPUS_ITEMS_MAX]:
+        if not isinstance(item, dict):
+            continue
+        item_id = item.get("id")
+        line = "%s (id %s)" % (item.get("name") or "?", "?" if item_id is None else item_id)
+        metadata = item.get("metadata")
+        if isinstance(metadata, str) and metadata:
+            line += ": %s" % metadata
+        surface = item.get("surface")
+        if isinstance(surface, dict):
+            line += " [mesh: %s vertices, %s triangles]" % (surface.get("vertices"), surface.get("triangles"))
+        findings.append(_corpus_text(line, state))
+    if len(features) > CORPUS_ITEMS_MAX:
+        state["truncated"] = True
+    models = document.get("block_models") if isinstance(document.get("block_models"), list) else []
+    for model in models:
+        if not isinstance(model, dict):
+            continue
+        model_id = model.get("id") or "?"
+        for column in model.get("columns") if isinstance(model.get("columns"), list) else []:
+            if len(findings) >= CORPUS_ITEMS_MAX:
+                state["truncated"] = True
+                break
+            if not isinstance(column, dict):
+                continue
+            line = "%s: field %s (%s, unit %s, numeric=%s, values=%s)" % (
+                model_id, column.get("field_name") or column.get("field_id") or "?",
+                column.get("value_type") or "?", column.get("field_unit") or "?",
+                column.get("numeric"), column.get("values"))
+            findings.append(_corpus_text(line, state))
+    metrics = {}
+    for key in ("feature_count", "offset", "next_offset"):
+        if isinstance(document.get(key), (int, float)) and not isinstance(document.get(key), bool):
+            metrics[key] = document.get(key)
+    counts = document.get("counts")
+    if isinstance(counts, dict):
+        digest = _corpus_value(counts, 0, state)
+        if isinstance(digest, dict) and digest:
+            metrics["counts"] = digest
+    if models:
+        metrics["block_model_count"] = len(models)
+    corpus = {
+        "schema": CORPUS_SCHEMA,
+        "source": {"kind": "tool", "id": "iam_mine_describe"},
+        "summary": "Mining project has %s feature(s) and %s block model(s); page offset %s." % (
+            document.get("feature_count"), len(models), document.get("offset")),
+    }
+    if metrics:
+        corpus["metrics"] = metrics
+    if findings:
+        corpus["findings"] = findings
+    if state["truncated"]:
+        corpus["truncated"] = True
+    return corpus
+
+
+def program_run_corpus(outcome):
+    """Project one generated-program outcome into the model corpus."""
+    state = {"truncated": False}
+    corpus = {
+        "schema": CORPUS_SCHEMA,
+        "source": {"kind": "program", "id": "iam_program_run"},
+    }
+    if outcome.get("ok") is True:
+        stdout = outcome.get("stdout") if isinstance(outcome.get("stdout"), str) else ""
+        try:
+            parsed = json.loads(stdout)
+        except (TypeError, ValueError):
+            parsed = None
+        if parsed is not None:
+            return project_corpus(parsed, None, "program", "iam_program_run")
+        corpus["summary"] = "Program completed locally. Print one JSON object to return structured metrics and findings."
+        corpus["warnings"] = ["Program stdout was not JSON; the raw output stayed in the workspace."]
+        return corpus
+    corpus["summary"] = "Program failed with exit code %s." % (outcome.get("exit_code"),)
+    metrics = {}
+    exit_code = outcome.get("exit_code")
+    if isinstance(exit_code, (int, float)) and not isinstance(exit_code, bool):
+        metrics["exit_code"] = exit_code
+    if outcome.get("timeout") is True:
+        metrics["timeout"] = True
+    if metrics:
+        corpus["metrics"] = metrics
+    stderr = outcome.get("stderr") if isinstance(outcome.get("stderr"), str) else ""
+    if stderr.strip():
+        corpus["warnings"] = [_corpus_text(stderr.strip()[-CORPUS_TEXT_MAX:], state, CORPUS_TEXT_MAX)]
+    if state["truncated"]:
+        corpus["truncated"] = True
+    return corpus
+
+
 def _corpus_contract(entry):
     """The describe-time projection contract for one catalog entry."""
     projection = entry.get("corpus") if isinstance(entry, dict) else None
@@ -1161,7 +1257,7 @@ def verb_mine_describe(options):
                             "location": info.location, "values": info.value_count})
         models.append({"id": model_id, "columns": columns})
 
-    return {"project": str(options.project), "project_id": port.project_id,
+    document = {"project": str(options.project), "project_id": port.project_id,
             "revision": port.revision, "coordinate_frame": port.coordinate_frame,
              "feature_count": len(all_features), "offset": options.offset,
              "next_offset": options.offset + len(features) if options.offset + len(features) < len(all_features) else None,
@@ -1177,6 +1273,8 @@ def verb_mine_describe(options):
             "counts": {"surfaces": len(port.ids(iam._abi.ELEMENT_SURFACE)),
                        "polylines": len(port.ids(iam._abi.ELEMENT_POLYLINE_3D)),
                        "fields": len(port.ids(iam._abi.ELEMENT_FIELD))}}
+    document["corpus"] = mine_describe_corpus(document)
+    return document
 
 
 # --------------------------------------------------------------------------
@@ -1676,6 +1774,7 @@ def verb_program_run(options):
                         artifacts_error=artifacts_error)
     if record is not None:
         outcome["record"] = record
+    outcome["corpus"] = program_run_corpus(outcome)
     return outcome
 
 

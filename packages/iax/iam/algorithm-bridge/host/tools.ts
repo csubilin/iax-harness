@@ -715,7 +715,10 @@ export function algorithmDescribeTool(
   }
 }
 
-export function algorithmRunTool(config: BridgePluginConfig, probe?: WorkspaceProbe, protectedModel?: () => boolean): RawToolDefinition {
+export function algorithmRunTool(
+  config: BridgePluginConfig, probe?: WorkspaceProbe,
+  protectedModel?: () => boolean, corpusFirst?: () => boolean,
+): RawToolDefinition {
   return {
     name: ALGORITHM_RUN,
     get description() {
@@ -780,12 +783,28 @@ export function algorithmRunTool(config: BridgePluginConfig, probe?: WorkspacePr
         arguments_.push('--arguments', JSON.stringify(supplied))
       }
       const result = fromBridge(await callBridge('algorithm-run', arguments_, { ...config, signal: exec.signal }), 'The algorithm')
-      return restricted ? protectedRunResult(result) : result
+      if (restricted) return protectedRunResult(result)
+      if (corpusFirst?.() === true && result.ok === true) {
+        const corpus = asRecord(result.corpus)
+        if (corpus !== undefined) {
+          return {
+            ok: true,
+            ...(typeof result.algorithm === 'string' ? { algorithm: result.algorithm } : {}),
+            ...(typeof result.algorithm_source === 'string' ? { algorithm_source: result.algorithm_source } : {}),
+            corpus,
+            ...(result.truncated === true ? { truncated: true } : {}),
+          }
+        }
+      }
+      return result
     },
   }
 }
 
-export function mineDescribeTool(config: BridgePluginConfig, probe?: WorkspaceProbe): RawToolDefinition {
+export function mineDescribeTool(
+  config: BridgePluginConfig, probe?: WorkspaceProbe,
+  corpusFirst?: () => boolean, protectedModel?: () => boolean,
+): RawToolDefinition {
   return {
     name: MINE_DESCRIBE,
     description:
@@ -825,15 +844,57 @@ export function mineDescribeTool(config: BridgePluginConfig, probe?: WorkspacePr
         }
       }
       if ((args as { surfaceDetails?: unknown } | null)?.surfaceDetails === true) arguments_.push('--surface-details')
-      return fromBridge(
+      const result = fromBridge(
         await callBridge('mine-describe', arguments_, { ...config, signal: exec.signal }),
         'Reading the project',
       )
+      if (corpusFirst?.() === true) {
+        const corpus = asRecord(result.corpus)
+        if (corpus !== undefined) {
+          if (protectedModel?.() === true) {
+            const bounded = compactCorpus(corpus, PROTECTED_RUN_BYTES)
+            if (bounded === undefined) {
+              return { ok: false, refused: 'The project description could not be reduced for a protected Session.' }
+            }
+            return { ok: true, corpus: bounded }
+          }
+          return { ok: true, corpus }
+        }
+      }
+      return result
     },
   }
 }
 
-export function programRunTool(config: BridgePluginConfig, probe?: WorkspaceProbe): RawToolDefinition {
+function corpusFirstProgramRun(raw: ToolValue, protectedModel?: () => boolean): ToolValue {
+  if (raw.needs_input === true) {
+    return {
+      ok: false,
+      needs_input: true,
+      ...(raw.algorithm === undefined ? {} : { algorithm: raw.algorithm }),
+      questions: raw.questions,
+      ...(typeof raw.refused === 'string' ? { refused: raw.refused } : {}),
+    }
+  }
+  const rawCorpus = asRecord(raw.corpus)
+  const corpus = rawCorpus === undefined ? undefined : protectedModel?.() === true
+    ? compactCorpus(rawCorpus, PROTECTED_RUN_BYTES) : rawCorpus
+  const record = asRecord(raw.record)
+  return {
+    ok: raw.ok === true,
+    ...(typeof raw.exit_code === 'number' ? { exit_code: raw.exit_code } : {}),
+    ...(raw.timeout === true ? { timeout: true } : {}),
+    ...(corpus === undefined ? {} : { corpus }),
+    ...(record !== undefined && typeof record.id === 'string'
+      ? { record: { recorded: true, id: record.id } }
+      : {}),
+  }
+}
+
+export function programRunTool(
+  config: BridgePluginConfig, probe?: WorkspaceProbe,
+  corpusFirst?: () => boolean, protectedModel?: () => boolean,
+): RawToolDefinition {
   return {
     name: PROGRAM_RUN,
     description:
@@ -935,7 +996,8 @@ export function programRunTool(config: BridgePluginConfig, probe?: WorkspaceProb
         // report a timeout as a result instead of being killed itself.
         timeoutMs: timeout ? (timeout + 30) * 1000 : undefined,
       })
-      return fromBridge(outcome, 'The program')
+      const result = fromBridge(outcome, 'The program')
+      return corpusFirst?.() === true ? corpusFirstProgramRun(result, protectedModel) : result
     },
   }
 }
@@ -967,7 +1029,39 @@ export function workflowListTool(config: BridgePluginConfig, probe?: WorkspacePr
   }
 }
 
-export function workflowRunTool(config: BridgePluginConfig, probe?: WorkspaceProbe): RawToolDefinition {
+function corpusFirstWorkflowRun(raw: ToolValue, protectedModel?: () => boolean): ToolValue {
+  if (raw.needs_input === true) {
+    return {
+      ok: false,
+      workflow: raw.workflow,
+      needs_input: true,
+      questions: raw.questions,
+      ...(typeof raw.refused === 'string' ? { refused: raw.refused } : {}),
+    }
+  }
+  if (raw.ok === true) {
+    const rawCorpus = asRecord(raw.corpus)
+    const corpus = rawCorpus === undefined ? undefined : protectedModel?.() === true
+      ? compactCorpus(rawCorpus, PROTECTED_RUN_BYTES) : rawCorpus
+    return {
+      ok: true,
+      workflow: raw.workflow,
+      ...(corpus === undefined ? {} : { corpus }),
+    }
+  }
+  return {
+    ok: false,
+    workflow: raw.workflow,
+    ...(typeof raw.refused === 'string'
+      ? { refused: raw.refused }
+      : { refused: 'the workflow failed during execution; its diagnostics stay local.' }),
+  }
+}
+
+export function workflowRunTool(
+  config: BridgePluginConfig, probe?: WorkspaceProbe,
+  corpusFirst?: () => boolean, protectedModel?: () => boolean,
+): RawToolDefinition {
   return {
     name: WORKFLOW_RUN,
     description:
@@ -1022,7 +1116,8 @@ export function workflowRunTool(config: BridgePluginConfig, probe?: WorkspacePro
         }
         arguments_.push('--arguments', JSON.stringify(supplied))
       }
-      return fromBridge(await callBridge('workflow-run', arguments_, { ...config, signal: exec.signal }), 'The workflow')
+      const result = fromBridge(await callBridge('workflow-run', arguments_, { ...config, signal: exec.signal }), 'The workflow')
+      return corpusFirst?.() === true ? corpusFirstWorkflowRun(result, protectedModel) : result
     },
   }
 }

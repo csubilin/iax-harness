@@ -23,11 +23,13 @@ import { installWorkspaceProbe } from './workspace.js'
  */
 export function applyRuntime(ctx: Context, config: BridgePluginConfig = {}): void {
   const currentWorkspace = installWorkspaceProbe(ctx)
+  const corpusFirst = (): boolean => typeof ctx.get === 'function' && ctx.get('modelDataPolicy') !== undefined
+  const protectedModel = (): boolean => typeof ctx.get === 'function' && ctx.get('iaxModelProtection') !== undefined
   const definitions: RawToolDefinition[] = [
     workflowListTool(config, currentWorkspace),
-    workflowRunTool(config, currentWorkspace),
+    workflowRunTool(config, currentWorkspace, corpusFirst, protectedModel),
     workflowFreezeTool(config, currentWorkspace),
-    programRunTool(config, currentWorkspace),
+    programRunTool(config, currentWorkspace, corpusFirst, protectedModel),
   ]
   for (const definition of definitions) {
     ctx.tools.register(definition)

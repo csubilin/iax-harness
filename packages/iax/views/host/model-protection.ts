@@ -9,11 +9,12 @@ import { isViewLearningPrompt, VIEW_LEARNING_SOURCE } from './business-reference
 import { corpusAllowed, corpusContractAllowed } from './model-corpus.ts'
 import { applyModelDataPolicy, geometryFilePolicy, type GeometryFilePolicy, type ModelDataAuditEvent } from './model-data-policy.ts'
 
-const PROMPT = 'Help with IAX work using the available local tools. Ask the user for missing business parameters. Treat local artifact references as opaque. Keep coordinates, meshes, file contents, paths and detailed diagnostics out of the conversation. Cite evidence for inferred business rules.'
+const PROMPT = 'Help with IAX work using the available local tools. Ask the user for missing business parameters. Query geometry through the local tools and continue from their returned corpus summaries. Treat local artifact references as opaque. Keep coordinates, meshes, file contents, paths and detailed diagnostics out of the conversation. Cite evidence for inferred business rules.'
 /** Model-facing tools available in a protected Session; keep in sync with the bundle's registry allow list. */
 export const PROTECTED_TOOLS = [
   'iax_geometry_run', 'iax_view_save_business_reference', 'iax_view_find_business_references',
   'iam_algorithm_search', 'iam_algorithm_describe', 'iam_algorithm_run',
+  'iam_mine_describe', 'describe_drawing', 'iam_program_run', 'iam_workflow_run',
 ] as const
 const ALLOWED = new Set<string>(PROTECTED_TOOLS)
 const ID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/
@@ -126,6 +127,80 @@ function algorithmDescribeAllowed(value: Record<string, unknown>): boolean {
   })
 }
 
+function questionsAllowed(value: unknown): boolean {
+  if (!Array.isArray(value) || value.length > 10) return false
+  return value.every((entry) => {
+    const item = record(entry)
+    if (item === undefined) return false
+    if (!Object.keys(item).every(key =>
+      ['parameter', 'kind', 'means', 'reason', 'choices', 'suggested'].includes(key))) return false
+    if (typeof item.parameter !== 'string') return false
+    for (const key of ['kind', 'means', 'reason'] as const) {
+      if (item[key] !== undefined && typeof item[key] !== 'string') return false
+    }
+    if (item.choices !== undefined
+      && (!Array.isArray(item.choices) || item.choices.length > 8 || !item.choices.every(isPrimitive))) return false
+    return item.suggested === undefined || isPrimitive(item.suggested)
+  })
+}
+
+function parseRecord(text: string, limit: number): Record<string, unknown> | undefined {
+  if (Buffer.byteLength(text) > limit) return undefined
+  try {
+    return record(JSON.parse(text))
+  } catch (error) {
+    if (error instanceof SyntaxError) return undefined
+    throw error
+  }
+}
+
+function corpusToolResultAllowed(text: string): boolean {
+  const value = parseRecord(text, 8192)
+  if (value === undefined) return false
+  const keys = Object.keys(value)
+  if (value.ok === true) return keys.every(key => key === 'ok' || key === 'corpus') && corpusAllowed(value.corpus)
+  if (value.ok === false) return keys.every(key => key === 'ok' || key === 'refused') && typeof value.refused === 'string'
+  return false
+}
+
+function programRunResultAllowed(text: string): boolean {
+  const value = parseRecord(text, 8192)
+  if (value === undefined) return false
+  const keys = Object.keys(value)
+  if (!keys.every(key => ['ok', 'exit_code', 'timeout', 'corpus', 'record', 'needs_input', 'algorithm', 'questions', 'refused'].includes(key))) return false
+  if (value.needs_input === true) {
+    return value.ok === false && typeof value.refused === 'string' && questionsAllowed(value.questions)
+      && (value.algorithm === undefined || typeof value.algorithm === 'string')
+  }
+  if (typeof value.ok !== 'boolean') return false
+  if (value.exit_code !== undefined && typeof value.exit_code !== 'number') return false
+  if (value.timeout !== undefined && typeof value.timeout !== 'boolean') return false
+  if (!corpusAllowed(value.corpus)) return false
+  if (value.record !== undefined) {
+    const entry = record(value.record)
+    if (entry === undefined || !Object.keys(entry).every(key => key === 'recorded' || key === 'id')) return false
+    if (entry.recorded !== undefined && typeof entry.recorded !== 'boolean') return false
+    if (entry.id !== undefined && typeof entry.id !== 'string') return false
+  }
+  return true
+}
+
+function workflowRunResultAllowed(text: string): boolean {
+  const value = parseRecord(text, 8192)
+  if (value === undefined) return false
+  const keys = Object.keys(value)
+  if (!keys.every(key => ['ok', 'workflow', 'corpus', 'refused', 'truncated', 'needs_input', 'questions'].includes(key))) return false
+  if (value.workflow !== undefined && typeof value.workflow !== 'string') return false
+  if (value.truncated !== undefined && typeof value.truncated !== 'boolean') return false
+  if (value.needs_input === true) {
+    return value.ok === false && questionsAllowed(value.questions)
+      && (value.refused === undefined || typeof value.refused === 'string')
+  }
+  if (value.ok === true) return corpusAllowed(value.corpus) && value.refused === undefined && value.questions === undefined
+  return value.ok === false && typeof value.refused === 'string' && value.corpus === undefined && value.questions === undefined
+}
+
+
 function algorithmRunAllowed(value: Record<string, unknown>): boolean {
   const keys = Object.keys(value)
   const allowed = ['ok', 'algorithm', 'algorithm_source', 'needs_input', 'questions', 'refused', 'result', 'truncated', 'corpus']
@@ -231,6 +306,9 @@ function messageAllowed(message: RequestMessage, calls: Map<ToolCallId, string>)
       if (message.content.length !== 1 || content?.type !== 'text') return false
       const name = calls.get(message.toolCallId)
       if (name !== undefined && ALGORITHM_RESULT_LIMITS.has(name)) return algorithmResultAllowed(name, content.text)
+      if (name === 'iam_mine_describe' || name === 'describe_drawing') return corpusToolResultAllowed(content.text)
+      if (name === 'iam_program_run') return programRunResultAllowed(content.text)
+      if (name === 'iam_workflow_run') return workflowRunResultAllowed(content.text)
       return resultAllowed(content.text)
     }
     case 'developer':

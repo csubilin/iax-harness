@@ -29,13 +29,19 @@ const runtimeApply = runtime.index.apply
  * plugin treats that service as optional -- a composition without it must still
  * load, and `mount()` with no argument is how that composition is exercised.
  */
-function mount(config = {}, workingDirectory) {
+function mount(config = {}, workingDirectory, modelDataPolicy = false) {
   const tools = fakeTools()
   const ctx = {
     tools,
     effect: (fn) => fn(),
     inject: (deps, fn) =>
       fn(workingDirectory === undefined ? {} : { workingDirectory }),
+    ...(modelDataPolicy
+      ? {
+          get: name => name === 'modelDataPolicy' ? { level: 'standard' }
+            : name === 'iaxModelProtection' && modelDataPolicy === 'strict' ? { active: true } : undefined,
+        }
+      : {}),
   }
   apply(ctx, { allowUnsafeExecution: true, ...config })
   runtimeApply(ctx, { allowUnsafeExecution: true, ...config })
@@ -2038,5 +2044,146 @@ describe('a run records the files it produced', () => {
     assert.equal(reduced(first), reduced(second))
     assert.deepEqual(first.artifacts, [])
     assert.deepEqual(second.artifacts, [])
+  })
+})
+
+
+describe('corpus-first geometry tools in a policy profile', () => {
+  const BRIDGE = [
+    'import json, sys',
+    'verb, args = sys.argv[1], sys.argv[2:]',
+    'def corpus(kind, identifier):',
+    '    return {"schema": "iax.model-corpus/1", "source": {"kind": kind, "id": identifier}, "summary": "summary"}',
+    'if verb == "algorithm-run":',
+    '    out = {"ok": True, "algorithm": "test.alg", "algorithm_source": "builtin",',
+    '           "result": {"rings": [[0, 0, 0]]}, "corpus": corpus("algorithm", "test.alg")}',
+    'elif verb == "mine-describe":',
+    '    project = args[args.index("--project") + 1]',
+    '    mine_corpus = corpus("tool", "iam_mine_describe")',
+    '    if "large" in project:',
+    '        mine_corpus = {**mine_corpus, "metrics": {"feature_count": 50}, "findings": ["row " + "x" * 450] * 50}',
+    '    out = {"project": project, "coordinate_frame": {"origin": [1, 2, 3]},',
+    '           "features": [{"id": 1, "geometry_ids": [9]}], "corpus": mine_corpus}',
+    'elif verb == "program-run":',
+    '    code = args[args.index("--code") + 1]',
+    '    if "large" in code:',
+    '        out = {"ok": True, "exit_code": 0, "stdout": "raw", "stderr": "",',
+    '               "corpus": {**corpus("program", "iam_program_run"), "metrics": {"value": 7},',
+    '                          "findings": ["row " + "x" * 450] * 50}}',
+    '    elif "ask" in code:',
+    '        out = {"ok": False, "stdout": "partial", "stderr": "Traceback C:/private/x.py",',
+    '               "needs_input": True, "algorithm": "test.alg",',
+    '               "questions": [{"parameter": "a", "kind": "number"}],',
+    '               "refused": "missing required inputs: a", "corpus": corpus("program", "iam_program_run")}',
+    '    elif "fail" in code:',
+    '        out = {"ok": False, "exit_code": 3, "stdout": "", "stderr": "local failure detail",',
+    '               "corpus": {**corpus("program", "iam_program_run"), "warnings": ["local failure detail"]}}',
+    '    else:',
+    '        out = {"ok": True, "exit_code": 0, "stdout": "{\\"value\\": 5}", "stderr": "", "detail": None,',
+    '               "corpus": corpus("program", "iam_program_run"),',
+    '               "record": {"id": "run-1", "directory": "C:/private/runs/run-1"}}',
+    'elif verb == "workflow-run":',
+    '    name = args[args.index("--name") + 1]',
+    '    if name == "ask":',
+    '        out = {"ok": False, "workflow": "ask", "needs_input": True,',
+    '               "questions": [{"parameter": "metal", "choices": ["Cu", "Au"]}],',
+    '               "refused": "missing required inputs: metal"}',
+    '    elif name == "large":',
+    '        out = {"ok": True, "workflow": "large", "report": {"rows": [[1, 2, 3]]},',
+    '               "corpus": {**corpus("capability", "large"), "metrics": {"rows": 50},',
+    '                          "findings": ["row " + "x" * 450] * 50}}',
+    '    elif name == "explode":',
+    '        out = {"ok": False, "workflow": "explode", "report": {"rows": [[1, 2, 3]]}, "refusals": []}',
+    '    elif name == "refuse":',
+    '        out = {"ok": False, "workflow": "refuse", "refused": "workflow refused"}',
+    '    else:',
+    '        out = {"ok": True, "workflow": name, "report": {"rows": [[1, 2, 3]]},',
+    '               "corpus": corpus("capability", name)}',
+    'else:',
+    '    raise SystemExit("unexpected verb: " + verb)',
+    'print(json.dumps(out))',
+  ].join('\n')
+
+  test('return only corpus summaries and bounded status, never raw geometry or local paths', async () => {
+    const workspace = mkdtemp('corpus-first-')
+    const fake = join(workspace, 'fake-bridge.py')
+    writeFileSync(fake, BRIDGE)
+    const tools = mount({ bridge: fake, workspace }, undefined, true)
+    const corpus = (kind, id) => ({ schema: 'iax.model-corpus/1', source: { kind, id }, summary: 'summary' })
+
+    const algorithm = await call(tools, 'iam_algorithm_run', { id: 'test.alg', workspace })
+    assert.deepEqual(algorithm.json, {
+      ok: true, algorithm: 'test.alg', algorithm_source: 'builtin', corpus: corpus('algorithm', 'test.alg'),
+    })
+
+    const mine = await call(tools, 'iam_mine_describe', { project: 'C:/private/mine.iam' })
+    assert.deepEqual(mine.json, { ok: true, corpus: corpus('tool', 'iam_mine_describe') })
+
+    const success = await call(tools, 'iam_program_run', { code: 'print(1)', workspace })
+    assert.deepEqual(success.json, {
+      ok: true, exit_code: 0, corpus: corpus('program', 'iam_program_run'),
+      record: { recorded: true, id: 'run-1' },
+    })
+
+    const failed = await call(tools, 'iam_program_run', { code: 'fail', workspace })
+    assert.deepEqual(failed.json, {
+      ok: false, exit_code: 3,
+      corpus: { ...corpus('program', 'iam_program_run'), warnings: ['local failure detail'] },
+    })
+
+    const asked = await call(tools, 'iam_program_run', { code: 'ask', workspace })
+    assert.deepEqual(asked.json, {
+      ok: false, needs_input: true, algorithm: 'test.alg',
+      questions: [{ parameter: 'a', kind: 'number' }],
+      refused: 'missing required inputs: a',
+    })
+
+    const workflow = await call(tools, 'iam_workflow_run', { name: 'w', workspace })
+    assert.deepEqual(workflow.json, {
+      ok: true, workflow: 'w', corpus: corpus('capability', 'w'),
+    })
+
+    const workflowAsked = await call(tools, 'iam_workflow_run', { name: 'ask', workspace })
+    assert.deepEqual(workflowAsked.json, {
+      ok: false, workflow: 'ask', needs_input: true,
+      questions: [{ parameter: 'metal', choices: ['Cu', 'Au'] }],
+      refused: 'missing required inputs: metal',
+    })
+
+    const workflowRefused = await call(tools, 'iam_workflow_run', { name: 'refuse', workspace })
+    assert.deepEqual(workflowRefused.json, { ok: false, workflow: 'refuse', refused: 'workflow refused' })
+
+    const workflowFailed = await call(tools, 'iam_workflow_run', { name: 'explode', workspace })
+    assert.deepEqual(workflowFailed.json, {
+      ok: false, workflow: 'explode',
+      refused: 'the workflow failed during execution; its diagnostics stay local.',
+    })
+  })
+
+  test('protected sessions compact large corpora to a bounded truncated form', async () => {
+    const workspace = mkdtemp('corpus-strict-')
+    const fake = join(workspace, 'fake-bridge.py')
+    writeFileSync(fake, BRIDGE)
+    const tools = mount({ bridge: fake, workspace }, undefined, 'strict')
+    const mine = await call(tools, 'iam_mine_describe', { project: 'large.iam' })
+    assert.equal(mine.json.ok, true)
+    assert.equal(mine.json.corpus.truncated, true)
+    assert.equal(mine.json.corpus.findings, undefined)
+    assert.deepEqual(mine.json.corpus.metrics, { feature_count: 50 })
+    assert.ok(Buffer.byteLength(JSON.stringify(mine.json)) <= 2300)
+
+    const program = await call(tools, 'iam_program_run', { code: 'large', workspace })
+    assert.equal(program.json.ok, true)
+    assert.equal(program.json.corpus.truncated, true)
+    assert.equal(program.json.corpus.findings, undefined)
+    assert.deepEqual(program.json.corpus.metrics, { value: 7 })
+    assert.ok(Buffer.byteLength(JSON.stringify(program.json)) <= 2300)
+
+    const workflow = await call(tools, 'iam_workflow_run', { name: 'large', workspace })
+    assert.equal(workflow.json.ok, true)
+    assert.equal(workflow.json.corpus.truncated, true)
+    assert.equal(workflow.json.corpus.findings, undefined)
+    assert.deepEqual(workflow.json.corpus.metrics, { rows: 50 })
+    assert.ok(Buffer.byteLength(JSON.stringify(workflow.json)) <= 2300)
   })
 })

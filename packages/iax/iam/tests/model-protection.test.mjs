@@ -418,3 +418,70 @@ test('algorithm corpus results are accepted within the contract and raw variants
     assert.equal(blocked(await outcome(h, request(h.prompt, exchange(name, value)))), true, JSON.stringify(value))
   }
 })
+
+test('corpus-first geometry tools accept bounded results and refuse raw payloads', async () => {
+  const h = host()
+  await activate(h)
+  const exchange = (name, value) => [
+    { role: 'assistant', content: [{ type: 'tool-call', id: 'call', name, arguments: '{}' }] },
+    tool(JSON.stringify(value), false),
+  ]
+  const toolCorpus = id => ({
+    schema: 'iax.model-corpus/1',
+    source: { kind: 'tool', id },
+    summary: 'Bounded local summary.',
+    metrics: { count: 2 },
+    findings: ['first item'],
+  })
+  const programCorpus = {
+    schema: 'iax.model-corpus/1',
+    source: { kind: 'program', id: 'iam_program_run' },
+    summary: 'Program completed locally.',
+    metrics: { value: 5 },
+  }
+  const workflowCorpus = {
+    schema: 'iax.model-corpus/1',
+    source: { kind: 'capability', id: 'orebody-model', version: '1.0.0' },
+    summary: 'Workflow completed locally.',
+    findings: [{ id: 'row', pass: true }],
+  }
+  const accepted = [
+    ['iam_mine_describe', { ok: true, corpus: toolCorpus('iam_mine_describe') }],
+    ['describe_drawing', { ok: true, corpus: toolCorpus('describe_drawing') }],
+    ['iam_mine_describe', { ok: false, refused: 'the project could not be opened' }],
+    ['iam_program_run', { ok: true, exit_code: 0, corpus: programCorpus }],
+    ['iam_program_run', {
+      ok: true, exit_code: 0, corpus: programCorpus,
+      record: { recorded: true, id: ID },
+    }],
+    ['iam_program_run', { ok: false, exit_code: 3, corpus: programCorpus }],
+    ['iam_program_run', {
+      ok: false, needs_input: true, algorithm: 'x', refused: 'missing required inputs: a',
+      questions: [{ parameter: 'a', kind: 'point3', means: 'First point.', choices: ['p'], suggested: 'p' }],
+    }],
+    ['iam_workflow_run', { ok: true, workflow: 'orebody-model', corpus: workflowCorpus }],
+    ['iam_workflow_run', {
+      ok: false, workflow: 'orebody-model', needs_input: true,
+      questions: [{ parameter: 'metal', choices: ['Cu', 'Au'] }],
+      refused: 'missing required inputs: metal',
+    }],
+    ['iam_workflow_run', { ok: false, workflow: 'orebody-model', refused: 'workflow refused the request' }],
+  ]
+  for (const [name, value] of accepted) {
+    assert.equal(blocked(await outcome(h, request(h.prompt, exchange(name, value)))), false, `${name}: ${JSON.stringify(value)}`)
+  }
+  const refused = [
+    ['iam_mine_describe', { project: 'C:/private/mine.iam', features: [{ id: 1, geometry_ids: ['g'] }] }],
+    ['describe_drawing', { entities: [{ handle: 'A1', text: { insertion: [1, 2, 0] } }] }],
+    ['iam_program_run', { ok: true, exit_code: 0, stdout: '{"coordinates":[[1,2,3]]}', stderr: '' }],
+    ['iam_program_run', { ok: true, exit_code: 0 }],
+    ['iam_program_run', { ok: true, exit_code: 0, corpus: programCorpus, record: { directory: 'C:/private' } }],
+    ['iam_program_run', { ok: false, needs_input: true }],
+    ['iam_workflow_run', { ok: true, workflow: 'orebody-model', report: { rows: [[1, 2, 3]] } }],
+    ['iam_workflow_run', { ok: true, workflow: 'orebody-model' }],
+    ['iam_workflow_run', { ok: false, workflow: 'orebody-model', refused: 'nope', corpus: workflowCorpus }],
+  ]
+  for (const [name, value] of refused) {
+    assert.equal(blocked(await outcome(h, request(h.prompt, exchange(name, value)))), true, `${name}: ${JSON.stringify(value)}`)
+  }
+})

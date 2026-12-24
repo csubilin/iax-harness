@@ -1359,12 +1359,141 @@ export function createReportExportTool(config: ImportPluginConfig): RawToolDefin
   }
 }
 
+const CORPUS_SCHEMA = 'iax.model-corpus/1'
+const CORPUS_TEXT_LIMIT = 500
+const CORPUS_ITEMS_LIMIT = 50
+const PROTECTED_CORPUS_BYTES = 2048
+const CORPUS_DEPTH_LIMIT = 4
+const CORPUS_KEYS_LIMIT = 32
+
+function corpusRecord(value: unknown): Record<string, unknown> | undefined {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : undefined
+}
+
+function corpusClip(value: string, limit: number, state: { truncated: boolean }): string {
+  if (value.length <= limit) return value
+  state.truncated = true
+  return value.slice(0, limit)
+}
+
+function corpusValue(value: unknown, depth: number, state: { truncated: boolean }): unknown {
+  if (value === null || typeof value === 'boolean' || typeof value === 'number') return value
+  if (typeof value === 'string') return corpusClip(value, CORPUS_TEXT_LIMIT, state)
+  if (Array.isArray(value)) {
+    state.truncated = true
+    return { length: value.length }
+  }
+  const record = corpusRecord(value)
+  if (record === undefined) return null
+  if (depth >= CORPUS_DEPTH_LIMIT) {
+    state.truncated = true
+    return '[object]'
+  }
+  const entries = Object.entries(record)
+  const out: Record<string, unknown> = {}
+  for (const [key, item] of entries.slice(0, CORPUS_KEYS_LIMIT)) {
+    if (key.length === 0 || key.length > 80) continue
+    out[key.slice(0, 80)] = corpusValue(item, depth + 1, state)
+  }
+  if (entries.length > CORPUS_KEYS_LIMIT) state.truncated = true
+  return out
+}
+
+function corpusEntityText(entity: Record<string, unknown>): string | undefined {
+  if (typeof entity.text === 'string') return entity.text
+  const text = corpusRecord(entity.text)
+  if (text === undefined) return undefined
+  for (const key of ['plain', 'value', 'content'] as const) {
+    if (typeof text[key] === 'string') return text[key]
+  }
+  return undefined
+}
+
+/** Reduce one corpus to a protected-session byte budget, dropping lists before detail. */
+function compactDrawingCorpus(corpus: Record<string, unknown>, limit: number): Record<string, unknown> {
+  const compact: Record<string, unknown> = { schema: corpus.schema, source: corpus.source, summary: corpus.summary }
+  for (const key of ['metrics', 'findings', 'warnings', 'artifacts'] as const) {
+    if (corpus[key] !== undefined) compact[key] = corpus[key]
+  }
+  if (corpus.truncated === true) compact.truncated = true
+  for (const key of ['artifacts', 'warnings', 'findings', 'metrics'] as const) {
+    if (Buffer.byteLength(JSON.stringify(compact)) <= limit) break
+    delete compact[key]
+    compact.truncated = true
+  }
+  while (Buffer.byteLength(JSON.stringify(compact)) > limit
+    && typeof compact.summary === 'string' && compact.summary.length > 80) {
+    compact.summary = compact.summary.slice(0, Math.max(80, Math.floor(compact.summary.length / 2)))
+    compact.truncated = true
+  }
+  if (Buffer.byteLength(JSON.stringify(compact)) <= limit) return compact
+  return {
+    schema: corpus.schema, source: corpus.source,
+    summary: typeof corpus.summary === 'string' ? corpus.summary.slice(0, 80) : 'Drawing structure summary.',
+    truncated: true,
+  }
+}
+
+/** Project one describe_drawing answer into the bounded model corpus (no coordinates). */
+function projectDrawingCorpus(value: unknown, state: { truncated: boolean }): Record<string, unknown> {
+  const root = corpusRecord(value)
+  let metrics: Record<string, unknown> = {}
+  let findings: string[] = []
+  let summary = 'Drawing structure summary.'
+  if (root !== undefined && Array.isArray(root.entities)) {
+    const entities = root.entities
+    const classes = new Map<string, number>()
+    for (const item of entities) {
+      const entity = corpusRecord(item)
+      if (entity === undefined) continue
+      const entityClass = typeof entity.class === 'string' && entity.class.length > 0 ? entity.class : 'entity'
+      classes.set(entityClass, (classes.get(entityClass) ?? 0) + 1)
+      if (findings.length < CORPUS_ITEMS_LIMIT) {
+        const handle = typeof entity.handle === 'string' ? entity.handle : ''
+        const text = corpusEntityText(entity)
+        const line = `${entityClass}${handle.length > 0 ? ` ${handle}` : ''}${text === undefined ? '' : `: ${corpusClip(text, 160, state)}`}`
+        findings.push(corpusClip(line, CORPUS_TEXT_LIMIT, state))
+      }
+    }
+    if (entities.length > CORPUS_ITEMS_LIMIT) state.truncated = true
+    const classCounts: Record<string, number> = {}
+    for (const [entityClass, count] of [...classes.entries()].slice(0, CORPUS_KEYS_LIMIT)) {
+      classCounts[entityClass.slice(0, 80)] = count
+    }
+    metrics = { entity_count: entities.length, classes: classCounts }
+    if (root.counts !== undefined) metrics.counts = corpusValue(root.counts, 0, state)
+    summary = `Drawing entity page with ${entities.length} entities.`
+  } else {
+    const digest = corpusValue(root ?? value, 0, state)
+    metrics = corpusRecord(digest) ?? {}
+    for (const key of ['findings', 'warnings', 'errors'] as const) {
+      const list = root?.[key]
+      if (!Array.isArray(list)) continue
+      for (const entry of list.slice(0, CORPUS_ITEMS_LIMIT - findings.length)) {
+        if (typeof entry === 'string') findings.push(corpusClip(entry, CORPUS_TEXT_LIMIT, state))
+      }
+    }
+  }
+  return {
+    schema: CORPUS_SCHEMA,
+    source: { kind: 'tool', id: 'describe_drawing' },
+    summary,
+    ...(Object.keys(metrics).length === 0 ? {} : { metrics }),
+    ...(findings.length === 0 ? {} : { findings }),
+    ...(state.truncated ? { truncated: true } : {}),
+  }
+}
+
 /**
  * Describe a drawing's file structure or query its entities. A live document
  * or selection uses the provider attached by Views. A file query uses the
  * native entity query executable and reads its temporary JSON response.
  */
-export function createDrawingDescriptionTool(config: ImportPluginConfig): RawToolDefinition {
+export function createDrawingDescriptionTool(
+  config: ImportPluginConfig, policyActive?: () => boolean, protectedModel?: () => boolean,
+): RawToolDefinition {
   const timeoutMs = (config.timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS) * 1000
   return {
     name: 'describe_drawing',
@@ -1424,6 +1553,18 @@ export function createDrawingDescriptionTool(config: ImportPluginConfig): RawToo
       const scope = toolArguments.scope ?? (isLiveViewSource ? 'entities' : 'structure')
       if (scope !== 'structure' && scope !== 'entities')
         throw new Error('describe_drawing: scope must be structure or entities')
+      const policy = policyActive?.() === true
+      const state = { truncated: false }
+      const finalize = (value: unknown): unknown => {
+        if (!policy) return value
+        const error = corpusRecord(corpusRecord(value)?.error)
+        if (error !== undefined) {
+          const message = typeof error.message === 'string' ? error.message : 'the drawing view is unavailable'
+          throw new Error(`describe_drawing: ${message}`)
+        }
+        const corpus = projectDrawingCorpus(value, state)
+        return { ok: true, corpus: protectedModel?.() === true ? compactDrawingCorpus(corpus, PROTECTED_CORPUS_BYTES) : corpus }
+      }
       const includeFullStructure = toolArguments.verbose === true
       if (isLiveViewSource) {
         if (scope !== 'entities') throw new Error('describe_drawing: document/selection sources require scope=entities; use source=file for the existing structure projection.')
@@ -1431,8 +1572,8 @@ export function createDrawingDescriptionTool(config: ImportPluginConfig): RawToo
           __iamDrawingEntityQuery?: (queryArguments: Record<string, unknown>, executionContext: unknown) => Promise<unknown>
         }).__iamDrawingEntityQuery
         if (queryLiveDrawingEntities === undefined)
-          return { error: { code: 'no_view', message: '没有挂载视图；请先打开图纸视图，或用 source="file" 和 path 查询 .iaxp。' } }
-        return queryLiveDrawingEntities(toolArguments, executionContext)
+          return finalize({ error: { code: 'no_view', message: '没有挂载视图；请先打开图纸视图，或用 source="file" 和 path 查询 .iaxp。' } })
+        return finalize(await queryLiveDrawingEntities(toolArguments, executionContext))
       }
       const executablePath = resolveDrawingEntityQueryExecutablePath(config.toolsDir)
       if (scope === 'entities') {
@@ -1476,7 +1617,7 @@ export function createDrawingDescriptionTool(config: ImportPluginConfig): RawToo
           const entityPageByteCount = statSync(entityPagePath).size
           if (entityPageByteCount > MAX_DRAWING_JSON_BYTES)
             throw new Error(`describe_drawing: entity result is ${entityPageByteCount} bytes, above the ${MAX_DRAWING_JSON_BYTES} byte limit; narrow the query with filters.`)
-          try { return JSON.parse(readFileSync(entityPagePath, 'utf8')) as unknown }
+          try { return finalize(JSON.parse(readFileSync(entityPagePath, 'utf8')) as unknown) }
           catch { throw new Error('describe_drawing: IaxDrawingQuery wrote invalid JSON') }
         } finally {
           rmSync(temporaryQueryDirectory, { recursive: true, force: true })
@@ -1523,7 +1664,7 @@ export function createDrawingDescriptionTool(config: ImportPluginConfig): RawToo
         )
       }
       try {
-        return JSON.parse(outcome.stdout) as unknown
+        return finalize(JSON.parse(outcome.stdout) as unknown)
       } catch {
         // Loud, not silent: a projection that is not JSON is a finding about the
         // tool, and returning the text as if it were the document would hide it.

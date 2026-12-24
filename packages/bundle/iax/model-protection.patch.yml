@@ -13,6 +13,10 @@
       - iam_algorithm_search
       - iam_algorithm_describe
       - iam_algorithm_run
+      - iam_mine_describe
+      - describe_drawing
+      - iam_program_run
+      - iam_workflow_run
 
 - id: session-log-deepseek
   disabled: true

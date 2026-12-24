@@ -44,11 +44,14 @@ export function apply(ctx: Context, config: BridgePluginConfig = {}): void {
   // Views publishes this marker in protected profiles; algorithm tools then
   // return compact, bounded catalog and result digests.
   const protectedModel = (): boolean => typeof ctx.get === 'function' && ctx.get('iaxModelProtection') !== undefined
+  // Views publishes the model data policy in every IAX profile; result tools
+  // then return only the bounded model corpus instead of the raw payload.
+  const corpusFirst = (): boolean => typeof ctx.get === 'function' && ctx.get('modelDataPolicy') !== undefined
   const definitions: RawToolDefinition[] = [
     algorithmSearchTool(config, currentWorkspace, protectedModel),
     algorithmDescribeTool(config, currentWorkspace, protectedModel),
-    algorithmRunTool(config, currentWorkspace, protectedModel),
-    mineDescribeTool(config, currentWorkspace),
+    algorithmRunTool(config, currentWorkspace, protectedModel, corpusFirst),
+    mineDescribeTool(config, currentWorkspace, corpusFirst, protectedModel),
     geometryJobTool(runGeometry),
   ]
   for (const definition of definitions) {

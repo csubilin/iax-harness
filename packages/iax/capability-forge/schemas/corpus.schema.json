@@ -11,7 +11,7 @@
       "type": "object",
       "required": ["kind", "id"],
       "properties": {
-        "kind": { "enum": ["algorithm", "capability"] },
+        "kind": { "enum": ["algorithm", "capability", "program", "tool"] },
         "id": { "type": "string", "minLength": 1, "maxLength": 200 },
         "version": { "type": "string", "maxLength": 80 }
       },

@@ -277,3 +277,61 @@ test('the native bridge queries the real C++ view and transfers large JSON witho
       assert.equal(code, 0, stderr)
     }
   })
+
+test('policy mode projects drawing entities into a corpus without coordinates', async () => {
+  const tools = fakeTools()
+  importPlugin.index.apply({
+    tools,
+    get: name => name === 'modelDataPolicy' ? { level: 'standard' } : undefined,
+  })
+  const policyDescribe = tools.registered.get('describe_drawing')
+  const { ctx, space, headers } = await mounted()
+  try {
+    const pending = policyDescribe.execute({ source: 'selection', scope: 'entities' }, exec(space.sessionId))
+    const query = (await request(ctx.route, { url: '/drawing/query', headers })).json().request
+    await request(ctx.route, { method: 'POST', url: '/drawing/query', headers,
+      body: { id: query.id, result: payload } })
+    const answer = await pending
+    assert.equal(answer.ok, true)
+    assert.deepEqual(answer.corpus.source, { kind: 'tool', id: 'describe_drawing' })
+    assert.equal(answer.corpus.summary, 'Drawing entity page with 1 entities.')
+    assert.deepEqual(answer.corpus.metrics, { entity_count: 1, classes: { AcDbText: 1 }, counts: { entities: 1 } })
+    assert.deepEqual(answer.corpus.findings, ['AcDbText A1: collar'])
+    assert.equal(JSON.stringify(answer).includes('insertion'), false)
+  } finally { ctx.unload() }
+  await assert.rejects(policyDescribe.execute({ source: 'selection', scope: 'entities' }, exec('missing')), /describe_drawing:/)
+})
+
+test('protected sessions compact a large drawing corpus to the bounded contract', async () => {
+  const tools = fakeTools()
+  importPlugin.index.apply({
+    tools,
+    get: name => name === 'modelDataPolicy' ? { level: 'strict' }
+      : name === 'iaxModelProtection' ? { active: true } : undefined,
+  })
+  const policyDescribe = tools.registered.get('describe_drawing')
+  const large = {
+    ...payload,
+    counts: { entities: 50 },
+    entities: Array.from({ length: 50 }, (_, index) => ({
+      handle: `H${index}`, class: 'AcDbText',
+      text: { plain: 'x'.repeat(450), insertion: [index, 0, 0] },
+    })),
+  }
+  const { ctx, space, headers } = await mounted()
+  try {
+    const pending = policyDescribe.execute({ source: 'selection', scope: 'entities' }, exec(space.sessionId))
+    const query = (await request(ctx.route, { url: '/drawing/query', headers })).json().request
+    await request(ctx.route, { method: 'POST', url: '/drawing/query', headers,
+      body: { id: query.id, result: large } })
+    const answer = await pending
+    assert.equal(answer.ok, true)
+    assert.equal(answer.corpus.truncated, true)
+    assert.equal(answer.corpus.findings, undefined)
+    assert.deepEqual(answer.corpus.metrics, {
+      entity_count: 50, classes: { AcDbText: 50 }, counts: { entities: 50 },
+    })
+    assert.ok(Buffer.byteLength(JSON.stringify(answer)) <= 2300)
+    assert.equal(JSON.stringify(answer).includes('insertion'), false)
+  } finally { ctx.unload() }
+})
