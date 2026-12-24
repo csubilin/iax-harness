@@ -42,7 +42,7 @@ Harness 的[功能插件](../../frozen-functions/README.zh.md)共享本包的 Py
 | 工具 | 做什么 |
 |---|---|
 | `iam_project_query` | `mode=overview` 返回坐标系/元数据、对象计数与字段；`mode=elements` 按类型、名称、metadata、字段值、包围盒或球体筛选对象并分页返回稳定 ID；`mode=profile` 对指定字段（含块段模型列）计算数值分位数/直方图或文本取值统计。 |
-| `iam_geometry_measure` | `operation=distance` 用精确几何图元与包围盒树计算两个对象（点/折线/线集/网络/三角面/网格面及 feature 引用）的最小距离和相交标记；`operation=surface-difference` 对两张三角面或网格高度面在 XY 重叠区做垂直采样，返回挖方/填方/净体积、厚度分位数、覆盖率和 `approximate` 质量标记。 |
+| `iam_geometry_measure` | `operation=distance` 用精确几何图元与包围盒树计算两个对象（点/折线/线集/网络/三角面/网格面及 feature 引用）的最小距离和相交标记；`operation=surface-difference` 对两张三角面或网格高度面在 XY 重叠区做垂直采样，返回挖方/填方/净体积、厚度分位数、覆盖率和 `approximate` 质量标记。距离、净空、表面差、剖切与走廊内核由 IAM Algorithms C++（`IamAnalysisAlgorithms.h`）实现，缺少原生实现时自动回退到等价的本地 Python 实现。 |
 | `iam_result_query` | 按结果 ID 查询本地 `.iax/results/<id>.json`：对记录做子串/字段条件过滤、排序、分页、`group_by` 与 `aggregate_field` 统计，避免重跑算法或把全量数据送回模型。 |
 
 这三个工具的结果均为 `iax.model-corpus/1`，并在 `context` 中携带算法名、参数摘要、坐标参考/单位、覆盖度、质量标记和 `result_id`（同时出现在 `artifacts` 中）。`result_id` 可继续交给 `iam_result_query` 下钻；原始坐标和对象几何只留在本地。工具默认在 IAX bundle 中按需加载。
@@ -53,12 +53,12 @@ P1 追加能力同样以按需工具提供：
 |---|---|
 | `iam_block_model_query` | `operation=aggregate` 按字段过滤并分组块段单元，返回单元数、体积、可选密度吨位/金属量、字段均值/分位数、可选直方图与 top-K 单元（支持 bbox/sphere 过滤单元中心）；`operation=diff` 对比两个项目修订中布局一致的块的逐单元字段差量与变化单元数。 |
 | `iam_drillhole_query` | `mode=summary` 汇总孔/样品/岩性区间；`mode=qa` 检查重叠、间隙、非法区间、超出轨迹、重复样号、缺失品位及轨迹/区间偏差；`mode=intervals` 按孔、类型、深度、品位区间或岩性过滤；`mode=composite` 按长度加权生成综合样并支持岩性域与截止品位。 |
-| `iam_geometry_measure` 新操作 | `clearance` 汇总目标对象与候选对象的最小间距/相交/最近距离；`section-summary` 求网格或表面与平面的交线长度、闭环数与面积；`corridor-summary` 汇总中心线长度、截面面积、估算体积及可选障碍物最小净空/冲突采样比例。 |
+| `iam_geometry_measure` 新操作 | `clearance` 汇总目标对象与候选对象的最小间距/相交/最近距离；`section-summary` 求网格或表面与平面的交线长度、闭环数与面积；`corridor-summary` 汇总中心线长度、截面面积、估算体积及可选障碍物最小净空/冲突采样比例；均在 IAM Algorithms C++ 中计算，缺失原生实现时回退到等价的本地 Python 实现。 |
 | `iam_drawing_stats`（import 插件） | 通过原生 `IaxDrawingQuery` 分页扫描 `.iaxp`，按类别/图层/图块/文字统计数量与线长/闭合面积，或按实体句柄签名对两张图纸做新增/删除/修改差异摘要；结果均为有界语料。 |
 
 P2 追加能力：
 
-- **点集配准**：`iam_geometry_measure` 的 `registration` 操作支持 `ordered` 与 `icp` 对应、`rigid`/`similarity` 变换，返回配准尺度、旋转角、平移量、RMSE、最大残差与收敛信息；IAX 原生包提供 C++ `register_points` 核时优先调用，缺少原生实现时使用等价的 Python 回退。
+- **点集配准**：`iam_geometry_measure` 的 `registration` 操作支持 `ordered` 与 `icp` 对应、`rigid`/`similarity` 变换，返回配准尺度、旋转角、平移量、RMSE、最大残差与收敛信息；IAM Algorithms C++（`IamAnalysisAlgorithms.h`）提供 `register_points`/`primitive_distance`/`surface_difference`/`section_summary`/`corridor_summary` 内核，原生包可用时优先调用，缺少原生实现时使用等价的 Python 回退。
 - **容差敏感性分析**：`iam_geometry_measure` 的 `sensitivity` 操作对 `surface-difference` 的 `resolution`/`tolerance`、`section-summary` 的 `tolerance`、`corridor-summary` 的 `step`/`tolerance` 做多值扫描，输出版本化相对波动、敏感标记与每次运行的指标记录。
 - **增量缓存**：分析工具按项目 ID、revision、文件状态、工具与参数计算键，在工作区 `.iax/cache/` 缓存有界结果；命中时在 `context.cache` 返回 `{hit:true,key}`，项目或参数变化自动失效，缓存最多保留 200 个结果文件。
 - **工程规则库与验收模板**：`iam_acceptance_check` 支持内置模板 `roadway-corridor`（净空/冲突/坡度）、`equipment-clearance`、`block-model-volume`、`surface-difference`、`drillhole-qa`，并可通过工作区 `.iax/rules/engineering-rules.json` 覆盖规则阈值、通过 `.iax/acceptance/templates.json` 添加或覆盖模板；`template="list"` 可枚举模板。每个规则返回 `pass` 与实际/期望值，整体输出 `passed_all` 等指标。

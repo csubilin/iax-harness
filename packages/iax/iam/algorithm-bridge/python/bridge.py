@@ -1565,6 +1565,107 @@ def _load_object(view, ref_id):
     return {"ref": resolved, **merged}
 
 
+def _native_algorithm_function(name):
+    try:
+        import iam_algorithms as native_algorithms
+        function = getattr(native_algorithms, name, None)
+        return function if callable(function) else None
+    except Exception:
+        return None
+
+
+def _flat_point_values(points):
+    return [float(value) for point in points for value in point[:3]]
+
+
+def _flat_segment_values(segments):
+    return [float(value) for segment in segments for point in segment for value in point[:3]]
+
+
+def _flat_triangle_values(triangles):
+    return [float(value) for triangle in triangles for point in triangle for value in point[:3]]
+
+
+def _flat_primitive_object(obj):
+    return (_flat_point_values(obj["points"]), _flat_segment_values(obj["segments"]),
+            _flat_triangle_values(obj["triangles"]))
+
+
+def _native_primitive_distance_flat(first_flat, second_flat, tolerance):
+    function = _native_algorithm_function("primitive_distance")
+    if function is None:
+        return None
+    try:
+        value = function(first_flat[0], first_flat[1], first_flat[2],
+                         second_flat[0], second_flat[1], second_flat[2],
+                         tolerance=float(tolerance))
+        if not isinstance(value, dict) or "distance" not in value:
+            return None
+        return {
+            "distance": float(value["distance"]),
+            "intersects": bool(value.get("intersects")),
+            "from_primitive": str(value.get("from_primitive") or ""),
+            "to_primitive": str(value.get("to_primitive") or ""),
+        }
+    except Exception:
+        return None
+
+
+def _native_primitive_distance(first, second, tolerance):
+    return _native_primitive_distance_flat(_flat_primitive_object(first),
+                                           _flat_primitive_object(second), tolerance)
+
+
+def _native_surface_difference(first_triangles, second_triangles, resolution):
+    function = _native_algorithm_function("surface_difference")
+    if function is None:
+        return None
+    try:
+        value = function(_flat_triangle_values(first_triangles),
+                         _flat_triangle_values(second_triangles), resolution=int(resolution))
+        if not isinstance(value, dict) or "matched_samples" not in value:
+            return None
+        return value
+    except Exception:
+        return None
+
+
+def _native_section_summary(obj, origin, normal, tolerance):
+    function = _native_algorithm_function("section_summary")
+    if function is None:
+        return None
+    try:
+        value = function(_flat_point_values(obj["points"]), _flat_segment_values(obj["segments"]),
+                         _flat_triangle_values(obj["triangles"]),
+                         [float(value) for value in origin[:3]],
+                         [float(value) for value in normal[:3]], tolerance=float(tolerance))
+        if not isinstance(value, dict) or "segments" not in value:
+            return None
+        return value
+    except Exception:
+        return None
+
+
+def _native_corridor_summary(centerline, obstacle, cross_section_area, influence_radius,
+                             step, tolerance, has_obstacle):
+    function = _native_algorithm_function("corridor_summary")
+    if function is None:
+        return None
+    try:
+        obstacle_flat = _flat_primitive_object(obstacle) if obstacle is not None else ([], [], [])
+        value = function(_flat_point_values(centerline["points"]),
+                         _flat_segment_values(centerline["segments"]),
+                         obstacle_flat[0], obstacle_flat[1], obstacle_flat[2],
+                         float(cross_section_area), float(influence_radius),
+                         step=float(step), tolerance=float(tolerance),
+                         has_obstacle=bool(has_obstacle))
+        if not isinstance(value, dict) or "centerline_length" not in value:
+            return None
+        return value
+    except Exception:
+        return None
+
+
 def _v_sub(first, second):
     return (first[0] - second[0], first[1] - second[1], first[2] - second[2])
 
@@ -2361,9 +2462,14 @@ def _measure_distance(view, workspace, args):
         second_primitives = _object_primitives(second, "to_id")
     except (LookupError, ValueError) as error:
         return {"ok": False, "refused": str(error)}
-    first_tree = _build_primitive_tree(first_primitives)
-    second_tree = _build_primitive_tree(second_primitives)
-    distance, kinds = _tree_distance(first_tree, second_tree)
+    native = _native_primitive_distance(first, second, tolerance)
+    if native is not None:
+        distance = native["distance"]
+        kinds = (native["from_primitive"], native["to_primitive"])
+    else:
+        first_tree = _build_primitive_tree(first_primitives)
+        second_tree = _build_primitive_tree(second_primitives)
+        distance, kinds = _tree_distance(first_tree, second_tree)
     if not math.isfinite(distance):
         return {"ok": False, "refused": "the object distance could not be computed"}
     intersects = distance <= tolerance
@@ -2492,57 +2598,82 @@ def _measure_surface_difference(view, workspace, args):
                min(first_bounds[3], second_bounds[3]), min(first_bounds[4], second_bounds[4]))
     if overlap[2] <= overlap[0] or overlap[3] <= overlap[1]:
         return {"ok": False, "refused": "the two surfaces do not overlap in XY"}
-    index_bounds = (overlap[0], overlap[1], 0.0, overlap[2], overlap[3], 0.0)
-    first_index, ignored_first = _build_xy_index(first_triangles, index_bounds, resolution)
-    second_index, ignored_second = _build_xy_index(second_triangles, index_bounds, resolution)
-    dx = first_index["dx"]
-    dy = first_index["dy"]
-    cell_area = dx * dy
-    thickness = []
-    cut_volume = 0.0
-    fill_volume = 0.0
-    matched = 0
-    total = resolution * resolution
-    for i in range(resolution):
-        x = overlap[0] + (i + 0.5) * dx
-        for j in range(resolution):
-            y = overlap[1] + (j + 0.5) * dy
-            z_first = _z_at(first_index, x, y, i, j)
-            if z_first is None:
-                continue
-            z_second = _z_at(second_index, x, y, i, j)
-            if z_second is None:
-                continue
-            matched += 1
-            difference = z_first - z_second
-            thickness.append(difference)
-            if difference > 0.0:
-                cut_volume += difference * cell_area
-            elif difference < 0.0:
-                fill_volume += -difference * cell_area
-    if matched == 0:
-        return {"ok": False, "refused": "the two surfaces have no overlapping sample coverage"}
-    thickness.sort()
-    coverage = matched / float(total)
-    metrics = {
-        "cut_volume": _round(cut_volume),
-        "fill_volume": _round(fill_volume),
-        "net_volume": _round(cut_volume - fill_volume),
-        "overlap_area": _round(matched * cell_area),
-        "thickness_min": _round(thickness[0]),
-        "thickness_max": _round(thickness[-1]),
-        "thickness_mean": _round(sum(thickness) / matched),
-        "thickness_p05": _round(_quantile(thickness, 0.05)),
-        "thickness_p50": _round(_quantile(thickness, 0.50)),
-        "thickness_p95": _round(_quantile(thickness, 0.95)),
-        "matched_samples": matched,
-        "total_samples": total,
-        "coverage_ratio": _round(coverage),
-    }
+    native = _native_surface_difference(first_triangles, second_triangles, resolution)
+    if native is not None:
+        matched = int(native["matched_samples"])
+        total = int(native["total_samples"])
+        coverage = float(native["coverage_ratio"])
+        cut_volume = float(native["cut_volume"])
+        fill_volume = float(native["fill_volume"])
+        ignored = int(native.get("vertical_triangles_ignored", 0))
+        metrics = {
+            "cut_volume": _round(cut_volume),
+            "fill_volume": _round(fill_volume),
+            "net_volume": _round(float(native["net_volume"])),
+            "overlap_area": _round(float(native["overlap_area"])),
+            "thickness_min": _round(float(native["thickness_min"])),
+            "thickness_max": _round(float(native["thickness_max"])),
+            "thickness_mean": _round(float(native["thickness_mean"])),
+            "thickness_p05": _round(float(native["thickness_p05"])),
+            "thickness_p50": _round(float(native["thickness_p50"])),
+            "thickness_p95": _round(float(native["thickness_p95"])),
+            "matched_samples": matched,
+            "total_samples": total,
+            "coverage_ratio": _round(coverage),
+        }
+    else:
+        index_bounds = (overlap[0], overlap[1], 0.0, overlap[2], overlap[3], 0.0)
+        first_index, ignored_first = _build_xy_index(first_triangles, index_bounds, resolution)
+        second_index, ignored_second = _build_xy_index(second_triangles, index_bounds, resolution)
+        ignored = ignored_first + ignored_second
+        dx = first_index["dx"]
+        dy = first_index["dy"]
+        cell_area = dx * dy
+        thickness = []
+        cut_volume = 0.0
+        fill_volume = 0.0
+        matched = 0
+        total = resolution * resolution
+        for i in range(resolution):
+            x = overlap[0] + (i + 0.5) * dx
+            for j in range(resolution):
+                y = overlap[1] + (j + 0.5) * dy
+                z_first = _z_at(first_index, x, y, i, j)
+                if z_first is None:
+                    continue
+                z_second = _z_at(second_index, x, y, i, j)
+                if z_second is None:
+                    continue
+                matched += 1
+                difference = z_first - z_second
+                thickness.append(difference)
+                if difference > 0.0:
+                    cut_volume += difference * cell_area
+                elif difference < 0.0:
+                    fill_volume += -difference * cell_area
+        if matched == 0:
+            return {"ok": False, "refused": "the two surfaces have no overlapping sample coverage"}
+        thickness.sort()
+        coverage = matched / float(total)
+        metrics = {
+            "cut_volume": _round(cut_volume),
+            "fill_volume": _round(fill_volume),
+            "net_volume": _round(cut_volume - fill_volume),
+            "overlap_area": _round(matched * cell_area),
+            "thickness_min": _round(thickness[0]),
+            "thickness_max": _round(thickness[-1]),
+            "thickness_mean": _round(sum(thickness) / matched),
+            "thickness_p05": _round(_quantile(thickness, 0.05)),
+            "thickness_p50": _round(_quantile(thickness, 0.50)),
+            "thickness_p95": _round(_quantile(thickness, 0.95)),
+            "matched_samples": matched,
+            "total_samples": total,
+            "coverage_ratio": _round(coverage),
+        }
+    cell_area = ((overlap[2] - overlap[0]) / resolution) * ((overlap[3] - overlap[1]) / resolution)
     warnings = []
-    if ignored_first or ignored_second:
-        warnings.append("Ignored %d vertical or degenerate XY triangle(s)."
-                        % (ignored_first + ignored_second))
+    if ignored:
+        warnings.append("Ignored %d vertical or degenerate XY triangle(s)." % ignored)
     if coverage < 0.95:
         warnings.append("Some sample points fell on only one surface; volumes cover matched samples only.")
     summary = (
@@ -4550,7 +4681,9 @@ def _measure_clearance(view, workspace, args):
         target_primitives = _object_primitives(target, "from_id")
     except ValueError as error:
         return {"ok": False, "refused": str(error)}
-    target_tree = _build_primitive_tree(target_primitives)
+    native_function = _native_algorithm_function("primitive_distance")
+    target_flat = _flat_primitive_object(target) if native_function is not None else None
+    target_tree = None if native_function is not None else _build_primitive_tree(target_primitives)
     target_bounds = None
     for kind_name, data in target_primitives:
         target_bounds = _merge_bounds(target_bounds, _primitive_box(kind_name, data))
@@ -4598,8 +4731,17 @@ def _measure_clearance(view, workspace, args):
         except (LookupError, ValueError):
             continue
         assessed += 1
-        tree = _build_primitive_tree(primitives)
-        distance, _kinds = _tree_distance(target_tree, tree)
+        distance = math.inf
+        if native_function is not None:
+            native_result = _native_primitive_distance_flat(
+                target_flat, _flat_primitive_object(candidate), tolerance)
+            if native_result is not None:
+                distance = native_result["distance"]
+        if not math.isfinite(distance):
+            if target_tree is None:
+                target_tree = _build_primitive_tree(target_primitives)
+            tree = _build_primitive_tree(primitives)
+            distance, _kinds = _tree_distance(target_tree, tree)
         if not math.isfinite(distance):
             continue
         if max_distance is not None and distance > max_distance:
@@ -4762,35 +4904,40 @@ def _measure_section_summary(view, workspace, args):
     point_contacts = 0
     source_triangles = len(obj["triangles"])
     source_segments = len(obj["segments"])
-    for triangle in obj["triangles"]:
-        a, b, c = triangle
-        points = []
-        keys = set()
-        for start, end in ((a, b), (b, c), (c, a)):
-            point = _segment_plane_point(start, end, origin, normal, tolerance)
-            if point is not None:
-                key = _quantize_point(point, tolerance)
-                if key not in keys:
-                    keys.add(key)
-                    points.append(point)
-        if len(points) == 2:
-            segments.append((points[0], points[1]))
-        elif len(points) > 2:
-            for index in range(1, len(points)):
-                segments.append((points[0], points[index]))
-        elif len(points) == 1:
-            point_contacts += 1
     segment_only = not obj["triangles"]
-    if segment_only:
-        for start, end in obj["segments"]:
-            d_start = _v_dot(_v_sub(start, origin), normal)
-            d_end = _v_dot(_v_sub(end, origin), normal)
-            if abs(d_start) <= tolerance and abs(d_end) <= tolerance:
-                segments.append((start, end))
-                continue
-            point = _segment_plane_point(start, end, origin, normal, tolerance)
-            if point is not None:
+    native = _native_section_summary(obj, origin, normal, tolerance)
+    if native is not None:
+        segments = [None] * int(native["segments"])
+        point_contacts = int(native["point_contacts"])
+    else:
+        for triangle in obj["triangles"]:
+            a, b, c = triangle
+            points = []
+            keys = set()
+            for start, end in ((a, b), (b, c), (c, a)):
+                point = _segment_plane_point(start, end, origin, normal, tolerance)
+                if point is not None:
+                    key = _quantize_point(point, tolerance)
+                    if key not in keys:
+                        keys.add(key)
+                        points.append(point)
+            if len(points) == 2:
+                segments.append((points[0], points[1]))
+            elif len(points) > 2:
+                for index in range(1, len(points)):
+                    segments.append((points[0], points[index]))
+            elif len(points) == 1:
                 point_contacts += 1
+        if segment_only:
+            for start, end in obj["segments"]:
+                d_start = _v_dot(_v_sub(start, origin), normal)
+                d_end = _v_dot(_v_sub(end, origin), normal)
+                if abs(d_start) <= tolerance and abs(d_end) <= tolerance:
+                    segments.append((start, end))
+                    continue
+                point = _segment_plane_point(start, end, origin, normal, tolerance)
+                if point is not None:
+                    point_contacts += 1
     if not segments and point_contacts == 0:
         return {"ok": True, "corpus": {
             "schema": CORPUS_SCHEMA,
@@ -4805,11 +4952,17 @@ def _measure_section_summary(view, workspace, args):
                 quality={"deterministic": True, "method": "plane_mesh_intersection"},
                 units={"length": "m", "area": "m2"}),
         }}
-    total_length, loops, closed_loops, projected_area = _build_plane_loops(
-        segments, origin, u_axis, v_axis, tolerance)
-    if segment_only:
-        closed_loops = 0
-        projected_area = 0.0
+    if native is not None:
+        total_length = float(native["length"])
+        loops = int(native["loops"])
+        closed_loops = int(native["closed_loops"])
+        projected_area = float(native["area"])
+    else:
+        total_length, loops, closed_loops, projected_area = _build_plane_loops(
+            segments, origin, u_axis, v_axis, tolerance)
+        if segment_only:
+            closed_loops = 0
+            projected_area = 0.0
     metrics = {
         "segments": len(segments),
         "length": _round(total_length),
@@ -4892,44 +5045,19 @@ def _measure_corridor_summary(view, workspace, args):
         centerline = _load_object(view, centerline_id.strip())
     except (LookupError, ValueError) as error:
         return {"ok": False, "refused": str(error)}
-    total_length, segments, samples, step = _centerline_length_and_samples(centerline, step)
+    total_length = 0.0
+    segments = []
+    samples = []
     if radius is not None:
         cross_area = math.pi * radius * radius
         influence_radius = radius
     else:
         cross_area = width * height
         influence_radius = max(width, height) * 0.5
-    max_gradient_deg = 0.0
-    max_gradient_percent = 0.0
-    gradient_valid = False
-    for start, end in segments:
-        horizontal = math.hypot(end[0] - start[0], end[1] - start[1])
-        vertical = abs(end[2] - start[2])
-        if horizontal <= 1e-12 and vertical <= 1e-12:
-            continue
-        if horizontal <= 1e-12:
-            angle = 90.0
-            percent = None
-        else:
-            angle = math.degrees(math.atan2(vertical, horizontal))
-            percent = vertical / horizontal * 100.0
-        gradient_valid = True
-        max_gradient_deg = max(max_gradient_deg, angle)
-        if percent is not None:
-            max_gradient_percent = max(max_gradient_percent, percent)
-        else:
-            max_gradient_percent = max(max_gradient_percent, 1000.0)
-    metrics = {
-        "centerline_length": _round(total_length),
-        "segments": len(segments),
-        "cross_section_area": _round(cross_area),
-        "estimated_volume": _round(cross_area * total_length),
-        "samples": len(samples),
-        "max_gradient_deg": _round(max_gradient_deg) if gradient_valid else 0.0,
-        "max_gradient_percent": _round(max_gradient_percent) if gradient_valid else 0.0,
-    }
     warnings = []
     obstacle_id = args.get("against_id")
+    obstacle = None
+    obstacle_primitives = None
     if obstacle_id is not None:
         if not isinstance(obstacle_id, str) or not obstacle_id.strip():
             return {"ok": False, "refused": "against_id must be a non-empty object id"}
@@ -4938,26 +5066,88 @@ def _measure_corridor_summary(view, workspace, args):
             obstacle_primitives = _object_primitives(obstacle, "against_id")
         except (LookupError, ValueError) as error:
             return {"ok": False, "refused": str(error)}
-        obstacle_tree = _build_primitive_tree(obstacle_primitives)
-        min_clearance = None
-        conflict_samples = 0
-        for point in samples:
-            point_tree = _build_primitive_tree([("point", point)])
-            distance, _kinds = _tree_distance(point_tree, obstacle_tree)
-            if not math.isfinite(distance):
+    native = _native_corridor_summary(centerline, obstacle, cross_area, influence_radius,
+                                      step, tolerance, obstacle_id is not None)
+    if native is not None:
+        total_length = float(native["centerline_length"])
+        segment_count = int(native["segments"])
+        sample_count = int(native["samples"])
+        if total_length > 0 and total_length / step > 2000:
+            step = total_length / 2000.0
+        metrics = {
+            "centerline_length": _round(total_length),
+            "segments": segment_count,
+            "cross_section_area": _round(float(native["cross_section_area"])),
+            "estimated_volume": _round(float(native["estimated_volume"])),
+            "samples": sample_count,
+            "max_gradient_deg": _round(float(native["max_gradient_deg"])),
+            "max_gradient_percent": _round(float(native["max_gradient_percent"])),
+        }
+        if obstacle_id is not None:
+            if "min_clearance" in native:
+                metrics["min_clearance"] = _round(float(native["min_clearance"]))
+                metrics["conflict_samples"] = int(native.get("conflict_samples", 0))
+                metrics["conflict_fraction"] = _round(float(native.get("conflict_fraction", 0.0)))
+            else:
+                metrics["min_clearance"] = None
+                metrics["conflict_samples"] = 0
+                metrics["conflict_fraction"] = 0.0
+    else:
+        total_length, segments, samples, step = _centerline_length_and_samples(centerline, step)
+        max_gradient_deg = 0.0
+        max_gradient_percent = 0.0
+        gradient_valid = False
+        for start, end in segments:
+            horizontal = math.hypot(end[0] - start[0], end[1] - start[1])
+            vertical = abs(end[2] - start[2])
+            if horizontal <= 1e-12 and vertical <= 1e-12:
                 continue
-            min_clearance = distance if min_clearance is None else min(min_clearance, distance)
-            if distance <= influence_radius + tolerance:
-                conflict_samples += 1
-        metrics["min_clearance"] = _round(min_clearance)
-        metrics["conflict_samples"] = conflict_samples
-        metrics["conflict_fraction"] = _round(conflict_samples / len(samples)) if samples else 0.0
-        if conflict_samples > 0:
-            warnings.append("The corridor intersects or is within the clearance radius of %s at %d sampled point(s)."
-                            % (obstacle_id.strip(), conflict_samples))
-    if len(samples) >= 2000:
+            if horizontal <= 1e-12:
+                angle = 90.0
+                percent = None
+            else:
+                angle = math.degrees(math.atan2(vertical, horizontal))
+                percent = vertical / horizontal * 100.0
+            gradient_valid = True
+            max_gradient_deg = max(max_gradient_deg, angle)
+            if percent is not None:
+                max_gradient_percent = max(max_gradient_percent, percent)
+            else:
+                max_gradient_percent = max(max_gradient_percent, 1000.0)
+        segment_count = len(segments)
+        sample_count = len(samples)
+        metrics = {
+            "centerline_length": _round(total_length),
+            "segments": segment_count,
+            "cross_section_area": _round(cross_area),
+            "estimated_volume": _round(cross_area * total_length),
+            "samples": sample_count,
+            "max_gradient_deg": _round(max_gradient_deg) if gradient_valid else 0.0,
+            "max_gradient_percent": _round(max_gradient_percent) if gradient_valid else 0.0,
+        }
+        if obstacle_id is not None:
+            obstacle_tree = _build_primitive_tree(obstacle_primitives)
+            min_clearance = None
+            conflict_samples = 0
+            for point in samples:
+                point_tree = _build_primitive_tree([("point", point)])
+                distance, _kinds = _tree_distance(point_tree, obstacle_tree)
+                if not math.isfinite(distance):
+                    continue
+                min_clearance = distance if min_clearance is None else min(min_clearance, distance)
+                if distance <= influence_radius + tolerance:
+                    conflict_samples += 1
+            metrics["min_clearance"] = _round(min_clearance)
+            metrics["conflict_samples"] = conflict_samples
+            metrics["conflict_fraction"] = _round(conflict_samples / len(samples)) if samples else 0.0
+    conflict_samples = int(metrics.get("conflict_samples", 0)) if obstacle_id is not None else 0
+    if obstacle_id is not None and conflict_samples > 0:
+        warnings.append("The corridor intersects or is within the clearance radius of %s at %d sampled point(s)."
+                        % (obstacle_id.strip(), conflict_samples))
+    if sample_count >= 2000:
         warnings.append("Sampling reached 2000 points; use a larger step or a shorter centerline for full coverage.")
-    if segments and any(_v_distance(start, end) <= tolerance for start, end in segments):
+    source_segments = centerline["segments"] if native is not None else segments
+    if source_segments and any(_v_distance(start, end) <= tolerance for start, end in source_segments):
         warnings.append("Some centerline segments are shorter than the tolerance.")
     context = _project_envelope(
         view.port, view.iam, "iam_geometry_measure",
@@ -4965,7 +5155,7 @@ def _measure_corridor_summary(view, workspace, args):
                     "centerline_id": _clip(centerline_id.strip(), 120),
                     "radius": radius, "width": width, "height": height, "step": step,
                     "against": obstacle_id is not None},
-        coverage={"segments": len(segments), "samples": len(samples), "complete": True},
+        coverage={"segments": segment_count, "samples": sample_count, "complete": True},
         quality={"deterministic": True, "method": "centerline_cross_section_estimate",
                  "approximate": True},
         units={"length": "m", "area": "m2", "volume": "m3"},
