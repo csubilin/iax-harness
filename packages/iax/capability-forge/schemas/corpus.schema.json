@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "iax.model-corpus/1",
+  "title": "IAX model corpus",
+  "description": "One local computation projected into model-readable scalar facts. Raw geometry, coordinate arrays and unbounded lists stay in the workspace; arrays inside metrics are summarized as {length: n}.",
+  "type": "object",
+  "required": ["schema", "source", "summary"],
+  "properties": {
+    "schema": { "const": "iax.model-corpus/1" },
+    "source": {
+      "type": "object",
+      "required": ["kind", "id"],
+      "properties": {
+        "kind": { "enum": ["algorithm", "capability"] },
+        "id": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "version": { "type": "string", "maxLength": 80 }
+      },
+      "additionalProperties": false
+    },
+    "summary": { "type": "string", "minLength": 1, "maxLength": 2000 },
+    "metrics": { "type": "object" },
+    "findings": {
+      "type": "array",
+      "maxItems": 50,
+      "items": { "type": ["string", "object"] }
+    },
+    "warnings": {
+      "type": "array",
+      "maxItems": 50,
+      "items": { "type": ["string", "object"] }
+    },
+    "artifacts": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "role": { "type": "string", "maxLength": 80 },
+          "sha256": { "type": "string", "maxLength": 128 }
+        },
+        "additionalProperties": false
+      }
+    },
+    "truncated": { "type": "boolean" }
+  },
+  "additionalProperties": false
+}

@@ -665,6 +665,169 @@ def verb_search(options):
     return result
 
 
+CORPUS_SCHEMA = "iax.model-corpus/1"
+CORPUS_SUMMARY_MAX = 2000
+CORPUS_TEXT_MAX = 500
+CORPUS_ITEMS_MAX = 50
+CORPUS_METRICS_DEPTH = 4
+CORPUS_METRICS_KEYS = 32
+
+
+def _corpus_path(value, path):
+    """Resolve a dotted field path (with optional list indexes) inside a value."""
+    if not isinstance(path, str) or not path:
+        return None
+    current = value
+    for segment in path.split("."):
+        if isinstance(current, dict):
+            if segment not in current:
+                return None
+            current = current[segment]
+        elif isinstance(current, list) and segment.isdigit():
+            index = int(segment)
+            if index >= len(current):
+                return None
+            current = current[index]
+        else:
+            return None
+    return current
+
+
+def _corpus_text(value, state, limit=CORPUS_TEXT_MAX):
+    if len(value) > limit:
+        state["truncated"] = True
+        return value[:limit]
+    return value
+
+
+def _corpus_value(value, depth, state):
+    """Bounded scalar digest: arrays become {length}, deep objects are clipped."""
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    if isinstance(value, str):
+        return _corpus_text(value, state)
+    if isinstance(value, list):
+        state["truncated"] = True
+        return {"length": len(value)}
+    if isinstance(value, dict):
+        if depth >= CORPUS_METRICS_DEPTH:
+            state["truncated"] = True
+            return "[object]"
+        result = {}
+        items = list(value.items())
+        for key, item in items[:CORPUS_METRICS_KEYS]:
+            if not isinstance(key, str) or not key or len(key) > 80:
+                continue
+            result[key[:80]] = _corpus_value(item, depth + 1, state)
+        if len(items) > CORPUS_METRICS_KEYS:
+            state["truncated"] = True
+        return result
+    return None
+
+
+def _corpus_items(source, state):
+    """Bounded findings/warnings list: strings and scalar object digests."""
+    if isinstance(source, str):
+        source = [source]
+    if isinstance(source, dict):
+        source = [source]
+    if not isinstance(source, list):
+        return []
+    items = []
+    for entry in source[:CORPUS_ITEMS_MAX]:
+        if isinstance(entry, str):
+            items.append(_corpus_text(entry, state))
+        elif isinstance(entry, dict):
+            digest = _corpus_value(entry, 0, state)
+            if isinstance(digest, dict):
+                items.append(digest)
+    if len(source) > CORPUS_ITEMS_MAX:
+        state["truncated"] = True
+    return items
+
+
+def _corpus_artifacts(source, state):
+    """Opaque artifact references: id/role/sha256 only, never local paths."""
+    if not isinstance(source, list):
+        return []
+    artifacts = []
+    for entry in source[:CORPUS_ITEMS_MAX]:
+        if not isinstance(entry, dict):
+            continue
+        identifier = entry.get("sha256") or entry.get("id") or entry.get("role")
+        if not isinstance(identifier, str) or not identifier:
+            continue
+        item = {"id": identifier[:200]}
+        role = entry.get("role")
+        if isinstance(role, str) and role:
+            item["role"] = role[:80]
+        sha = entry.get("sha256")
+        if isinstance(sha, str) and sha:
+            item["sha256"] = sha[:128]
+        artifacts.append(item)
+    if len(source) > CORPUS_ITEMS_MAX:
+        state["truncated"] = True
+    return artifacts
+
+
+def project_corpus(source, spec, kind, identifier, version=None):
+    """Project one local result/report into the `iax.model-corpus/1` contract.
+
+    `spec` is the manifest's or catalog entry's optional `corpus` mapping:
+    `{summary, metrics, findings, warnings, artifacts}` paths into `source`.
+    Without a mapping, the generic projection keeps scalar fields as metrics
+    and reads `findings`/`verdicts`, `warnings` and `artifacts` when present.
+    """
+    state = {"truncated": False}
+    source_obj = source if isinstance(source, dict) else {"value": source}
+    spec_obj = spec if isinstance(spec, dict) else {}
+    if spec_obj:
+        metrics_source = _corpus_path(source_obj, spec_obj.get("metrics"))
+        findings_source = _corpus_path(source_obj, spec_obj.get("findings"))
+        warnings_source = _corpus_path(source_obj, spec_obj.get("warnings"))
+        artifacts_source = _corpus_path(source_obj, spec_obj.get("artifacts"))
+        summary_path = spec_obj.get("summary")
+    else:
+        metrics_source = source_obj
+        findings_source = source_obj.get("findings", source_obj.get("verdicts"))
+        warnings_source = source_obj.get("warnings")
+        artifacts_source = source_obj.get("artifacts")
+        summary_path = None
+    summary = _corpus_path(source_obj, summary_path) if isinstance(summary_path, str) else None
+    if isinstance(summary, str) and summary.strip():
+        summary_text = _corpus_text(summary.strip(), state, CORPUS_SUMMARY_MAX)
+    else:
+        summary_text = "%s %s completed locally; the raw data stayed in the workspace." % (kind, identifier)
+    corpus = {
+        "schema": CORPUS_SCHEMA,
+        "source": {"kind": kind, "id": str(identifier)[:200],
+                   **({"version": str(version)[:80]} if isinstance(version, str) and version else {})},
+        "summary": summary_text,
+    }
+    metrics = _corpus_value(metrics_source, 0, state) if isinstance(metrics_source, dict) else None
+    if isinstance(metrics, dict) and metrics:
+        corpus["metrics"] = metrics
+    findings = _corpus_items(findings_source, state)
+    if findings:
+        corpus["findings"] = findings
+    warnings = _corpus_items(warnings_source, state)
+    if warnings:
+        corpus["warnings"] = warnings
+    artifacts = _corpus_artifacts(artifacts_source, state)
+    if artifacts:
+        corpus["artifacts"] = artifacts
+    if state["truncated"]:
+        corpus["truncated"] = True
+    return corpus
+
+
+def _corpus_contract(entry):
+    """The describe-time projection contract for one catalog entry."""
+    projection = entry.get("corpus") if isinstance(entry, dict) else None
+    return {"schema": CORPUS_SCHEMA,
+            "projection": projection if isinstance(projection, dict) else "auto"}
+
+
 def verb_describe(options):
     """One entry's full contract: what it takes, what it refuses, what it costs."""
     catalog = library()
@@ -675,7 +838,8 @@ def verb_describe(options):
         matches = [candidate for candidate in users if candidate["id"] == options.id]
         if matches:
             result = {"entry": matches[0], "result_schema": matches[0]["result_schema"],
-                      "execution": "iam_algorithm_run", "algorithm_source": "workspace"}
+                      "execution": "iam_algorithm_run", "algorithm_source": "workspace",
+                      "corpus": _corpus_contract(matches[0])}
             if user_errors:
                 result["workspace_errors"] = user_errors
             return result
@@ -691,7 +855,8 @@ def verb_describe(options):
               "execution": "iam_algorithm_run",
               "catalog_version": catalog.catalog_version,
               "algorithm_version": catalog.algorithm_version,
-              "abi_version": catalog.abi_version}
+              "abi_version": catalog.abi_version,
+              "corpus": _corpus_contract(entry)}
     if user_errors:
         result["workspace_errors"] = user_errors
     return result
@@ -806,6 +971,8 @@ def verb_algorithm_run(options):
         result = run_isolated({"name": options.id, **entry}, supplied, options.timeout_seconds, options.workspace)
         if result.get("ok"):
             check_result_schema(entry["result_schema"], result.get("report"), options.id)
+            result["corpus"] = project_corpus(
+                result.get("report"), entry.get("corpus"), "algorithm", options.id, entry.get("version"))
         result["algorithm"] = options.id
         result["source_sha256"] = entry["source_sha256"]
         result.pop("workflow", None)
@@ -835,7 +1002,9 @@ def verb_algorithm_run(options):
                 "refused": "the algorithm returned a native object; invoke it from "
                            "iam_program_run and return a JSON value"}
     check_result_schema(native.result_schema(options.id), value, options.id)
-    return {"ok": True, "algorithm": options.id, "algorithm_source": "builtin", "result": value}
+    return {"ok": True, "algorithm": options.id, "algorithm_source": "builtin",
+            "result": value,
+            "corpus": project_corpus(value, builtin.get("corpus"), "algorithm", options.id)}
 
 
 # The `type` names JSON Schema shares with Python, and the Python classes that
@@ -1547,6 +1716,7 @@ EXTENSION_FIELDS = {
     "acceptance_params": dict,
     "known_limits": list,
     "deliverable": dict,
+    "corpus": dict,                  # model projection spec; see project_corpus
     # NOT ONE OF THE ELEVEN CONTRACT FIELDS.  It is accepted because this
     # repository's own manifests use it to explain themselves to a reader
     # (`Workflows/Examples/ByProductOre/manifest.json`, `IAM/plugin/manifest.json`), and a
@@ -2719,6 +2889,15 @@ def _attach_delivery(result, manifest, report_spec, workspace):
     return result
 
 
+def _attach_workflow_corpus(result, manifest, name):
+    """Attach the model corpus projection to a successful workflow result."""
+    if isinstance(result, dict) and result.get("ok") is True and isinstance(result.get("report"), dict):
+        document = manifest if isinstance(manifest, dict) else {}
+        result["corpus"] = project_corpus(
+            result["report"], document.get("corpus"), "capability", name, document.get("version"))
+    return result
+
+
 def verb_workflow_run(options):
     """Run a frozen workflow by name.
     This is what "固化" means concretely: the program that was written and
@@ -2805,10 +2984,10 @@ def verb_workflow_run(options):
                 "questions": input_questions(declarations, missing),
                 "refused": "missing required inputs: %s" % ", ".join(missing)}
     if entry["workflow_source"] == "workspace" or options.isolate:
-        return _attach_delivery(
+        return _attach_workflow_corpus(_attach_delivery(
             run_isolated(entry, supplied, options.timeout_seconds, options.workspace,
                          trusted=bool(options.isolate and options.trusted_package)),
-            manifest, report_spec, options.workspace)
+            manifest, report_spec, options.workspace), manifest, options.name)
 
     directory = Path(entry["directory"])
     sys.path.insert(0, str(directory))
@@ -2830,8 +3009,9 @@ def verb_workflow_run(options):
         # A workflow's refusal is an ANSWER about the data, not a failure of the
         # tool call, so it comes back as a value the model can read and act on.
         return {"ok": False, "refused": str(refusal), "workflow": options.name}
-    return _attach_delivery(
-        {"ok": True, "workflow": options.name, "report": report}, manifest, report_spec, options.workspace)
+    return _attach_workflow_corpus(_attach_delivery(
+        {"ok": True, "workflow": options.name, "report": report}, manifest, report_spec, options.workspace),
+        manifest, options.name)
 
 
 # --------------------------------------------------------------------------

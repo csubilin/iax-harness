@@ -76,6 +76,7 @@ function explainFailure(t: Translate, problem: string): string {
 
 
 interface HostStatus {
+  protection?: { level: 'standard' | 'strict'; guardFiles?: boolean }
   selection: {
     count: number
     version: number
@@ -452,6 +453,7 @@ export function ViewerView(props: ViewerProps): JSX.Element {
       props.t('unsavedCount', { count: host.edits.unsaved }),
       host.native.connected ? props.t('nativeConnected') : null,
       gaps === null ? null : props.t('droppedFacts', { count: gaps.droppedFacts }),
+      host.protection?.level === 'strict' ? props.t('protectionStrict') : null,
     ].filter((part): part is string => part !== null).join(' · ')
   }
 
@@ -570,6 +572,7 @@ export function ColumnarStoreView(props: ColumnarViewerProps): JSX.Element {
   const [status, setStatus] = useState(() => props.t('columnarReady'))
   const [failed, setFailed] = useState(false)
   const [nativeNotice, setNativeNotice] = useState<string | null>(null)
+  const [protection, setProtection] = useState<'standard' | 'strict' | null>(null)
   const name = basenameOf(props.resourceAddress)
   const headerTarget = useHeaderTarget(containerRef, props.resourceAddress)
 
@@ -600,6 +603,11 @@ export function ColumnarStoreView(props: ColumnarViewerProps): JSX.Element {
       setNativeNotice(notice)
       if (notice !== null) report(notice, 'failure')
     })
+    void bridge.status().then((answer) => {
+      if (!live || answer === null) return
+      const level = (answer as { protection?: { level?: unknown } }).protection?.level
+      if (level === 'standard' || level === 'strict') setProtection(level)
+    }).catch(() => undefined)
     return () => {
       live = false
       props.scrollportRef?.(null)
@@ -673,6 +681,7 @@ export function ColumnarStoreView(props: ColumnarViewerProps): JSX.Element {
         ? 'var(--dsw-alias-state-error-primary, #e08a8a)'
         : 'var(--dsw-alias-label-secondary, #9fb4ba)' }} title={status}>
         {status}
+        {protection === 'strict' ? ` · ${props.t('protectionStrict')}` : ''}
       </div>
       {nativeNotice === null && <LearnOperations key={props.resourceAddress} bridgeRef={bridgeRef} t={props.t} />}
     </div>

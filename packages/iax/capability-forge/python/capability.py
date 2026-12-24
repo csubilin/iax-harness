@@ -545,6 +545,42 @@ def _validate_placeholders(manifest, add):
             check("manifest.acceptance[%d]" % position, rule)
 
 
+CORPUS_SCHEMA_NAME = "iax.model-corpus/1"
+CORPUS_PROJECTION_KEYS = ("summary", "metrics", "findings", "warnings", "artifacts")
+CORPUS_PATH = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$")
+
+
+def _validate_corpus_contract(manifest, add):
+    """Validate the optional model corpus projection declaration.
+
+    The projection maps result fields into the `iax.model-corpus/1` contract;
+    it names paths, not geometry, so a frozen capability advertises what the
+    model receives without carrying the raw coordinates.
+    """
+    corpus = manifest.get("corpus")
+    if corpus is None:
+        return
+    if not isinstance(corpus, dict):
+        add(_finding("corpus.object", "error", "manifest.corpus",
+                     "corpus must be an object when present"))
+        return
+    for key in corpus:
+        if key != "schema" and key not in CORPUS_PROJECTION_KEYS:
+            add(_finding("corpus.keys", "error", "manifest.corpus.%s" % key,
+                         "unknown corpus projection key; allowed: schema, %s"
+                         % ", ".join(CORPUS_PROJECTION_KEYS)))
+    if "schema" in corpus and corpus.get("schema") != CORPUS_SCHEMA_NAME:
+        add(_finding("corpus.schema", "error", "manifest.corpus.schema",
+                     "corpus.schema must be %r" % CORPUS_SCHEMA_NAME))
+    for key in CORPUS_PROJECTION_KEYS:
+        if key not in corpus:
+            continue
+        value = corpus.get(key)
+        if not isinstance(value, str) or not CORPUS_PATH.fullmatch(value):
+            add(_finding("corpus.path", "error", "manifest.corpus.%s" % key,
+                         "corpus.%s must be a dotted field path such as metrics or verdicts" % key))
+
+
 def validate_manifest(manifest, workflow, base_dir, strict=False, spec_root=None,
                       spec_fallback_root=None):
     """One rule, one finding.
@@ -623,6 +659,7 @@ def validate_manifest(manifest, workflow, base_dir, strict=False, spec_root=None
 
     _validate_steps(manifest, add)
     _validate_placeholders(manifest, add)
+    _validate_corpus_contract(manifest, add)
 
     acceptance = manifest.get("acceptance")
     checks = manifest.get("acceptance_checks")

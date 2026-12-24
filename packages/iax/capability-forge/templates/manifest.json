@@ -107,6 +107,13 @@
       "assert": "all(step in result.run.steps.executed or step in result.run.steps.skipped for step in result.run.steps.requested) and all(step in result.run.steps.requested for step in result.run.steps.executed)"
     }
   ],
+  "corpus": {
+    "schema": "iax.model-corpus/1",
+    "metrics": "metrics",
+    "findings": "verdicts",
+    "warnings": "warnings",
+    "artifacts": "artifacts"
+  },
   "produces": {
     "schema": "iax.capability.result/1",
     "artifacts": [

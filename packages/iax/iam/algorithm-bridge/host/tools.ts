@@ -370,6 +370,50 @@ function protectedSearchResult(raw: ToolValue): ToolValue {
   return result
 }
 
+function protectedCorpusContract(raw: unknown): ToolValue | undefined {
+  const contract = asRecord(raw)
+  if (contract === undefined || typeof contract.schema !== 'string') return undefined
+  if (contract.projection === 'auto') return { schema: clipText(contract.schema, 80), projection: 'auto' }
+  const projection = asRecord(contract.projection)
+  if (projection === undefined) return undefined
+  const copy: Record<string, unknown> = {}
+  for (const key of ['summary', 'metrics', 'findings', 'warnings', 'artifacts'] as const) {
+    const path = projection[key]
+    if (typeof path === 'string') copy[key] = clipText(path, 120)
+  }
+  return { schema: clipText(contract.schema, 80), projection: copy }
+}
+
+/** Compact one corpus to fit a byte budget, dropping detail before failing. */
+function compactCorpus(raw: Record<string, unknown>, limit: number): ToolValue | undefined {
+  const source = asRecord(raw.source)
+  if (typeof raw.schema !== 'string' || typeof raw.summary !== 'string' || source === undefined
+    || typeof source.kind !== 'string' || typeof source.id !== 'string') return undefined
+  const corpus: ToolValue = {
+    schema: clipText(raw.schema, 80),
+    source: {
+      kind: clipText(source.kind, 20),
+      id: clipText(source.id, 200),
+      ...(typeof source.version === 'string' ? { version: clipText(source.version, 80) } : {}),
+    },
+    summary: clipText(raw.summary, 1200),
+  }
+  for (const key of ['metrics', 'findings', 'warnings', 'artifacts'] as const) {
+    if (raw[key] !== undefined) corpus[key] = raw[key]
+  }
+  if (raw.truncated === true) corpus.truncated = true
+  for (const key of ['artifacts', 'warnings', 'findings', 'metrics'] as const) {
+    if (jsonBytes(corpus) <= limit) break
+    delete corpus[key]
+    corpus.truncated = true
+  }
+  while (jsonBytes(corpus) > limit && typeof corpus.summary === 'string' && corpus.summary.length > 80) {
+    corpus.summary = clipText(corpus.summary, Math.max(80, Math.floor(corpus.summary.length / 2)))
+    corpus.truncated = true
+  }
+  return jsonBytes(corpus) <= limit ? corpus : undefined
+}
+
 function protectedDescribeResult(raw: ToolValue): ToolValue {
   if (raw.ok === false) {
     return { ok: false, algorithm: clipText(raw.algorithm, 120), refused: clipText(raw.refused, 500) }
@@ -396,6 +440,8 @@ function protectedDescribeResult(raw: ToolValue): ToolValue {
     summary: clipText(entry.summary, 320),
   }
   if (typeof entry.result_schema === 'string') base.result_schema = clipText(entry.result_schema, 140)
+  const corpus = protectedCorpusContract(raw.corpus)
+  if (corpus !== undefined) base.corpus = corpus
   base.inputs = inputs
   let inputsTruncated = rawInputs.length > inputs.length
   const trim = (limit: number, max: number) => inputs.slice(0, max).map((input) => {
@@ -504,12 +550,19 @@ function protectedRunResult(raw: ToolValue): ToolValue {
     return { ok: false, ...(algorithm === undefined ? {} : { algorithm }), refused: clipText(raw.refused, 600) }
   }
   const source = typeof raw.algorithm_source === 'string' ? clipText(raw.algorithm_source, 40) : undefined
-  return boundRunResult({
+  const base: ToolValue = {
     ok: true,
     ...(algorithm === undefined ? {} : { algorithm }),
     ...(source === undefined ? {} : { algorithm_source: source }),
-    result: digestValue(raw.result),
-  })
+  }
+  const corpus = asRecord(raw.corpus)
+  if (corpus !== undefined) {
+    const compacted = compactCorpus(corpus, PROTECTED_RUN_BYTES - jsonBytes(base) - 32)
+    if (compacted !== undefined) {
+      return { ...base, corpus: compacted, ...(compacted.truncated === true ? { truncated: true } : {}) }
+    }
+  }
+  return boundRunResult({ ...base, result: digestValue(raw.result) })
 }
 
 export function algorithmSearchTool(config: BridgePluginConfig, probe?: WorkspaceProbe, protectedModel?: () => boolean): RawToolDefinition {

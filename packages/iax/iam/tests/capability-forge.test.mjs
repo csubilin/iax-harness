@@ -2016,3 +2016,27 @@ describe('the workspace seam', () => {
     assert.deepEqual(value.capabilities, [])
   })
 })
+
+test('the model corpus projection is validated as part of the capability contract', async () => {
+  const workspace = mkdtemp('forge-')
+  const valid = workflowAt(workspace, 'corpus-ok', contract({
+    corpus: {
+      schema: 'iax.model-corpus/1',
+      summary: 'answers',
+      metrics: 'metrics',
+      findings: 'verdicts',
+      warnings: 'warnings',
+      artifacts: 'artifacts',
+    },
+  }))
+  let result = await call(mount(), 'capability_validate', { path: valid })
+  assert.equal(result.value.ok, true, JSON.stringify(result.value.findings))
+
+  const invalid = workflowAt(workspace, 'corpus-bad', contract({
+    corpus: { schema: 'iax.model-corpus/2', metrics: 'not a path', extra: 'x' },
+  }))
+  result = await call(mount(), 'capability_validate', { path: invalid })
+  assert.deepEqual(result.value.findings.map(finding => finding.id).sort(), [
+    'corpus.keys', 'corpus.path', 'corpus.schema',
+  ])
+})

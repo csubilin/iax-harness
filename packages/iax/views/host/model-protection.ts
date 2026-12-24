@@ -2,10 +2,12 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import type {} from '@deepseek-ai/dsh-agent'
-import { isAgentLoopRequest, type GenerateOptions, type RequestMessage, type StreamChunk, type ToolCallId, type ToolResultMessage, type UserMessage } from '@deepseek-ai/dsh-llm'
+import { isAgentLoopRequest, type GenerateOptions, type RequestMessage, type ToolCallId, type ToolResultMessage, type UserMessage } from '@deepseek-ai/dsh-llm'
 import type {} from '@deepseek-ai/dsh-system-prompt'
 import type {} from '@deepseek-ai/dsh-tools'
 import { isViewLearningPrompt, VIEW_LEARNING_SOURCE } from './business-references.ts'
+import { corpusAllowed, corpusContractAllowed } from './model-corpus.ts'
+import { applyModelDataPolicy, geometryFilePolicy, type GeometryFilePolicy, type ModelDataAuditEvent } from './model-data-policy.ts'
 
 const PROMPT = 'Help with IAX work using the available local tools. Ask the user for missing business parameters. Treat local artifact references as opaque. Keep coordinates, meshes, file contents, paths and detailed diagnostics out of the conversation. Cite evidence for inferred business rules.'
 /** Model-facing tools available in a protected Session; keep in sync with the bundle's registry allow list. */
@@ -102,7 +104,8 @@ function algorithmDescribeAllowed(value: Record<string, unknown>): boolean {
       && typeof value.refused === 'string'
       && (value.algorithm === undefined || typeof value.algorithm === 'string')
   }
-  if (!keys.every(key => ['id', 'title', 'summary', 'inputs', 'doc', 'truncated', 'result_schema'].includes(key))) return false
+  if (!keys.every(key => ['id', 'title', 'summary', 'inputs', 'doc', 'truncated', 'result_schema', 'corpus'].includes(key))) return false
+  if (value.corpus !== undefined && !corpusContractAllowed(value.corpus)) return false
   if (typeof value.id !== 'string' || typeof value.title !== 'string'
     || typeof value.summary !== 'string' || typeof value.doc !== 'string') return false
   if (value.truncated !== undefined && typeof value.truncated !== 'boolean') return false
@@ -125,7 +128,7 @@ function algorithmDescribeAllowed(value: Record<string, unknown>): boolean {
 
 function algorithmRunAllowed(value: Record<string, unknown>): boolean {
   const keys = Object.keys(value)
-  const allowed = ['ok', 'algorithm', 'algorithm_source', 'needs_input', 'questions', 'refused', 'result', 'truncated']
+  const allowed = ['ok', 'algorithm', 'algorithm_source', 'needs_input', 'questions', 'refused', 'result', 'truncated', 'corpus']
   if (!keys.every(key => allowed.includes(key))) return false
   for (const key of ['algorithm', 'algorithm_source', 'refused'] as const) {
     if (value[key] !== undefined && typeof value[key] !== 'string') return false
@@ -151,7 +154,9 @@ function algorithmRunAllowed(value: Record<string, unknown>): boolean {
   }
   if (value.ok !== true) return false
   if (value.truncated !== undefined && typeof value.truncated !== 'boolean') return false
-  return value.result !== undefined && noArrays(value.result, 0)
+  if (value.corpus !== undefined && !corpusAllowed(value.corpus)) return false
+  return (value.result !== undefined || value.corpus !== undefined)
+    && (value.result === undefined || noArrays(value.result, 0))
 }
 
 function algorithmResultAllowed(name: string, text: string): boolean {
@@ -170,8 +175,13 @@ function algorithmResultAllowed(name: string, text: string): boolean {
   return algorithmRunAllowed(value)
 }
 
+const COMPACT_CHECKPOINT_SOURCE = 'compact-checkpoint'
+
 function userAllowed(message: UserMessage): boolean {
   if (message.source.kind === 'user') return message.content.every(block => block.type === 'text')
+  if (String(message.source.kind) === COMPACT_CHECKPOINT_SOURCE) {
+    return message.content.length > 0 && message.content.every(block => block.type === 'text')
+  }
   const block = message.content[0]
   return String(message.source.kind) === VIEW_LEARNING_SOURCE && message.content.length === 1
     && block?.type === 'text' && isViewLearningPrompt(block.text)
@@ -230,26 +240,50 @@ function messageAllowed(message: RequestMessage, calls: Map<ToolCallId, string>)
   }
 }
 
+const COMPACTION_PURPOSE = 'compaction'
+const COMPACTION_INSTRUCTION_PREFIX = 'You are performing a CONTEXT CHECKPOINT COMPACTION.'
+const COMPACTION_INSTRUCTION_MAX_BYTES = 4096
+
+function compactionInstructionAllowed(message: RequestMessage | undefined): boolean {
+  if (message?.role !== 'user' || message.source !== undefined) return false
+  if (message.content.length !== 1) return false
+  const block = message.content[0]
+  return block?.type === 'text'
+    && block.text.startsWith(COMPACTION_INSTRUCTION_PREFIX)
+    && Buffer.byteLength(block.text) <= COMPACTION_INSTRUCTION_MAX_BYTES
+}
+
 function requestAllowed(options: GenerateOptions, maxBytes: number): boolean {
-  if (options.purpose !== undefined || options.system !== undefined) return false
+  const purpose = options.purpose
+  if (options.system !== undefined) return false
+  if (purpose !== undefined && purpose !== COMPACTION_PURPOSE) return false
+  const compaction = purpose === COMPACTION_PURPOSE
   if (options.tools?.some(tool => !ALLOWED.has(tool.name))) return false
   if (options.toolHistory?.tools.some(tool => !ALLOWED.has(tool.name))) return false
   if (options.toolHistory?.updates.some(update => update.additions.some(tool => !ALLOWED.has(tool.name)))) return false
   const calls = new Map<ToolCallId, string>()
-  if (options.messages[0]?.role !== 'system' || !options.messages.every(message => messageAllowed(message, calls))) return false
-  return Buffer.byteLength(JSON.stringify([options.messages, options.tools, options.toolHistory, options.stop])) <= maxBytes
-}
-
-async function* blocked(message: string): AsyncIterable<StreamChunk> {
-  yield { type: 'finish', reason: { kind: 'error', failure: { code: 'IAX_MODEL_DATA_BLOCKED', message } } }
+  if (options.messages[0]?.role !== 'system') return false
+  // The summarizer replays already-validated corpus messages and appends one
+  // fixed instruction; it never introduces raw data of its own.
+  const replayed = compaction ? options.messages.slice(0, -1) : options.messages
+  if (!replayed.every(message => messageAllowed(message, calls))) return false
+  if (compaction && !compactionInstructionAllowed(options.messages[options.messages.length - 1])) return false
+  const budget = maxBytes + (compaction ? COMPACTION_INSTRUCTION_MAX_BYTES : 0)
+  return Buffer.byteLength(JSON.stringify([options.messages, options.tools, options.toolHistory, options.stop])) <= budget
 }
 
 /**
  * Limit protected Sessions before dispatch and reject unclassified provider requests.
  * @param ctx - Profile plugin context.
  * @param maxBytes - Maximum UTF-8 bytes of the complete model context envelope.
+ * @param files - Geometry file access rule; defaults to the platform geometry documents.
  */
-export function applyModelProtection(ctx: Pick<Context, 'on' | 'effect' | 'systemPrompt' | 'tools'>, maxBytes: number): void {
+export function applyModelProtection(
+  ctx: Pick<Context, 'on' | 'effect' | 'systemPrompt' | 'tools'>,
+  maxBytes: number,
+  files: GeometryFilePolicy = geometryFilePolicy(),
+  audit?: (event: ModelDataAuditEvent) => void,
+): void {
   if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0) {
     throw new HarnessError('Set iax-views.maxModelContextBytes to a positive integer.', 'IAX_MODEL_CONTEXT_CONFIG_INVALID')
   }
@@ -280,30 +314,35 @@ export function applyModelProtection(ctx: Pick<Context, 'on' | 'effect' | 'syste
       throw new HarnessError('Use the local workspace for geometry files and attachments.', 'IAX_MODEL_DATA_BLOCKED')
     return { ...decision, messages }
   }, { prepend: true })
-  ctx.effect(() => ctx.tools.guard((exec) => {
-    if (exec.agent === undefined || ALLOWED.has(exec.name)) return
-    return {
-      reason: TOOL_DENIED,
-      info: { name: 'HarnessError', code: 'IAX_MODEL_DATA_BLOCKED' },
-    }
-  }))
-  ctx.on('tools/post-execute', async (exec, result, next) => {
-    const decision = await next()
-    if (exec.agent === undefined) return decision
-    if (decision.kind === 'block') {
-      const text = TOOL_ERRORS.get(decision.info?.code ?? '') ?? GENERIC_TOOL_ERROR
-      return { ...decision, feedback: [{ type: 'text', text }] }
-    }
-    if (!result.isError) return decision
-    const text = TOOL_ERRORS.get(result.error.info?.code ?? '') ?? GENERIC_TOOL_ERROR
-    return { kind: 'accept', content: [{ type: 'text', text }] }
-  }, { prepend: true })
-  ctx.on('llm/stream', (options, next) => {
-    if (!isAgentLoopRequest(options)) return blocked('Use a protected IAX Session for model requests.')
-    if (options.sessionId === undefined || !sessions.has(options.sessionId)) return blocked(MISSING_MODEL_HISTORY)
-    if (!requestAllowed(options, maxBytes)) {
-      return blocked('The request contains unsupported data or exceeds the IAX model context budget. Use the local workspace or start a shorter Session.')
-    }
-    return next()
+  applyModelDataPolicy(ctx, {
+    name: 'strict',
+    code: 'IAX_MODEL_DATA_BLOCKED',
+    admitRequest(options) {
+      if (!isAgentLoopRequest(options)) return 'Use a protected IAX Session for model requests.'
+      if (options.sessionId === undefined || !sessions.has(options.sessionId)) return MISSING_MODEL_HISTORY
+      if (!requestAllowed(options, maxBytes)) {
+        return 'The request contains unsupported data or exceeds the IAX model context budget. Use the local workspace or start a shorter Session.'
+      }
+      return undefined
+    },
+    admitTool(exec) {
+      if (exec.agent === undefined || ALLOWED.has(exec.name)) return undefined
+      return {
+        reason: TOOL_DENIED,
+        info: { name: 'HarnessError', code: 'IAX_MODEL_DATA_BLOCKED' },
+      }
+    },
+    redactFailure(exec, result, decision) {
+      if (exec.agent === undefined) return decision
+      if (decision.kind === 'block') {
+        const text = TOOL_ERRORS.get(decision.info?.code ?? '') ?? GENERIC_TOOL_ERROR
+        return { ...decision, feedback: [{ type: 'text', text }] }
+      }
+      if (!result.isError) return decision
+      const text = TOOL_ERRORS.get(result.error.info?.code ?? '') ?? GENERIC_TOOL_ERROR
+      return { kind: 'accept', content: [{ type: 'text', text }] }
+    },
+    files,
+    ...(audit === undefined ? {} : { audit }),
   })
 }

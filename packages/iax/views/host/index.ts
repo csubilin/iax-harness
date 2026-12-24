@@ -1,6 +1,6 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream, promises as fs } from 'node:fs'
-import { extname, join, normalize, resolve, sep } from 'node:path'
+import { dirname, extname, isAbsolute, join, normalize, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
@@ -33,6 +33,7 @@ import { unsavedCount, viewRecentEditsTool, viewSelectionTool } from './tools.js
 import { drawingDomain, pdfDomain, type ViewDomain } from './domains.js'
 import { BrowserDrawingEntityQueryQueue, parseDrawingEntityQueryParameters } from './drawing-entity-query.js'
 import { VIEW_LEARNING_SOURCE, ViewBusinessReferences, workspaceHasReferences } from './business-references.ts'
+import { applyModelDataPolicy, geometryFilePolicy, MODEL_DATA_BLOCKED, type ModelDataAuditEvent } from './model-data-policy.ts'
 import { applyModelProtection } from './model-protection.ts'
 
 export { drawingDomain, pdfDomain } from './domains.js'
@@ -77,14 +78,36 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
 export interface ViewPluginConfig {
   /** Enforce the IAX provider request and model-tool policy for this profile. */
   protectModelData?: boolean
+  /** Model data policy level: standard guards geometry files; strict also limits tools, prompts, and results. */
+  modelDataPolicy?: 'standard' | 'strict'
+  /** Append-only JSONL audit log; relative paths resolve against the Session workspace. */
+  modelDataAuditFile?: string
+  /** Set false to disable the local policy audit log. */
+  modelDataAudit?: boolean
   /** Queue view notices for the next model request in an unprotected Session. */
   shareViewNotices?: boolean
   /** Maximum UTF-8 bytes of protected model context, including tool declarations. */
   maxModelContextBytes?: number
+  /** File extensions ordinary file tools must not read; defaults to the platform geometry documents. */
+  geometryExtensions?: readonly string[]
+  /** Directory paths or name fragments ordinary file tools must not read. */
+  geometryDirectories?: readonly string[]
   /** Directory holding the native editor and the modules beside it. */
   nativeBinDir?: string
   /** Directory holding the SHX fonts the native editor resolves through ACAD. */
   fontsDir?: string
+}
+
+/** Short model-facing statement of the data boundary for ordinary IAX profiles. */
+const DATA_POLICY_GUIDANCE = 'Geometry and spatial data stay on this machine. Do not read geometry documents or directories with file tools; run local analysis tools and work from their returned summaries or corpus. Keep coordinates, meshes and raw file contents out of replies.'
+
+/** Validate one optional list of non-empty path strings. */
+function optionList(value: unknown, field: string): readonly string[] | undefined {
+  if (value === undefined) return undefined
+  if (!Array.isArray(value) || value.some(entry => typeof entry !== 'string' || entry.trim().length === 0)) {
+    throw new HarnessError(`Set iax-views.${field} to an array of non-empty strings.`, 'IAX_MODEL_CONTEXT_CONFIG_INVALID')
+  }
+  return value as readonly string[]
 }
 
 interface SessionLike {
@@ -124,17 +147,33 @@ export function apply(ctx: Pick<Context, 'on' | 'effect' | 'systemPrompt' | 'too
     }) => unknown,
   ) => unknown
 }, config: ViewPluginConfig = {}): void {
-  const { protectModelData, shareViewNotices = true, maxModelContextBytes = 24 * 1024 } = config
+  const { protectModelData, shareViewNotices = true, maxModelContextBytes = 24 * 1024, modelDataAudit = true } = config
   if (protectModelData !== undefined && typeof protectModelData !== 'boolean') {
     throw new HarnessError('Set iax-views.protectModelData to true or false.', 'IAX_MODEL_CONTEXT_CONFIG_INVALID')
+  }
+  if (config.modelDataPolicy !== undefined && config.modelDataPolicy !== 'standard' && config.modelDataPolicy !== 'strict') {
+    throw new HarnessError("Set iax-views.modelDataPolicy to 'standard' or 'strict'.", 'IAX_MODEL_CONTEXT_CONFIG_INVALID')
   }
   if (typeof shareViewNotices !== 'boolean') {
     throw new HarnessError('Set iax-views.shareViewNotices to true or false.', 'IAX_MODEL_CONTEXT_CONFIG_INVALID')
   }
-  if (protectModelData === true) {
-    applyModelProtection(ctx, maxModelContextBytes)
-    ctx.provide?.('iaxModelProtection', { active: true })
+  if (typeof modelDataAudit !== 'boolean') {
+    throw new HarnessError('Set iax-views.modelDataAudit to true or false.', 'IAX_MODEL_CONTEXT_CONFIG_INVALID')
   }
+  if (config.modelDataAuditFile !== undefined && (typeof config.modelDataAuditFile !== 'string' || config.modelDataAuditFile.trim().length === 0)) {
+    throw new HarnessError('Set iax-views.modelDataAuditFile to a non-empty file path.', 'IAX_MODEL_CONTEXT_CONFIG_INVALID')
+  }
+  if (protectModelData !== undefined && config.modelDataPolicy !== undefined
+    && protectModelData !== (config.modelDataPolicy === 'strict')) {
+    throw new HarnessError('iax-views.protectModelData conflicts with iax-views.modelDataPolicy.', 'IAX_MODEL_CONTEXT_CONFIG_INVALID')
+  }
+  const level: 'standard' | 'strict' = config.modelDataPolicy ?? (protectModelData === true ? 'strict' : 'standard')
+  const geometryExtensions = optionList(config.geometryExtensions, 'geometryExtensions')
+  const geometryDirectories = optionList(config.geometryDirectories, 'geometryDirectories')
+  const filePolicy = geometryFilePolicy({
+    ...geometryExtensions === undefined ? {} : { extensions: geometryExtensions },
+    ...geometryDirectories === undefined ? {} : { directories: geometryDirectories },
+  })
 
   // The three host services every domain reads from. Injected once, not once
   // per domain: they describe the process, not a view. Each is optional because
@@ -146,6 +185,49 @@ export function apply(ctx: Pick<Context, 'on' | 'effect' | 'systemPrompt' | 'too
     return () => {
       sessions = undefined
     }
+  })
+
+  const auditDigest = (value: string): string => createHash('sha256').update(value).digest('hex').slice(0, 16)
+  const auditSink = (event: ModelDataAuditEvent): void => {
+    if (!modelDataAudit) return
+    const relative = config.modelDataAuditFile ?? '.iax/audit/model-data-policy.jsonl'
+    let target: string | undefined
+    if (isAbsolute(relative)) target = relative
+    else if (event.sessionId !== undefined) {
+      const workspace = sessions?.get(event.sessionId)?.header?.cwd
+      if (workspace !== undefined) target = join(workspace, relative)
+    }
+    if (target === undefined) return
+    const { sessionId, ...rest } = event
+    const line = JSON.stringify({
+      ...rest,
+      ...(sessionId === undefined ? {} : { session: auditDigest(sessionId) }),
+    }) + '\n'
+    const writing = fs.mkdir(dirname(target), { recursive: true })
+      .then(() => fs.appendFile(target, line, 'utf8'))
+    writing.catch(() => undefined)
+  }
+
+  // Every IAX profile sends its provider requests through the same gateway.
+  // A strict profile adds the session and result rules; an ordinary profile
+  // still keeps geometry documents out of ordinary file tools.
+  if (level === 'strict') {
+    applyModelProtection(ctx, maxModelContextBytes, filePolicy, auditSink)
+    ctx.provide?.('iaxModelProtection', { active: true })
+  } else {
+    applyModelDataPolicy(ctx, { name: level, code: MODEL_DATA_BLOCKED, files: filePolicy, audit: auditSink })
+    ctx.effect(() => ctx.systemPrompt.section({
+      name: 'iax:data-policy',
+      order: ctx.systemPrompt.getSectionOrder('DELIVERABLE_FILE_REFERENCES') + 2,
+      interpolate: false,
+      text: DATA_POLICY_GUIDANCE,
+      retirement: 'The IAX data policy guidance no longer applies.',
+    }))
+  }
+  ctx.provide?.('modelDataPolicy', {
+    level,
+    geometryExtensions: filePolicy.extensions ?? [],
+    geometryDirectories: filePolicy.directories ?? [],
   })
 
   let agents: AgentsLike | undefined
@@ -803,6 +885,10 @@ export function apply(ctx: Pick<Context, 'on' | 'effect' | 'systemPrompt' | 'too
     /** What the viewer polls: the state, as the pane can show it. */
     function statusOf(state: ViewState): Record<string, unknown> {
       return {
+        protection: {
+          level,
+          guardFiles: (filePolicy.extensions?.length ?? 0) > 0 || (filePolicy.directories?.length ?? 0) > 0,
+        },
         view: state.viewId || null,
         document: { name: state.documentName || null, address: state.address },
         instance: state.instanceId || null,

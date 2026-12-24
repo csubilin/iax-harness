@@ -311,10 +311,39 @@ export function workspace(sessionId = 'session-test') {
 export function fakeContext({ sessions, agents, tools, profileContext } = {}) {
   const context = {
     cleanups: [],
+    listeners: {},
+    guards: [],
+    systemPrompt: {
+      sections: [],
+      section(section) {
+        context.systemPrompt.sections.push(section)
+        return () => {}
+      },
+      suppressRuntimeContext() { return () => {} },
+      getSectionOrder() { return 0 },
+    },
+    on(name, listener) {
+      (context.listeners[name] ??= []).push(listener)
+      return () => {
+        const list = context.listeners[name] ?? []
+        const index = list.indexOf(listener)
+        if (index >= 0) list.splice(index, 1)
+      }
+    },
     effect(fn) {
       const dispose = fn()
       if (typeof dispose === 'function') context.cleanups.push(dispose)
       return dispose
+    },
+    tools: {
+      guard(guard) {
+        context.guards.push(guard)
+        return () => {
+          const index = context.guards.indexOf(guard)
+          if (index >= 0) context.guards.splice(index, 1)
+        }
+      },
+      register: definition => tools?.register?.(definition) ?? (() => {}),
     },
     webServer: {
       register(route) {

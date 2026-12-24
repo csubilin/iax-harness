@@ -338,3 +338,83 @@ test('the optional protection patch owns the tool allow list and preset exclusio
     assert.equal(standard.some(entry => entry?.id === id), false)
   }
 })
+
+test('the compaction auxiliary call and its checkpoint stay inside the protected policy', async () => {
+  const h = host()
+  await activate(h)
+  const instruction = {
+    role: 'user',
+    content: [{ type: 'text', text: 'You are performing a CONTEXT CHECKPOINT COMPACTION. Create a handoff summary.' }],
+  }
+  assert.equal(blocked(await outcome(h, request(h.prompt, [instruction], { purpose: 'compaction' }))), false)
+  assert.equal(blocked(await outcome(h, request(h.prompt, [], { purpose: 'compaction' }))), true)
+  assert.equal(blocked(await outcome(h, request(h.prompt, [instruction], { purpose: 'session-title' }))), true)
+  const raw = tool('{"vertices":[[1,2,3]]}', false)
+  assert.equal(blocked(await outcome(h, request(h.prompt, [raw, instruction], { purpose: 'compaction' }))), true)
+  const checkpoint = {
+    role: 'user',
+    source: { kind: 'compact-checkpoint', compactionId: 'c1' },
+    content: [{ type: 'text', text: 'This is an automatically generated checkpoint condensing an earlier span.' }],
+  }
+  assert.equal(blocked(await outcome(h, request(h.prompt, [checkpoint]))), false)
+  const imageCheckpoint = { ...checkpoint, content: [{ type: 'image', data: 'AA==' }] }
+  assert.equal(blocked(await outcome(h, request(h.prompt, [imageCheckpoint]))), true)
+})
+
+test('algorithm corpus results are accepted within the contract and raw variants stay blocked', async () => {
+  const h = host()
+  await activate(h)
+  const exchange = (name, value) => [
+    { role: 'assistant', content: [{ type: 'tool-call', id: 'call', name, arguments: '{}' }] },
+    tool(JSON.stringify(value), false),
+  ]
+  const corpus = {
+    schema: 'iax.model-corpus/1',
+    source: { kind: 'algorithm', id: 'geometry.point.distance' },
+    summary: 'Distance computed locally.',
+  }
+  const accepted = [
+    ['iam_algorithm_run', { ok: true, algorithm: 'geometry.point.distance', corpus }],
+    ['iam_algorithm_run', {
+      ok: true,
+      algorithm: 'geometry.point.distance',
+      corpus: {
+        ...corpus,
+        metrics: { value: 5, rings: { length: 10 }, nested: { ok: true } },
+        findings: [{ id: 'v', pass: true, value: 1 }, 'checked'],
+        warnings: ['w'],
+        artifacts: [{ id: 'a'.repeat(16), role: 'report' }],
+        truncated: true,
+      },
+    }],
+    ['iam_algorithm_describe', {
+      id: 'geometry.point.distance', title: 'T', summary: 'S', inputs: [], doc: '',
+      corpus: { schema: 'iax.model-corpus/1', projection: 'auto' },
+    }],
+    ['iam_algorithm_describe', {
+      id: 'geometry.point.distance', title: 'T', summary: 'S', inputs: [], doc: '',
+      corpus: { schema: 'iax.model-corpus/1', projection: { metrics: 'metrics', findings: 'verdicts' } },
+    }],
+  ]
+  for (const [name, value] of accepted) {
+    assert.equal(blocked(await outcome(h, request(h.prompt, exchange(name, value)))), false, JSON.stringify(value))
+  }
+  const refused = [
+    ['iam_algorithm_run', { ok: true, algorithm: 'x', corpus: { ...corpus, schema: 'iax.model-corpus/2' } }],
+    ['iam_algorithm_run', { ok: true, algorithm: 'x', corpus: { ...corpus, metrics: { rings: [[0, 0, 0]] } } }],
+    ['iam_algorithm_run', { ok: true, algorithm: 'x', corpus: { ...corpus, extra: 1 } }],
+    ['iam_algorithm_run', { ok: true, algorithm: 'x', corpus: { ...corpus, summary: 'x'.repeat(2001) } }],
+    ['iam_algorithm_run', { ok: true, algorithm: 'x', corpus: { schema: 'iax.model-corpus/1', summary: 's' } }],
+    ['iam_algorithm_describe', {
+      id: 'x', title: 'T', summary: 'S', inputs: [], doc: '',
+      corpus: { schema: 'iax.model-corpus/1', projection: { metrics: 'a..b' } },
+    }],
+    ['iam_algorithm_describe', {
+      id: 'x', title: 'T', summary: 'S', inputs: [], doc: '',
+      corpus: { schema: 'iax.model-corpus/1', projection: { extra: 'metrics' } },
+    }],
+  ]
+  for (const [name, value] of refused) {
+    assert.equal(blocked(await outcome(h, request(h.prompt, exchange(name, value)))), true, JSON.stringify(value))
+  }
+})

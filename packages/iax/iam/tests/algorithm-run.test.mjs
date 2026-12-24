@@ -77,6 +77,11 @@ test('a built-in invoke entry runs directly by id', { skip }, () => {
   assert.equal(value.algorithm, 'test.echo')
   assert.equal(value.algorithm_source, 'builtin')
   assert.deepEqual(value.result.value, { value: 'x' })
+  assert.equal(value.corpus.schema, 'iax.model-corpus/1')
+  assert.deepEqual(value.corpus.source, { kind: 'algorithm', id: 'test.echo' })
+  assert.equal(typeof value.corpus.summary, 'string')
+  assert.equal(value.corpus.metrics.representation, 'test')
+  assert.equal(value.corpus.metrics.value.value, 'x')
 })
 
 test('a built-in direct entry imports python_direct and runs', { skip }, () => {
@@ -122,6 +127,38 @@ test('describe uses the public catalog surface and reports versions', { skip }, 
   assert.equal(value.catalog_version, 1)
   assert.equal(value.algorithm_version, 1)
   assert.equal(value.abi_version, 1)
+  assert.deepEqual(value.corpus, { schema: 'iax.model-corpus/1', projection: 'auto' })
+})
+
+test('the corpus projector follows a manifest spec and bounds arrays and paths', { skip }, () => {
+  const script = [
+    'import importlib.util, json',
+    `spec = importlib.util.spec_from_file_location('bridge_under_test', ${JSON.stringify(bridge)})`,
+    'module = importlib.util.module_from_spec(spec)',
+    'spec.loader.exec_module(module)',
+    'corpus = module.project_corpus({'
+    + "'answers': 'done',"
+    + "'metrics': {'volume': 12.5, 'rings': [[1, 2], [3, 4]], 'nested': {'ok': True}},"
+    + "'verdicts': [{'id': 'v', 'pass': True, 'value': 1}],"
+    + "'warnings': ['w'],"
+    + "'artifacts': [{'role': 'report', 'path': 'C:/private/report.pdf', 'sha256': 'a' * 64, 'bytes': 3}]"
+    + "}, {'summary': 'answers', 'metrics': 'metrics', 'findings': 'verdicts', 'warnings': 'warnings', 'artifacts': 'artifacts'}, 'algorithm', 'user.demo')",
+    'print(json.dumps(corpus))',
+  ].join('\n')
+  const result = spawnSync(python, ['-c', script], { encoding: 'utf8' })
+  assert.equal(result.status, 0, result.stderr)
+  const corpus = JSON.parse(result.stdout)
+  assert.equal(corpus.schema, 'iax.model-corpus/1')
+  assert.deepEqual(corpus.source, { kind: 'algorithm', id: 'user.demo' })
+  assert.equal(corpus.summary, 'done')
+  assert.equal(corpus.metrics.volume, 12.5)
+  assert.deepEqual(corpus.metrics.rings, { length: 2 })
+  assert.equal(corpus.metrics.nested.ok, true)
+  assert.deepEqual(corpus.findings, [{ id: 'v', pass: true, value: 1 }])
+  assert.deepEqual(corpus.warnings, ['w'])
+  assert.deepEqual(corpus.artifacts, [{ id: 'a'.repeat(64), role: 'report', sha256: 'a'.repeat(64) }])
+  assert.equal(corpus.truncated, true)
+  assert.equal(JSON.stringify(corpus).includes('C:/private'), false)
 })
 
 test('search routes built-in entries to iam_algorithm_run', { skip }, () => {
