@@ -151,6 +151,8 @@ export function createElectronBuilderConfig(
       { from: join(iaxAlgorithms, 'iam_algorithms'), to: 'iax-algorithms/python/vendor/iam_algorithms' },
       { from: join(repositoryRoot, 'packages', 'iax', 'iam', 'mining-repository', 'python', 'vendor', 'iam'),
         to: 'iax-algorithms/python/vendor/iam' },
+      { from: join(repositoryRoot, 'packages', 'iax', 'iam', 'mining-repository', 'python', 'vendor', 'iax'),
+        to: 'iax-algorithms/python/vendor/iax' },
       { from: join(repositoryRoot, 'packages', 'iax', 'iam', 'algorithm-bridge', 'python', 'bridge.py'),
         to: 'iax-algorithms/python/bridge.py' },
       { from: join(repositoryRoot, 'packages', 'iax', 'iam', 'algorithm-bridge', 'python', 'geometry_jobs.py'),

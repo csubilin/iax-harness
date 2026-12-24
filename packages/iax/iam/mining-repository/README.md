@@ -101,7 +101,7 @@ manifest 对 service 的定义是"别的包调用它，模型不直接调它"，
 host/{index,tools,python,native}.ts  host 半边：注册工具、解析选择、spawn Python、起原生编辑器
 python/repository.py                 被 spawn 的 CLI：resolve / edit / verb / apply
 python/apply_edit.py                 写门声明式那一口的动词，由 iam.host 运行
-scripts/build.mjs                    只出 host 半边；把 iam 拷进 python/vendor
+scripts/build.mjs                    只出 host 半边；把 iam 与共享 iax 拷进 python/vendor
 ```
 
 ```sh

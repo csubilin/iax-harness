@@ -1659,6 +1659,14 @@ function publishLocked(options: PublishOptions, workspace: string): PublishResul
       join(build, 'python', 'vendor', 'iam_algorithms'), skipPythonBytecode)
     copyDirectory(join(options.iamRoot, 'iam'), join(build, 'python', 'vendor', 'iam'),
       skipPythonBytecode)
+    const sharedIax = [
+      join(options.iamRoot, 'iax'),
+      resolve(options.iamRoot, '..', '..', '..', 'Host', 'Python', 'iax'),
+    ].find(candidate => existsSync(join(candidate, '__init__.py')))
+    if (sharedIax !== undefined) {
+      copyDirectory(sharedIax, join(build, 'python', 'vendor', 'iax'),
+        skipPythonBytecode)
+    }
     copyDirectory(options.pythonDirectory, join(build, 'python-runtime'),
       skipPythonRuntimeExtras)
     mkdirSync(join(build, 'workspace'), { recursive: true })

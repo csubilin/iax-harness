@@ -92,7 +92,11 @@ function defaultPythonPath(repository: string, script: string): string[] {
   // own `sys.path`, and load-bearing for the same reason: with the vendored copy
   // first, an edit to `iam` would reach an installed copy of this plugin and
   // not the checkout it is being developed in.
-  return [join(repository, 'IAX', 'IAM', 'Host', 'Python'), join(dirname(script), 'vendor')]
+  return [
+    join(repository, 'IAX', 'Host', 'Python'),
+    join(repository, 'IAX', 'IAM', 'Host', 'Python'),
+    join(dirname(script), 'vendor'),
+  ]
 }
 
 function platformRoot(configured?: string): string {

@@ -12,6 +12,7 @@ const excludedPrefixes = [
   'vendor/',
   // Mining repository's build copies these Python bindings from the IAX source tree.
   'packages/iax/iam/mining-repository/python/vendor/iam/',
+  'packages/iax/iam/mining-repository/python/vendor/iax/',
   '.agents/notes/archived/',
 ] as const
 

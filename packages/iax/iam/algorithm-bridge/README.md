@@ -194,7 +194,7 @@ Schema 校验器依赖，也不该自带半份标准实现——一份看起来�
 
 - `IAX/IAM/Host/Python/Source/` 是 nanobind 绑定源码；CMake 从 catalog 和加载模板生成 `<build>/IAX/IAM/Host/Python/iam_algorithms/`，不维护源码运行时包。
 - `packages/iax/iam/algorithm-bridge/python/bridge.py` 是工具协议与程序执行入口，调用 `iam_algorithms`，不再维护一套算法绑定。
-- `scripts/build.mjs host` 只构建插件 host，删除旧的 `python/vendor/`。`npm pack` 的 `prepack` 临时复制已通过独立导入验证的 `iam_algorithms` 二进制包、`iam` 和 schema，`postpack` 随即清理。打出的包仍可脱离源码树运行。
+- `scripts/build.mjs host` 只构建插件 host，删除旧的 `python/vendor/`。`npm pack` 的 `prepack` 临时复制已通过独立导入验证的 `iam_algorithms` 二进制包、`iam`、共享 `iax` 和 schema，`postpack` 随即清理。打出的包仍可脱离源码树运行。
 
 开发工作区使用 CMake 生成的包；bridge 和它启动的程序导入同一构建产物。可以用 `IAM_PYTHON_PACKAGE_DIR` 指定生成包或部署包的父目录。安装打包产物后，则从包内的 `python/vendor/` 导入。两者使用 `bridge.py` 中同一份路径顺序。
 

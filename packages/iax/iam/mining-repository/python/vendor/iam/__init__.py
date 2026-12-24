@@ -39,7 +39,6 @@ from ._abi import IamError, Library, StationFrame  # noqa: F401  (re-exported)
 
 __all__ = ["load", "require", "schema", "open", "new", "stream", "open_delta", "discover_data", "Port", "Delta", "StreamWriter",
            "IamError", "LibraryMismatch",
-           "Draft", "Plot", "DraftError", "PlotError", "discover_draft", "discover_plot",
            "libraryPath", "ABI_VERSION", "SCHEMA_VERSION",
            "ExplorationData", "Finding", "ImportResult", "Repair",
            "ExportResult", "read_exploration_workbook", "check_exploration_data",
@@ -142,6 +141,39 @@ SCHEMA_VERSION = 1
 
 
 _LIBRARY_ENV = "IAM_C_LIBRARY"
+# One canonical native directory for the process. These are the same
+# variables iax.draft and the generated iam_algorithms loader read, so every
+# loader resolves the same directory regardless of import order.
+_NATIVE_ENV = ("IAM_C_LIBRARY", "IAX_DRAFT_C_LIBRARY", "IAM_DRAFT_C_LIBRARY",
+               "IAM_ALGORITHMS_LIBRARY", "IAM_NATIVE_DIR")
+_DLL_DIRECTORIES = {}
+_LIBRARIES = {}
+
+
+def _native_directory():
+    """The one native DLL directory this process should use."""
+    for variable in _NATIVE_ENV:
+        configured = os.environ.get(variable)
+        if not configured:
+            continue
+        path = Path(configured)
+        directory = path if variable == "IAM_NATIVE_DIR" or path.is_dir() else path.parent
+        if directory.is_dir():
+            return directory
+    return None
+
+
+def _register_dll_directory(directory):
+    """Adds a directory to the Windows DLL search path once, keeping the handle."""
+    if os.name != "nt":
+        return
+    resolved = str(Path(directory).resolve())
+    if resolved in _DLL_DIRECTORIES:
+        return
+    try:
+        _DLL_DIRECTORIES[resolved] = os.add_dll_directory(resolved)
+    except OSError:
+        pass
 
 
 class LibraryMismatch(RuntimeError):
@@ -215,7 +247,8 @@ def _load_library(path):
 def libraryPath(explicit=None):
     """Finds libIamC.
 
-    Resolution order: an explicit path, then ``$IAM_C_LIBRARY``, then the
+    Resolution order: an explicit path, then ``$IAM_C_LIBRARY``, then the one
+    canonical native directory named by the deployment variables, then the
     build tree this file lives in.  The build tree is searched by name rather
     than by a hard-coded directory because the library's SONAME is what a plugin
     binds to; which configuration produced it is not the caller's business.
@@ -227,6 +260,12 @@ def libraryPath(explicit=None):
     if from_env:
         _configured_library(from_env, _LIBRARY_ENV)
         return Path(from_env)
+    canonical = _native_directory()
+    if canonical is not None:
+        for pattern in ("libIamC.so*", "IamC.dll", "libIamC*.dylib"):
+            for candidate in sorted(canonical.glob(pattern)):
+                if candidate.is_file():
+                    return candidate
 
     # .../IAX/IAM/Host/Python/iam/__init__.py -> the repository root.
     package = Path(__file__).resolve()
@@ -281,12 +320,20 @@ def require(library, required_abi=ABI_VERSION, required_schema=SCHEMA_VERSION):
 
 def load(path=None, required_abi=ABI_VERSION, required_schema=SCHEMA_VERSION):
     """Loads the library, checks the version, and initializes the platform."""
-    library = _load_library(libraryPath(path))
-    require(library, required_abi, required_schema)
-    # Idempotent, and a no-op in a host that has already initialized IAX: the
-    # ABI initializes the data layer only when nobody has, and only tears down
-    # what it brought up.
-    library.call("iamStartup")
+    resolved = libraryPath(path)
+    key = str(Path(resolved).resolve())
+    library = _LIBRARIES.get(key)
+    if library is None:
+        _register_dll_directory(Path(resolved).parent)
+        library = _load_library(resolved)
+        require(library, required_abi, required_schema)
+        # Idempotent, and a no-op in a host that has already initialized IAX: the
+        # ABI initializes the data layer only when nobody has, and only tears down
+        # what it brought up.
+        library.call("iamStartup")
+        _LIBRARIES[key] = library
+    else:
+        require(library, required_abi, required_schema)
     return library
 
 
@@ -342,7 +389,3 @@ from .exploration import (  # noqa: E402
     check_exploration_data, check_exploration_file, import_exploration_data,
     export_exploration_data, read_exploration_project, read_exploration_workbook,
     repair_exploration_data, repair_exploration_file, write_exploration_workbook)
-# Native .iaxp drafting surface (formally iam.Draft; iam.Plot is the
-# compatibility name for the retired plot binding).
-from .draft import (  # noqa: E402
-    Draft, Plot, DraftError, PlotError, discover_draft, discover_plot)

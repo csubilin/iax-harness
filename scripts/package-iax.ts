@@ -64,7 +64,7 @@ function requireNativeViewers(): void {
     join(native, 'IaxDxfTool.exe'),
     join(native, 'IaxPdfTool.exe'),
     join(native, 'IaxDrawingQuery.exe'),
-    // The Python iam.Draft writer loads this ctypes binding.
+    // The shared Python iax.Draft writer loads this ctypes binding.
     join(native, 'IAXDrawingDraft.dll'),
     // The Civil adapters: route queries and project operations.
     join(native, 'IacProjectTool.exe'),
@@ -94,6 +94,8 @@ function requireIaxAlgorithms(environment: NodeJS.ProcessEnv): void {
   const algorithms = environment.IAM_PYTHON_PACKAGE_DIR
     ?? join(iax, 'build', 'CMakePlatforms', 'win-native', 'IAX', 'IAM', 'Host', 'Python')
   const mining = environment.IAM_MINING_PYTHON_DIR ?? join(iax, 'IAX', 'IAM', 'Host', 'Python')
+  const shared = environment.IAX_SHARED_PYTHON_DIR
+    ?? (existsSync(join(mining, 'iax')) ? mining : join(iax, 'IAX', 'Host', 'Python'))
   const runtime = environment.IAM_PYTHON_RUNTIME_DIR
   const python = runtime === undefined ? [] : [
     join(runtime, 'python.exe'), join(runtime, 'bin', 'python.exe'), join(runtime, 'bin', 'python3'),
@@ -105,10 +107,11 @@ function requireIaxAlgorithms(environment: NodeJS.ProcessEnv): void {
     ...runtimeProblems,
     ...existsSync(join(algorithms, 'iam_algorithms')) ? [] : [`${join(algorithms, 'iam_algorithms')} is missing`],
     ...existsSync(join(mining, 'iam')) ? [] : [`${join(mining, 'iam')} is missing`],
+    ...existsSync(join(shared, 'iax')) ? [] : [`${join(shared, 'iax')} is missing`],
   ]
   if (problems.length > 0) {
     throw new Error(`package:iax: the Windows installer ships the IAM algorithm bridge, but ${problems.join('; ')}; `
-      + 'build the IAX native target or set IAM_PYTHON_RUNTIME_DIR / IAM_PYTHON_PACKAGE_DIR / IAM_MINING_PYTHON_DIR')
+      + 'build the IAX native target or set IAM_PYTHON_RUNTIME_DIR / IAM_PYTHON_PACKAGE_DIR / IAM_MINING_PYTHON_DIR / IAX_SHARED_PYTHON_DIR')
   }
   // The staged interpreter must carry its MSYS2 runtime DLLs, not borrow them
   // from the build machine's PATH: the installed application has no MSYS2.

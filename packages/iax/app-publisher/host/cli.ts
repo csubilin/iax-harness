@@ -90,7 +90,7 @@ Optional
 
 The Python directory must be portable and must already contain the packages the
 functions import (numpy, the IAM bindings' dependencies). Only the platform's own
-iam/ and iam_algorithms/ are copied by this command.
+iax/, iam/ and iam_algorithms/ are copied by this command.
 
 The published desktop app runs functions through python/bridge.py directly; it needs no
 model endpoint, agent session or Harness installation. The Python runtime must

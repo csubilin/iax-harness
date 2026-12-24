@@ -98,6 +98,11 @@ def package_dir(domain):
 def library(domain):
     directory = package_dir(domain)
     sys.path.insert(0, str(directory))
+    root = platform_root()
+    for shared in (root / "IAX" / "Host" / "Python",
+                   Path(__file__).resolve().parents[1] / "vendor"):
+        if (shared / "iax").is_dir() and str(shared) not in sys.path:
+            sys.path.insert(0, str(shared))
     module = importlib.import_module(DOMAINS[domain]["module"])
     return module.Library()
 

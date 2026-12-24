@@ -106,6 +106,7 @@ function stageVendor() {
   for (const [source, target] of [
     [algorithms, 'iam_algorithms'],
     [resolve(platformRoot, 'IAX', 'IAM', 'Host', 'Python', 'iam'), 'iam'],
+    [resolve(platformRoot, 'IAX', 'Host', 'Python', 'iax'), 'iax'],
   ]) {
     const from = resolve(root, source)
     const to = resolve(vendorRoot, target)

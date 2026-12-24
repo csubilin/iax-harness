@@ -1,10 +1,10 @@
 """Write the platform's own drawing format, ``.iaxp``, from Python.
 
-``Draft`` is the formal Python surface over the Drawing module's C writer
+``Draft`` is the shared Python surface over the Drawing module's C writer
 (``IAXDrawingDraft``).  It composes a plot database through the Drawing entity
 model and writes it directly with ``DbMiningPlotIO::write`` -- no DXF, DWG or
-PDF intermediate and no external converter.  ``Plot`` is kept as a
-compatibility alias for the retired plot binding.
+PDF intermediate and no external converter.  IAM, IAA and IAC share this
+module.
 
 The writer stages a same-directory temporary file, reads it back to verify the
 document identity, sheet structure, layers, text styles and sources, and
@@ -21,8 +21,9 @@ import os
 from pathlib import Path
 
 __all__ = [
-    "Draft", "Plot", "DraftError", "PlotError", "library_path", "load_library",
-    "discover_draft", "discover_plot", "ABI_VERSION", "SHEET_TYPES", "ROLES",
+    "Draft", "DraftError", "LibraryMismatch",
+    "library_path", "load_library",
+    "discover_draft", "ABI_VERSION", "SHEET_TYPES", "ROLES",
     "SOURCE_KINDS", "STATUS_NAMES", "LINE_WEIGHT_DEFAULT",
 ]
 
@@ -105,8 +106,42 @@ SOURCE_KINDS = {
 }
 
 ERROR_CAPACITY = 1024
-_LIBRARY_ENV = "IAM_DRAFT_C_LIBRARY"
+_LIBRARY_ENV = "IAX_DRAFT_C_LIBRARY"
+_LEGACY_LIBRARY_ENV = "IAM_DRAFT_C_LIBRARY"
 _PLATFORM_ROOT_ENV = "IAX_PLATFORM_ROOT"
+_NATIVE_ENV = ("IAM_C_LIBRARY", _LIBRARY_ENV, _LEGACY_LIBRARY_ENV,
+               "IAM_ALGORITHMS_LIBRARY", "IAM_NATIVE_DIR")
+_DLL_DIRECTORIES = {}
+
+
+class LibraryMismatch(RuntimeError):
+    """The draft library is missing, cannot be loaded, or speaks a newer ABI."""
+
+
+def _native_directory():
+    """The one native DLL directory this process should use."""
+    for variable in _NATIVE_ENV:
+        configured = os.environ.get(variable)
+        if not configured:
+            continue
+        path = Path(configured)
+        directory = path if variable == "IAM_NATIVE_DIR" or path.is_dir() else path.parent
+        if directory.is_dir():
+            return directory
+    return None
+
+
+def _register_dll_directory(directory):
+    """Adds a directory to the Windows DLL search path once, keeping the handle."""
+    if os.name != "nt":
+        return
+    resolved = str(Path(directory).resolve())
+    if resolved in _DLL_DIRECTORIES:
+        return
+    try:
+        _DLL_DIRECTORIES[resolved] = os.add_dll_directory(resolved)
+    except OSError:
+        pass
 
 
 class DraftError(RuntimeError):
@@ -117,8 +152,6 @@ class DraftError(RuntimeError):
         self.message = message or ""
         super().__init__("%s: %s" % (STATUS_NAMES.get(status, status), self.message))
 
-
-PlotError = DraftError
 
 
 class DraftDocumentInfo(ctypes.Structure):
@@ -311,23 +344,34 @@ def _library_candidates(root):
             yield from sorted(directory.glob("libIAXDrawingDraft.so*"))
             yield from sorted(directory.glob("libIAXDrawingDraft*.dylib"))
     yield from sorted((Path(root) / "iax-native").glob("*/IAXDrawingDraft.dll"))
+    yield from sorted((Path(root) / "iax-native").glob("*/libIAXDrawingDraft.so*"))
+    yield from sorted((Path(root) / "iax-native").glob("*/libIAXDrawingDraft*.dylib"))
 
 
 def library_path(explicit=None):
     """Finds IAXDrawingDraft.
 
-    Resolution order: an explicit path, ``$IAM_DRAFT_C_LIBRARY``, the native
-    directory named by ``$IAM_NATIVE_DIR`` / ``$IAM_C_LIBRARY``, then the build
-    tree under ``$IAX_PLATFORM_ROOT`` or beside this package (including the
-    installed ``iax-native/win-x64`` payload).
+    Resolution order: an explicit path, ``$IAX_DRAFT_C_LIBRARY`` (or its legacy
+    ``$IAM_DRAFT_C_LIBRARY`` spelling), the native directory named by
+    ``$IAM_NATIVE_DIR`` / ``$IAM_C_LIBRARY``, then the build tree under
+    ``$IAX_PLATFORM_ROOT`` or beside this package (including the installed
+    ``iax-native/win-x64`` payload).
     """
     if explicit:
         _require_configured_library_file(explicit, "the path given to load_library")
         return Path(explicit)
-    from_env = os.environ.get(_LIBRARY_ENV)
-    if from_env:
-        _require_configured_library_file(from_env, _LIBRARY_ENV)
-        return Path(from_env)
+    for variable in (_LIBRARY_ENV, _LEGACY_LIBRARY_ENV):
+        from_env = os.environ.get(variable)
+        if from_env:
+            _require_configured_library_file(from_env, variable)
+            return Path(from_env)
+    canonical = _native_directory()
+    if canonical is not None:
+        for pattern in ("IAXDrawingDraft.dll", "libIAXDrawingDraft.so*",
+                        "libIAXDrawingDraft*.dylib"):
+            for candidate in sorted(canonical.glob(pattern)):
+                if candidate.is_file():
+                    return candidate
 
     candidates = []
     for variable in ("IAM_NATIVE_DIR", "IAM_C_LIBRARY"):
@@ -343,7 +387,9 @@ def library_path(explicit=None):
     if platform_root:
         roots.append(Path(platform_root))
     package = Path(__file__).resolve()
-    roots.extend([package.parents[5], package.parents[4]])
+    # .../IAX/Host/Python/iax/draft.py -> repository root; in the installed
+    # resources layout this is the directory carrying iax-native/win-x64.
+    roots.append(package.parents[4])
     for root in roots:
         candidates.extend(_library_candidates(root))
     for candidate in candidates:
@@ -355,18 +401,24 @@ def library_path(explicit=None):
         % _LIBRARY_ENV)
 
 
+_DRAFT_LIBRARIES = {}
+
+
 def load_library(path=None, required_abi=ABI_VERSION):
     resolved = library_path(path)
-    try:
-        library = DraftLibrary(resolved)
-    except OSError as error:
-        from . import LibraryMismatch
-        raise LibraryMismatch(
-            "%s is there but could not be loaded: %s.  Its dependencies must sit beside it "
-            "or be on the DLL search path." % (resolved, error)) from error
+    key = str(Path(resolved).resolve())
+    library = _DRAFT_LIBRARIES.get(key)
+    if library is None:
+        _register_dll_directory(Path(resolved).parent)
+        try:
+            library = DraftLibrary(resolved)
+        except OSError as error:
+            raise LibraryMismatch(
+                "%s is there but could not be loaded: %s.  Its dependencies must sit beside it "
+                "or be on the DLL search path." % (resolved, error)) from error
+        _DRAFT_LIBRARIES[key] = library
     abi = library.abi_version()
     if abi < required_abi:
-        from . import LibraryMismatch
         raise LibraryMismatch(
             "%s implements draft ABI %d but %d is required; rebuild the platform."
             % (resolved, abi, required_abi))
@@ -613,26 +665,26 @@ class Draft:
 
 
 _DRAFT_CAPABILITIES = (
-    ("mine.plot.new", "iam.Plot", "library=None", "Plot"),
-    ("mine.plot.document", "iam.Plot.set_document",
-     "project_id, sheet_id, revision, view_spec", "Plot"),
-    ("mine.plot.sheet", "iam.Plot.set_sheet",
-     "sheet_type, scale, projector_version, rule_catalog_id, rule_catalog_version, views", "Plot"),
-    ("mine.plot.layer", "iam.Plot.add_layer", "name, color=None, line_weight=None", "Plot"),
-    ("mine.plot.text_style", "iam.Plot.add_text_style",
+    ("iax.draft.new", "iax.Draft", "library=None", "Draft"),
+    ("iax.draft.document", "iax.Draft.set_document",
+     "project_id, sheet_id, revision, view_spec", "Draft"),
+    ("iax.draft.sheet", "iax.Draft.set_sheet",
+     "sheet_type, scale, projector_version, rule_catalog_id, rule_catalog_version, views", "Draft"),
+    ("iax.draft.layer", "iax.Draft.add_layer", "name, color=None, line_weight=None", "Draft"),
+    ("iax.draft.text_style", "iax.Draft.add_text_style",
      "name, typeface, file_name, big_font, is_shape_file, bold, italic, charset, pitch_and_family",
-     "Plot"),
-    ("mine.plot.line", "iam.Plot.add_line",
-     "start, end, layer, color, line_weight", "Plot"),
-    ("mine.plot.polyline", "iam.Plot.add_polyline",
-     "vertices, closed, elevation, layer, color, line_weight", "Plot"),
-    ("mine.plot.text", "iam.Plot.add_text",
+     "Draft"),
+    ("iax.draft.line", "iax.Draft.add_line",
+     "start, end, layer, color, line_weight", "Draft"),
+    ("iax.draft.polyline", "iax.Draft.add_polyline",
+     "vertices, closed, elevation, layer, color, line_weight", "Draft"),
+    ("iax.draft.text", "iax.Draft.add_text",
      "position, contents, height, rotation_degrees, width_factor, text_style, layer, color, line_weight",
-     "Plot"),
-    ("mine.plot.source", "iam.Plot.add_source",
+     "Draft"),
+    ("iax.draft.source", "iax.Draft.add_source",
      "handle, kind, role, element_id, geometry_id, column_id, field_id, key, rule_id, rule_version, referent",
-     "Plot"),
-    ("mine.plot.write", "iam.Plot.write", "path", "Plot"),
+     "Draft"),
+    ("iax.draft.write", "iax.Draft.write", "path", "Draft"),
 )
 
 
@@ -642,7 +694,3 @@ def discover_draft(prefix=""):
              "parameters": parameters, "receiver": receiver}
             for name, path, parameters, receiver in _DRAFT_CAPABILITIES
             if name.startswith(prefix)]
-
-
-discover_plot = discover_draft
-Plot = Draft

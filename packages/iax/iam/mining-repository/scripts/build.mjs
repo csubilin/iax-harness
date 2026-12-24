@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
@@ -78,17 +78,21 @@ function buildHost() {
     const output = ts.transpileModule(source, { compilerOptions: COMPILER_OPTIONS, fileName: entry })
     write(`lib/${relativePath.slice('host/'.length).replace(/\.ts$/, '.js')}`, output.outputText)
   }
-  // ONE vendored package, and only the one this plugin's Python imports: the
-  // binding that opens a project.  AlgorithmBridge vendors `iam_algorithms` too
-  // because it runs the algorithm catalog; this half measures nothing.
-  // The vendored copy is committed so the package builds without the IAX source tree;
-  // refresh it from the platform checkout when the Python binding changes.
+  // The project binding and the shared Drawing output binding are the only
+  // Python packages this plugin imports.  AlgorithmBridge vendors `iam_algorithms`
+  // too because it runs the algorithm catalog; this half measures nothing.
+  // The vendored copies are committed so the package builds without the IAX
+  // source tree; refresh them from the platform checkout when a binding changes.
   const platformRoot = process.env.IAX_PLATFORM_ROOT ||
     resolve(root, '..', '..', '..', '..', '..', 'IAX')
-  const pythonSource = resolve(platformRoot, 'IAX', 'IAM', 'Host', 'Python', 'iam')
-  if (existsSync(pythonSource)) {
-    cpSync(pythonSource, resolve(root, 'python', 'vendor', 'iam'),
-      { recursive: true, force: true, filter: excludesPyc })
+  for (const [source, target] of [
+    [resolve(platformRoot, 'IAX', 'IAM', 'Host', 'Python', 'iam'), 'iam'],
+    [resolve(platformRoot, 'IAX', 'Host', 'Python', 'iax'), 'iax'],
+  ]) {
+    if (!existsSync(source)) continue
+    const destination = resolve(root, 'python', 'vendor', target)
+    rmSync(destination, { recursive: true, force: true })
+    cpSync(source, destination, { recursive: true, force: true, filter: excludesPyc })
   }
   process.stdout.write(`host: ${HOST_MODULES.length} modules -> lib/\n`)
 }
