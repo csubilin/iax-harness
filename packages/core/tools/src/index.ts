@@ -103,7 +103,7 @@ interface RootSelection {
 const ON_DEMAND_LOADER_NAME = 'load_tools'
 
 /** Longest first description line shown per tool in the on-demand catalog. */
-const ON_DEMAND_SUMMARY_LENGTH = 160
+const ON_DEMAND_SUMMARY_LENGTH = 80
 
 /** Tools held out of model declarations until an Agent loads them, and their loader name. */
 interface OnDemandHold {

@@ -48,6 +48,16 @@
       - web_fetch
       - job_list
       - job_kill
+      - apply_patch
+      - edit
+      - skill
+      - job_output
+
+# Large tool results spill to files earlier in IAX sessions, so later requests
+# carry a head/tail preview and a path instead of the whole payload.
+- id: spill-policy
+  config:
+    maxInlineTokens: 4000
 
 - insert:
     - id: iax-brand
