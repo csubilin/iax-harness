@@ -5907,6 +5907,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['ToolCompositionError when the scope\'s inclusions already offer another definition with the name.'],
       },
       {
+        signature: 'onDemandTools(scope?: ScopeKey): readonly { definition: ToolDefinition; active: boolean }[]',
+        description: 'Held tools the scope\'s root offers, with whether the scope activated each.',
+        parameters: [{ name: 'scope', description: 'viewing scope (the Agent); omitted reads the unscoped view.' }],
+        returns: 'offered held tools; empty when the root does not offer the loader.',
+      },
+      {
         signature: 'include(registry: Pick<ToolRegistry, \'get\' | \'getAll\'>): () => void',
         description: 'Include another registry\'s entries in the calling scope; they reach roots as registrations do. Each query reads the source for the viewing scope. Descendant scopes inherit the entries, so their restrictions apply; the including scope\'s own restrictions do not.',
         parameters: [{ name: 'registry', description: 'source that keeps ownership of its definitions.' }],
@@ -5929,7 +5935,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'getAll(scope?: ScopeKey): readonly ToolDefinition[]',
-        description: 'List the entries of the root a scope selects, which its model steps declare: a native root lists the scope\'s registrations after shadowing and restrictions, a PTC root only its program entry.',
+        description: 'List the entries of the root a scope selects, which its model steps declare: a native root lists the scope\'s registrations after shadowing and restrictions, a PTC root only its program entry. Held on-demand tools are omitted until the scope\'s loader activates them.',
         parameters: [{ name: 'scope', description: 'the viewing scope (the agent); omitted reads the root the unscoped context selects.' }],
         returns: 'the root\'s entries.',
         throws: ['ToolRegistryUnavailableError when the scope\'s selected root is missing or unloaded.', 'ToolCompositionError when a visible name has several definitions in its deciding scope, or when the root or an included registry reads `ctx.tools`.'],
@@ -13761,12 +13767,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ToolSchema {\n    deferLoading?: true;\n    name: string;\n    description: string;\n    parameters: Record<string, unknown>;\n}',
   },
   {
+    name: 'ToolsConfig',
+    declaration: 'export interface ToolsConfig {\n    readonly mode?: never;\n    readonly maxParallelSubCalls?: never;\n    readonly onDemand?: readonly string[] | undefined;\n}',
+  },
+  {
     name: 'ToolSpec',
     declaration: 'export interface ToolSpec {\n    name: string;\n    description: string;\n    inputSchema?: Record<string, unknown>;\n}',
   },
   {
     name: 'ToolsService',
-    declaration: 'export class ToolsService extends Service implements ToolRegistry {\n    static inject;\n    static Config;\n    constructor(ctx: Context);\n    register(tool: ToolDefinition): () => void;\n    include(registry: Pick<ToolRegistry, \'get\' | \'getAll\'>): () => void;\n    restrict(filter: ToolRestriction): () => void;\n    get(name: string, scope?: ScopeKey): ToolDefinition | undefined;\n    getAll(scope?: ScopeKey): readonly ToolDefinition[];\n    setRoot(registry: ToolRegistry): () => void;\n    setHosts(registry: ToolRegistry): () => void;\n    async execute(input: ToolBatchInput): Promise<ToolBatchResult>;\n    guard(guard: ToolGuard): () => void;\n    checkGuards(exec: ToolExecution): ToolGuardDenial | undefined;\n}',
+    declaration: 'export class ToolsService extends Service implements ToolRegistry {\n    static inject;\n    static Config;\n    constructor(ctx: Context, config: ToolsConfig = {});\n    register(tool: ToolDefinition): () => void;\n    onDemandTools(scope?: ScopeKey): readonly {\n        definition: ToolDefinition;\n        active: boolean;\n    }[];\n    include(registry: Pick<ToolRegistry, \'get\' | \'getAll\'>): () => void;\n    restrict(filter: ToolRestriction): () => void;\n    get(name: string, scope?: ScopeKey): ToolDefinition | undefined;\n    getAll(scope?: ScopeKey): readonly ToolDefinition[];\n    setRoot(registry: ToolRegistry): () => void;\n    setHosts(registry: ToolRegistry): () => void;\n    async execute(input: ToolBatchInput): Promise<ToolBatchResult>;\n    guard(guard: ToolGuard): () => void;\n    checkGuards(exec: ToolExecution): ToolGuardDenial | undefined;\n}',
   },
   {
     name: 'ToolStep',

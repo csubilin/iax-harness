@@ -2,13 +2,14 @@
 import { Service } from '@deepseek-ai/cordis'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
+import type { Agent } from '@deepseek-ai/dsh-agent'
 import { AnonymousEntries, NamedEntries, ScopedLayers, scopeOf, scopeChainOf } from '@deepseek-ai/dsh-scope'
 import type { ScopeKey, ScopeLayer } from '@deepseek-ai/dsh-scope'
 import type { AssembleContext } from '@deepseek-ai/dsh-system-prompt'
 import { ToolRegistryUnavailableError } from './registry.ts'
 import type { ToolRegistry, ToolBatchInput, ToolBatchResult } from './registry.ts'
 import './events.ts'
-import { projectToolSchema } from './schema.ts'
+import { defineTool, projectToolSchema } from './schema.ts'
 import { RUN_CODE_NAME, ToolCompositionError, ToolNotFoundError } from './contracts.ts'
 import type { ToolDefinition, ToolGuidance, ToolRestriction, ToolExecution, ToolGuard, ToolGuardDenial } from './contracts.ts'
 import { assertToolDefinition, collectToolCandidates, findToolCandidate, listToolCandidates, mergeToolCandidate, resolveToolCandidate, resolveToolList } from './entries.ts'
@@ -98,6 +99,42 @@ interface RootSelection {
   registry: ToolRegistry | undefined
 }
 
+/** Model-facing loader name for tools held out of initial declarations. */
+const ON_DEMAND_LOADER_NAME = 'load_tools'
+
+/** Longest first description line shown per tool in the on-demand catalog. */
+const ON_DEMAND_SUMMARY_LENGTH = 160
+
+/** Tools held out of model declarations until an Agent loads them, and their loader name. */
+interface OnDemandHold {
+  readonly loader: string
+  readonly names: ReadonlySet<string>
+}
+
+/** Configuration accepted by {@link ToolsService}. */
+export interface ToolsConfig {
+  /** Removed. Mount a native or PTC root tool registry instead. */
+  readonly mode?: never
+  /** Moved to the PTC tool registry configuration. */
+  readonly maxParallelSubCalls?: never
+  /**
+   * Tool names held out of model declarations until the model loads them with
+   * the `load_tools` tool. Only scopes whose root registry offers the loader
+   * are affected; elsewhere the tools stay immediately available.
+   */
+  readonly onDemand?: readonly string[] | undefined
+}
+
+/** Collapse the first description line for the on-demand catalog. */
+function onDemandSummary(description: string): string {
+  const [first = ''] = description.trim().split('\n', 1)
+  const line = first.replaceAll(/\s+/g, ' ').trim()
+  const characters = Array.from(line)
+  return characters.length <= ON_DEMAND_SUMMARY_LENGTH
+    ? line
+    : `${characters.slice(0, ON_DEMAND_SUMMARY_LENGTH - 3).join('')}...`
+}
+
 class GuardLayer {
   readonly guards = new AnonymousEntries<ToolGuard>()
   isEmpty(): boolean { return this.guards.isEmpty() }
@@ -115,6 +152,7 @@ export class ToolsService extends Service implements ToolRegistry {
   static Config = z.object({
     mode: z.never().description('Removed. Mount a native or PTC root tool registry instead.'),
     maxParallelSubCalls: z.never().description('Moved to the PTC tool registry configuration.'),
+    onDemand: z.union([z.array(z.string().min(1).required()), z.const(undefined)]),
   })
 
   /** Emit `tools/change` from this service's own context, which outlives a caller that unloads. */
@@ -134,14 +172,22 @@ export class ToolsService extends Service implements ToolRegistry {
   private readonly includedRoots = new WeakSet<ToolRegistry>()
   /** Registered tools with guidance by section name; their registrations render the shared section. */
   private readonly guidanceTools = new Map<string, ToolDefinition[]>()
+  /** Tools held out of initial declarations until loaded for an Agent, or undefined. */
+  private readonly onDemand: OnDemandHold | undefined
+  /** Activated held-tool names per scope (the Agent). */
+  private readonly onDemandActive = new WeakMap<ScopeKey, Set<string>>()
   /** The registrations each scope sees, which every selected root includes. */
   private readonly registrations: ToolSource = {
     get: (name, scope) => this.registered(name, scope),
     getAll: scope => listToolCandidates(this.visible(scope)),
   }
 
-  constructor(ctx: Context) {
+  constructor(ctx: Context, config: ToolsConfig = {}) {
     super(ctx, 'tools')
+    const onDemand = config.onDemand ?? []
+    if (onDemand.length > 0) {
+      this.onDemand = { loader: ON_DEMAND_LOADER_NAME, names: new Set(onDemand) }
+    }
     ctx.systemPrompt.tools(({ scope, toolStep }) => {
       const declared = toolStep !== undefined && toolStep.agent === scope
         ? toolStep.declarations
@@ -150,6 +196,30 @@ export class ToolsService extends Service implements ToolRegistry {
         schemas: declared.map(definition => projectToolSchema(definition, false)),
         knownNames: [...new Set([...declared.map(definition => definition.name), ...this.names(scope).known])],
       }
+    })
+  }
+
+  /** Register the loader tool and its catalog when on-demand tools are configured. */
+  protected [Service.init](): void {
+    const hold = this.onDemand
+    if (hold === undefined) return
+    this.register(defineTool({
+      name: hold.loader,
+      description: 'Add on-demand tools to your tool list. The system prompt lists them under "On-demand tools".',
+      parameters: {
+        tools: { type: 'array', required: true, items: { type: 'string' }, description: 'Tool names exactly as that list shows them.' },
+      },
+      output: {
+        schema: { type: 'string' },
+        render: (_args, value) => [{ type: 'text', text: value }],
+      },
+      execute: (args, exec) => new Promise((resolve) => { resolve(this.loadOnDemand(args.tools, exec.agent)) }),
+    }))
+    this.ctx.systemPrompt.section({
+      name: 'tools:on-demand',
+      order: 3200,
+      interpolate: false,
+      text: ({ scope }) => this.onDemandCatalog(scope),
     })
   }
 
@@ -206,9 +276,122 @@ export class ToolsService extends Service implements ToolRegistry {
    * @throws ToolCompositionError when the deciding scope offers several definitions under one of the names.
    */
   private guidanceText(tools: readonly ToolDefinition[], guidance: ToolGuidance, context: AssembleContext): string {
-    const available = new Set(tools.filter(tool => this.registered(tool.name, context.scope) === tool).map(tool => tool.name))
+    const available = new Set(tools
+      .filter(tool => this.registered(tool.name, context.scope) === tool && !this.held(tool.name, context.scope))
+      .map(tool => tool.name))
     if (available.size === 0) return ''
     return typeof guidance.text === 'string' ? guidance.text : guidance.text([...available].sort())
+  }
+
+  /** List the entries a scope's root offers, before on-demand disclosure. */
+  private rootEntries(scope: ScopeKey | undefined): readonly ToolDefinition[] {
+    return this.callRoot(() => resolveToolList(this.selectRoot(scope).getAll(scope)))
+  }
+
+  /** Whether the scope's root offers the configured loader alongside the held tools. */
+  private loaderOffered(scope: ScopeKey | undefined): boolean {
+    const hold = this.onDemand
+    if (hold === undefined) return false
+    try {
+      return this.rootEntries(scope).some(tool => tool.name === hold.loader)
+    } catch (error: unknown) {
+      if (error instanceof ToolRegistryUnavailableError) return false
+      throw error
+    }
+  }
+
+  /** Activated held-tool names for a scope. */
+  private activeOnDemand(scope: ScopeKey | undefined): ReadonlySet<string> | undefined {
+    return scope === undefined ? undefined : this.onDemandActive.get(scope)
+  }
+
+  /** Whether one held tool is currently hidden from the scope's model declarations. */
+  private held(name: string, scope: ScopeKey | undefined): boolean {
+    const hold = this.onDemand
+    if (hold === undefined || !hold.names.has(name)) return false
+    if (this.activeOnDemand(scope)?.has(name) === true) return false
+    return this.loaderOffered(scope)
+  }
+
+  /** Render the catalog of held tools offered to the viewing scope, or empty text. */
+  private onDemandCatalog(scope: ScopeKey | undefined): string {
+    const hold = this.onDemand
+    if (hold === undefined) return ''
+    let entries: readonly ToolDefinition[]
+    try {
+      entries = this.rootEntries(scope)
+    } catch (error: unknown) {
+      if (error instanceof ToolRegistryUnavailableError) return ''
+      throw error
+    }
+    if (!entries.some(tool => tool.name === hold.loader)) return ''
+    const listed = entries
+      .filter(tool => hold.names.has(tool.name))
+      .sort((a, b) => a.name < b.name ? -1 : 1)
+      .map((tool) => {
+        const summary = onDemandSummary(tool.description)
+        return summary.length === 0 ? `- ${tool.name}` : `- ${tool.name}: ${summary}`
+      })
+    if (listed.length === 0) return ''
+    return [
+      '### On-demand tools',
+      `These tools are not in your tool list. Before calling one, load it with ${hold.loader}.`,
+      listed.join('\n'),
+    ].join('\n\n')
+  }
+
+  /** Validate requested names and activate them for one Agent. */
+  private loadOnDemand(requested: readonly string[], agent: Agent | undefined): string {
+    const hold = this.onDemand
+    if (hold === undefined) throw new Error(`${ON_DEMAND_LOADER_NAME} is unavailable`)
+    if (agent === undefined) throw new Error(`${hold.loader} requires an agent`)
+    if (requested.length === 0) throw new Error(`${hold.loader} requires at least one tool name`)
+    const offered = new Set(this.onDemandTools(agent).map(entry => entry.definition.name))
+    const unknown = [...new Set(requested)].filter(name => !offered.has(name))
+    if (unknown.length > 0) {
+      throw new Error(`on-demand tools do not include ${unknown.map(name => JSON.stringify(name)).join(', ')}; use names from the on-demand tool list`)
+    }
+    let active = this.onDemandActive.get(agent)
+    if (active === undefined) {
+      active = new Set()
+      this.onDemandActive.set(agent, active)
+    }
+    const loaded: string[] = []
+    const already: string[] = []
+    for (const name of new Set(requested)) {
+      if (active.has(name)) already.push(name)
+      else {
+        active.add(name)
+        loaded.push(name)
+      }
+    }
+    if (loaded.length > 0) this.notifyChange()
+    return [
+      ...loaded.length > 0 ? [`Loaded: ${loaded.join(', ')}.`] : [],
+      ...already.length > 0 ? [`Already loaded: ${already.join(', ')}.`] : [],
+    ].join('\n')
+  }
+
+  /**
+   * Held tools the scope's root offers, with whether the scope activated each.
+   * @param scope - viewing scope (the Agent); omitted reads the unscoped view.
+   * @returns offered held tools; empty when the root does not offer the loader.
+   */
+  onDemandTools(scope?: ScopeKey): readonly { definition: ToolDefinition; active: boolean }[] {
+    const hold = this.onDemand
+    if (hold === undefined) return []
+    let entries: readonly ToolDefinition[]
+    try {
+      entries = this.rootEntries(scope)
+    } catch (error: unknown) {
+      if (error instanceof ToolRegistryUnavailableError) return []
+      throw error
+    }
+    if (!entries.some(tool => tool.name === hold.loader)) return []
+    const active = this.activeOnDemand(scope)
+    return entries
+      .filter(tool => hold.names.has(tool.name))
+      .map(definition => ({ definition, active: active?.has(definition.name) === true }))
   }
 
   /**
@@ -371,13 +554,16 @@ export class ToolsService extends Service implements ToolRegistry {
    * or an included registry reads `ctx.tools`.
    */
   get(name: string, scope?: ScopeKey): ToolDefinition | undefined {
-    return this.callRoot(() => this.selectRoot(scope).get(name, scope))
+    const definition = this.callRoot(() => this.selectRoot(scope).get(name, scope))
+    if (definition === undefined || name === this.onDemand?.loader) return definition
+    return this.held(name, scope) ? undefined : definition
   }
 
   /**
    * List the entries of the root a scope selects, which its model steps
    * declare: a native root lists the scope's registrations after shadowing and
-   * restrictions, a PTC root only its program entry.
+   * restrictions, a PTC root only its program entry. Held on-demand tools are
+   * omitted until the scope's loader activates them.
    * @param scope - the viewing scope (the agent); omitted reads the root the unscoped context selects.
    * @returns the root's entries.
    * @throws ToolRegistryUnavailableError when the scope's selected root is missing or unloaded.
@@ -385,7 +571,11 @@ export class ToolsService extends Service implements ToolRegistry {
    * when the root or an included registry reads `ctx.tools`.
    */
   getAll(scope?: ScopeKey): readonly ToolDefinition[] {
-    return this.callRoot(() => resolveToolList(this.selectRoot(scope).getAll(scope)))
+    const entries = this.rootEntries(scope)
+    const hold = this.onDemand
+    if (hold === undefined || !entries.some(tool => tool.name === hold.loader)) return entries
+    const active = this.activeOnDemand(scope)
+    return entries.filter(tool => !hold.names.has(tool.name) || active?.has(tool.name) === true)
   }
 
   /**

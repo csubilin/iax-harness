@@ -23,6 +23,32 @@
 - id: session-title-llm
   disabled: true
 
+# Tools IAX sessions rarely call stay out of the initial tool list and load on
+# demand through the built-in load_tools tool: the model sees only the compact
+# catalog until it actually needs one.
+- id: tools
+  config:
+    onDemand:
+      - export_pdf
+      - export_report
+      - export_mine
+      - import_drawing
+      - import_mine
+      - describe_drawing
+      - subagent
+      - subagent_fork
+      - list_agents
+      - send_message
+      - wait_agent
+      - create_goal
+      - get_goal
+      - update_goal
+      - todo_write
+      - web_search
+      - web_fetch
+      - job_list
+      - job_kill
+
 - insert:
     - id: iax-brand
       name: '@deepseek-ai/iax-brand'

@@ -893,6 +893,13 @@ Source: [`packages/experimental/exec-host-policy/src/service.ts`](../../packages
 register(tool: ToolDefinition): () => void
 
 /**
+ * Held tools the scope's root offers, with whether the scope activated each.
+ * @param scope - viewing scope (the Agent); omitted reads the unscoped view.
+ * @returns offered held tools; empty when the root does not offer the loader.
+ */
+onDemandTools(scope?: ScopeKey): readonly { definition: ToolDefinition; active: boolean }[]
+
+/**
  * Include another registry's entries in the calling scope; they reach roots
  * as registrations do. Each query reads the source for the viewing scope.
  * Descendant scopes inherit the entries, so their restrictions apply; the
@@ -932,7 +939,8 @@ get(name: string, scope?: ScopeKey): ToolDefinition | undefined
 /**
  * List the entries of the root a scope selects, which its model steps
  * declare: a native root lists the scope's registrations after shadowing and
- * restrictions, a PTC root only its program entry.
+ * restrictions, a PTC root only its program entry. Held on-demand tools are
+ * omitted until the scope's loader activates them.
  * @param scope - the viewing scope (the agent); omitted reads the root the unscoped context selects.
  * @returns the root's entries.
  * @throws ToolRegistryUnavailableError when the scope's selected root is missing or unloaded.
