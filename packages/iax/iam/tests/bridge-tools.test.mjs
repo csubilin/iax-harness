@@ -38,7 +38,7 @@ function mount(config = {}, workingDirectory, modelDataPolicy = false) {
       fn(workingDirectory === undefined ? {} : { workingDirectory }),
     ...(modelDataPolicy
       ? {
-          get: name => name === 'modelDataPolicy' ? { level: 'standard' }
+          get: name => name === 'modelDataPolicy' ? { level: 'standard', resolveFile: async (_id, path) => join(config.workspace, path) }
             : name === 'iaxModelProtection' && modelDataPolicy === 'strict' ? { active: true } : undefined,
         }
       : {}),
@@ -125,13 +125,19 @@ describe('the plugin as a bundle', () => {
     assert.equal(typeof apply, 'function')
   })
 
-  test('the discovery plugin alone registers only its five tools', () => {
+  test('the discovery plugin alone registers only its eleven tools', () => {
     const tools = mountOnly(apply)
     assert.deepEqual([...tools.registered.keys()].sort(), [
+      'iam_acceptance_check',
       'iam_algorithm_describe',
       'iam_algorithm_run',
       'iam_algorithm_search',
+      'iam_block_model_query',
+      'iam_drillhole_query',
+      'iam_geometry_measure',
       'iam_mine_describe',
+      'iam_project_query',
+      'iam_result_query',
       'iax_geometry_run',
     ])
   })
@@ -146,14 +152,20 @@ describe('the plugin as a bundle', () => {
     ])
   })
 
-  test('the bridge and runtime together register nine tools, and every name is distinct', () => {
+  test('the bridge and runtime together register fifteen tools, and every name is distinct', () => {
     const tools = mount()
     assert.deepEqual([...tools.registered.keys()].sort(), [
+      'iam_acceptance_check',
       'iam_algorithm_describe',
       'iam_algorithm_run',
       'iam_algorithm_search',
+      'iam_block_model_query',
+      'iam_drillhole_query',
+      'iam_geometry_measure',
       'iam_mine_describe',
       'iam_program_run',
+      'iam_project_query',
+      'iam_result_query',
       'iam_workflow_freeze',
       'iam_workflow_list',
       'iam_workflow_run',
@@ -1975,6 +1987,8 @@ describe('a run records the files it produced', () => {
     assert.equal(entry.id, ran.json.record.id)
     assert.equal(entry.ok, true)
     assert.match(entry.source_sha256, /^[0-9a-f]{64}$/)
+    assert.match(readFileSync(join(ran.json.record.directory, 'stdout.txt'), 'utf8'), /^ledger\r?\n$/)
+    assert.equal(readFileSync(join(ran.json.record.directory, 'stderr.txt'), 'utf8'), '')
   })
 
   test('a written file is listed with its size, mtime and a matching hash', async () => {
@@ -2116,7 +2130,7 @@ describe('corpus-first geometry tools in a policy profile', () => {
       ok: true, algorithm: 'test.alg', algorithm_source: 'builtin', corpus: corpus('algorithm', 'test.alg'),
     })
 
-    const mine = await call(tools, 'iam_mine_describe', { project: 'C:/private/mine.iam' })
+    const mine = await call(tools, 'iam_mine_describe', { project: 'mine.iam' }, { id: 'S' })
     assert.deepEqual(mine.json, { ok: true, corpus: corpus('tool', 'iam_mine_describe') })
 
     const success = await call(tools, 'iam_program_run', { code: 'print(1)', workspace })
@@ -2151,12 +2165,12 @@ describe('corpus-first geometry tools in a policy profile', () => {
     })
 
     const workflowRefused = await call(tools, 'iam_workflow_run', { name: 'refuse', workspace })
-    assert.deepEqual(workflowRefused.json, { ok: false, workflow: 'refuse', refused: 'workflow refused' })
+    assert.deepEqual(workflowRefused.json, { ok: false, workflow: 'refuse', refused: 'The workflow could not complete. Check its inputs and local execution details.' })
 
     const workflowFailed = await call(tools, 'iam_workflow_run', { name: 'explode', workspace })
     assert.deepEqual(workflowFailed.json, {
       ok: false, workflow: 'explode',
-      refused: 'the workflow failed during execution; its diagnostics stay local.',
+      refused: 'The workflow could not complete. Check its inputs and local execution details.',
     })
   })
 
@@ -2165,7 +2179,7 @@ describe('corpus-first geometry tools in a policy profile', () => {
     const fake = join(workspace, 'fake-bridge.py')
     writeFileSync(fake, BRIDGE)
     const tools = mount({ bridge: fake, workspace }, undefined, 'strict')
-    const mine = await call(tools, 'iam_mine_describe', { project: 'large.iam' })
+    const mine = await call(tools, 'iam_mine_describe', { project: 'large.iam' }, { id: 'S' })
     assert.equal(mine.json.ok, true)
     assert.equal(mine.json.corpus.truncated, true)
     assert.equal(mine.json.corpus.findings, undefined)

@@ -11,7 +11,7 @@
 | `/iax-geometry contour-reconstruction` | `.iax/geometry-jobs/contour-reconstruction.json` | `input_path` 与 `section_groups` 描述 IAM 或 IAMH 文件及剖面。也可填写 `sections`、`coordinate_frame`、`length_unit`、`unit_to_meters`。可选 `method` 为 `ordinary` 或 `variational`，`quality_profile` 为 `balanced` 或 `strict`。 |
 | `/iax-geometry mesh-check` | `.iax/geometry-jobs/mesh-check.json` | `meshes` 为通过 IAM `Mesh.save()` 保存的文件路径列表，每批最多 128 个。 |
 
-每次运行在工作区暂存结果，再发布 `.iax/geometry-results/<运行编号>/report.json`。轮廓重建成功时，报告与通过原生回读验证的 `model.iam`、保留运行诊断的 `native-report.json` 一同发布。主报告通过相对路径链接这两个文件。重建失败时，已发布的目录包含失败报告。网格检查逐个判断网格是否为闭合流形、是否包含三角形、是否存在退化三角形。`findings` 表示检查完成但发现问题，`partial` 表示部分网格未能检查。模型调用 `iax_geometry_run` 时只接收状态和运行编号。通过命令打开报告所在目录即可查看详情。
+每次运行在工作区暂存结果，再发布 `.iax/geometry-results/<运行编号>/report.json`。轮廓重建成功时，报告与通过原生回读验证的 `model.iam`、保留运行诊断的 `native-report.json` 一同发布。主报告通过相对路径链接这两个文件。重建失败时，已发布的目录包含失败报告。网格检查逐个判断网格是否为闭合流形、是否包含三角形、是否存在退化三角形。`findings` 表示检查完成但发现问题，`partial` 表示部分网格未能检查。模型调用 `iax_geometry_run` 时获得状态、运行编号和固定的网格问题类别。通过命令打开报告所在目录即可查看对象级详情。
 
 一个 host-only `tool` 插件。它把 `IAX/IAM/Algorithms` 的算法目录交给模型，并按 id
 运行内置或工作区算法。生成程序的执行、workflow 的 list/run/freeze 由同目录的
@@ -22,13 +22,7 @@ Python half 的执行能力，那些工具属于 runtime 包。
 
 ## 受保护模式
 
-`iax-views` 启用 `protectModelData` 时提供 `iaxModelProtection` 标记，`iam_algorithm_search`、`iam_algorithm_describe` 与 `iam_algorithm_run` 在该配置下只服务内置算法并返回有界摘要：
-
-- 工具描述与参数 schema 使用紧凑版本。
-- `search` 返回最多 5 条 `{id, brief}` 与总数；空查询只返回操作数与条目数。
-- `describe` 返回 id、标题、摘要、精简后的输入声明和截断的 `doc`，总长不超过 3 KiB。
-- `run` 丢弃工作区与原生对象算法；结果中的数组替换为 `{length}`，长字符串与嵌套被截断，总长不超过 2 KiB；缺失输入保留精简后的 `needs_input` 问题。
-- 输出结构由 `iax-views` 的数据保护校验器按工具名验证，数组与超长文本无法进入受保护会话历史。
+受保护配置只通过 `iax_geometry_run` 执行固定的本地任务。`iam_algorithm_search` 和 `iam_algorithm_describe` 提供内置目录的有界说明。普通 IAX 会话可运行通用算法及工作流。其模型语料保留指定计数和集合总数，程序诊断细节保存在本地结果中。
 
 Harness 的[功能插件](../../frozen-functions/README.zh.md)共享本包的 Python 运行器和取消协议。`workflow-run --published-function --directory <store> --name <name>` 只读取该名称的发布目录，并执行源代码检查、输入验证和隔离运行。
 
@@ -40,6 +34,34 @@ Harness 的[功能插件](../../frozen-functions/README.zh.md)共享本包的 Py
 | `iam_algorithm_describe` | 同上 | 取选中那一条的完整契约：输入、前置条件、限制、结果 schema；未知 id 返回 `{ok:false, refused}` |
 | `iam_algorithm_run` | 内置或工作区算法 | 按 id 运行：内置算法在 Python 进程内直接调用，工作区算法在受限执行器中运行；缺必填输入返回 `needs_input` |
 | `iam_mine_describe` | 一个 `.iam` / `.iamh` | 列出坐标系、语义元素与名字、几何引用、面的三角形数、块段模型与它的列 |
+
+## 项目查询、对象测量与结果下钻
+
+普通 IAX 会话通过三个按需加载工具把项目对象变成可迭代的有界语料：
+
+| 工具 | 做什么 |
+|---|---|
+| `iam_project_query` | `mode=overview` 返回坐标系/元数据、对象计数与字段；`mode=elements` 按类型、名称、metadata、字段值、包围盒或球体筛选对象并分页返回稳定 ID；`mode=profile` 对指定字段（含块段模型列）计算数值分位数/直方图或文本取值统计。 |
+| `iam_geometry_measure` | `operation=distance` 用精确几何图元与包围盒树计算两个对象（点/折线/线集/网络/三角面/网格面及 feature 引用）的最小距离和相交标记；`operation=surface-difference` 对两张三角面或网格高度面在 XY 重叠区做垂直采样，返回挖方/填方/净体积、厚度分位数、覆盖率和 `approximate` 质量标记。 |
+| `iam_result_query` | 按结果 ID 查询本地 `.iax/results/<id>.json`：对记录做子串/字段条件过滤、排序、分页、`group_by` 与 `aggregate_field` 统计，避免重跑算法或把全量数据送回模型。 |
+
+这三个工具的结果均为 `iax.model-corpus/1`，并在 `context` 中携带算法名、参数摘要、坐标参考/单位、覆盖度、质量标记和 `result_id`（同时出现在 `artifacts` 中）。`result_id` 可继续交给 `iam_result_query` 下钻；原始坐标和对象几何只留在本地。工具默认在 IAX bundle 中按需加载。
+
+P1 追加能力同样以按需工具提供：
+
+| 工具 | 做什么 |
+|---|---|
+| `iam_block_model_query` | `operation=aggregate` 按字段过滤并分组块段单元，返回单元数、体积、可选密度吨位/金属量、字段均值/分位数、可选直方图与 top-K 单元（支持 bbox/sphere 过滤单元中心）；`operation=diff` 对比两个项目修订中布局一致的块的逐单元字段差量与变化单元数。 |
+| `iam_drillhole_query` | `mode=summary` 汇总孔/样品/岩性区间；`mode=qa` 检查重叠、间隙、非法区间、超出轨迹、重复样号、缺失品位及轨迹/区间偏差；`mode=intervals` 按孔、类型、深度、品位区间或岩性过滤；`mode=composite` 按长度加权生成综合样并支持岩性域与截止品位。 |
+| `iam_geometry_measure` 新操作 | `clearance` 汇总目标对象与候选对象的最小间距/相交/最近距离；`section-summary` 求网格或表面与平面的交线长度、闭环数与面积；`corridor-summary` 汇总中心线长度、截面面积、估算体积及可选障碍物最小净空/冲突采样比例。 |
+| `iam_drawing_stats`（import 插件） | 通过原生 `IaxDrawingQuery` 分页扫描 `.iaxp`，按类别/图层/图块/文字统计数量与线长/闭合面积，或按实体句柄签名对两张图纸做新增/删除/修改差异摘要；结果均为有界语料。 |
+
+P2 追加能力：
+
+- **点集配准**：`iam_geometry_measure` 的 `registration` 操作支持 `ordered` 与 `icp` 对应、`rigid`/`similarity` 变换，返回配准尺度、旋转角、平移量、RMSE、最大残差与收敛信息；IAX 原生包提供 C++ `register_points` 核时优先调用，缺少原生实现时使用等价的 Python 回退。
+- **容差敏感性分析**：`iam_geometry_measure` 的 `sensitivity` 操作对 `surface-difference` 的 `resolution`/`tolerance`、`section-summary` 的 `tolerance`、`corridor-summary` 的 `step`/`tolerance` 做多值扫描，输出版本化相对波动、敏感标记与每次运行的指标记录。
+- **增量缓存**：分析工具按项目 ID、revision、文件状态、工具与参数计算键，在工作区 `.iax/cache/` 缓存有界结果；命中时在 `context.cache` 返回 `{hit:true,key}`，项目或参数变化自动失效，缓存最多保留 200 个结果文件。
+- **工程规则库与验收模板**：`iam_acceptance_check` 支持内置模板 `roadway-corridor`（净空/冲突/坡度）、`equipment-clearance`、`block-model-volume`、`surface-difference`、`drillhole-qa`，并可通过工作区 `.iax/rules/engineering-rules.json` 覆盖规则阈值、通过 `.iax/acceptance/templates.json` 添加或覆盖模板；`template="list"` 可枚举模板。每个规则返回 `pass` 与实际/期望值，整体输出 `passed_all` 等指标。
 
 `iam_program_run`、`iam_workflow_list`、`iam_workflow_run` 与 `iam_workflow_freeze`
 在 [`iam-algorithm-runtime`](../algorithm-runtime/README.md)；不安装它，profile 就没有

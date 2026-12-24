@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.3.0-rc.4/iax-protected-model/guide.md
 /:
-  en: 5694c6aaac972c04
-  zh: 83ac626943cbc992
+  en: 17b3721697c64ff4
+  zh: ab289b9890e01f03
 /iax-model-data-protection:
   en: 5b106294cb55b44c
   zh: fc3eb9a9446855c7
 /iax-model-data-protection/change:
-  en: f62895cdfdf44c8e
-  zh: 89cad443dff49702
+  en: 5aa946b1ed5123ac
+  zh: 69752bfa3cbfbdbf
 /iax-model-data-protection/migration:
-  en: 26930e969e9e160a
-  zh: b30474bade4a1406
+  en: a67ebeb1de3304f8
+  zh: 3a1afef0230adb67

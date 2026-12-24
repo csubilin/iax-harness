@@ -80,8 +80,7 @@ test('a built-in invoke entry runs directly by id', { skip }, () => {
   assert.equal(value.corpus.schema, 'iax.model-corpus/1')
   assert.deepEqual(value.corpus.source, { kind: 'algorithm', id: 'test.echo' })
   assert.equal(typeof value.corpus.summary, 'string')
-  assert.equal(value.corpus.metrics.representation, 'test')
-  assert.equal(value.corpus.metrics.value.value, 'x')
+  assert.equal(value.corpus.metrics, undefined)
 })
 
 test('a built-in direct entry imports python_direct and runs', { skip }, () => {
@@ -130,7 +129,7 @@ test('describe uses the public catalog surface and reports versions', { skip }, 
   assert.deepEqual(value.corpus, { schema: 'iax.model-corpus/1', projection: 'auto' })
 })
 
-test('the corpus projector follows a manifest spec and bounds arrays and paths', { skip }, () => {
+test('the corpus projector exports designated counts and omits local values and paths', { skip }, () => {
   const script = [
     'import importlib.util, json',
     `spec = importlib.util.spec_from_file_location('bridge_under_test', ${JSON.stringify(bridge)})`,
@@ -138,7 +137,7 @@ test('the corpus projector follows a manifest spec and bounds arrays and paths',
     'spec.loader.exec_module(module)',
     'corpus = module.project_corpus({'
     + "'answers': 'done',"
-    + "'metrics': {'volume': 12.5, 'rings': [[1, 2], [3, 4]], 'nested': {'ok': True}},"
+    + "'metrics': {'row_count': 2, 'volume': 12.5, 'point': {'x': 12.345, 'y': 67.89}, 'relation': 'adjacent to B'},"
     + "'verdicts': [{'id': 'v', 'pass': True, 'value': 1}],"
     + "'warnings': ['w'],"
     + "'artifacts': [{'role': 'report', 'path': 'C:/private/report.pdf', 'sha256': 'a' * 64, 'bytes': 3}]"
@@ -150,15 +149,12 @@ test('the corpus projector follows a manifest spec and bounds arrays and paths',
   const corpus = JSON.parse(result.stdout)
   assert.equal(corpus.schema, 'iax.model-corpus/1')
   assert.deepEqual(corpus.source, { kind: 'algorithm', id: 'user.demo' })
-  assert.equal(corpus.summary, 'done')
-  assert.equal(corpus.metrics.volume, 12.5)
-  assert.deepEqual(corpus.metrics.rings, { length: 2 })
-  assert.equal(corpus.metrics.nested.ok, true)
-  assert.deepEqual(corpus.findings, [{ id: 'v', pass: true, value: 1 }])
-  assert.deepEqual(corpus.warnings, ['w'])
-  assert.deepEqual(corpus.artifacts, [{ id: 'a'.repeat(64), role: 'report', sha256: 'a'.repeat(64) }])
-  assert.equal(corpus.truncated, true)
-  assert.equal(JSON.stringify(corpus).includes('C:/private'), false)
+  assert.equal(corpus.summary, 'The local operation completed. See its local results for details.')
+  assert.deepEqual(corpus.metrics, { row_count: 2, finding_count: 1, warning_count: 1, artifact_count: 1 })
+  assert.equal(corpus.findings, undefined)
+  assert.equal(corpus.warnings, undefined)
+  assert.equal(corpus.artifacts, undefined)
+  assert.doesNotMatch(JSON.stringify(corpus), /C:\/private|67\.89|adjacent/u)
 })
 
 test('mine and program corpus projections drop geometry and bound findings', { skip }, () => {
@@ -181,19 +177,19 @@ test('mine and program corpus projections drop geometry and bound findings', { s
   assert.equal(value.mine.metrics.feature_count, 60)
   assert.deepEqual(value.mine.metrics.counts, { surfaces: 3 })
   assert.equal(value.mine.findings.length, 50)
-  assert.equal(value.mine.findings[0], ('f0 (id 0): ' + 'm'.repeat(600) + ' [mesh: 10 vertices, 20 triangles]').slice(0, 500))
+  assert.equal(value.mine.findings[0], 'f0 (id 0) [mesh: 10 vertices, 20 triangles]')
   assert.equal(value.mine.truncated, true)
   assert.equal(JSON.stringify(value.mine).includes('C:/private'), false)
   assert.equal(JSON.stringify(value.mine).includes('origin'), false)
   assert.equal(JSON.stringify(value.mine).includes('geometry_ids'), false)
   assert.deepEqual(value.ok.source, { kind: 'program', id: 'iam_program_run' })
-  assert.deepEqual(value.ok.metrics, { value: 2, rings: { length: 2 } })
+  assert.equal(value.ok.metrics, undefined)
   assert.equal(JSON.stringify(value.ok).includes('C:/private'), false)
   assert.equal(value.text.metrics, undefined)
   assert.equal(JSON.stringify(value.text).includes('C:/private'), false)
   assert.equal(value.text.warnings.length, 1)
   assert.equal(value.failed.metrics.exit_code, 3)
-  assert.deepEqual(value.failed.warnings, ['local failure'])
+  assert.deepEqual(value.failed.warnings, ['The program reported a diagnostic. Check the local run record if available.'])
 })
 
 test('search routes built-in entries to iam_algorithm_run', { skip }, () => {

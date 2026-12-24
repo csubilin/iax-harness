@@ -151,7 +151,19 @@ def run_in_directory(root, output, operation, library_factory):
         else:
             status = "complete" if all(row["passed"] for row in rows) else "findings"
         write_report(output, {"status": status, "meshes": rows})
-        return {"status": status}
+        issues = set()
+        for row in rows:
+            diagnostics = row.get("diagnostics")
+            if diagnostics is None:
+                issues.add("inspection_failed")
+                continue
+            if not diagnostics["closed_manifold"]:
+                issues.add("non_manifold")
+            if diagnostics["triangle_count"] == 0:
+                issues.add("empty_mesh")
+            if diagnostics["degenerate_triangle_count"] > 0:
+                issues.add("degenerate_triangles")
+        return {"status": status, "issues": sorted(issues)}
     except Exception as error:
         write_report(output, {"status": "failed", "message": str(error)})
         return {"status": "failed"}

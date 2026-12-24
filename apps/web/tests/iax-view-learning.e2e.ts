@@ -204,8 +204,8 @@ it.skipIf(MODE === 'record')('learns recent drawing operations through the Web p
     expect(await find({ operation: 'move' })).toMatchObject({ isError: false, value: { matches: [] } })
     expect(await find({ query: LOCAL_VALUE })).toMatchObject({ isError: true })
     expect([...new Set(adapter.requests.flatMap(request => request.tools?.map(tool => tool.name) ?? []))].sort()).toEqual([
-      'iam_algorithm_describe', 'iam_algorithm_run', 'iam_algorithm_search', 'iam_mine_describe',
-      'iax_geometry_run', 'iax_view_find_business_references', 'iax_view_save_business_reference',
+      'iam_algorithm_describe', 'iam_algorithm_search',
+      'iax_drawing_query', 'iax_geometry_run', 'iax_view_find_business_references', 'iax_view_save_business_reference',
     ])
     const learningRequest = adapter.requests.find(request => request.messages.some(message =>
       message.role === 'user' && String(message.source?.kind) === 'iax-view-learning'))
@@ -229,6 +229,123 @@ it.skipIf(MODE === 'record')('learns recent drawing operations through the Web p
     await compareOrRefreshGolden(EXPECTED, `## Preview\n\n${aria}\n\n## Logged learning request\n\n${instructions}\n\n## Assistant response\n\n${DONE}`, MODE)
   } finally {
     try { await browser?.close() } finally { await scaffold.close() }
+  }
+}, 120_000)
+
+it.skipIf(MODE === 'record')('queries two drawing pages and compacts protected history through the Web Host', async () => {
+  const scaffold = await launchWebScaffold({
+    profile: { hmr: false, packages: IAX_PACKAGES },
+    extraOverlayPath: join(REPO_ROOT, 'packages/bundle/iax/model-protection.patch.yml'),
+  })
+  const sessionId = brandString<SessionId>('iax-protected-drawing')
+  const requests: GenerateOptions[] = []
+  const model = { provider: PROVIDER, model: 'scripted' }
+  const name = 'iax_drawing_query'
+  const queryPath = '/iam-drawingview/drawing/query'
+  const localCursor = 'IAX_PRIVATE_NATIVE_CURSOR'
+  let pagesSeen = 0
+  let querying = true
+
+  class DrawingAdapter extends LlmAdapter {
+    override async resolveModel(provider: string, id: string) {
+      return { provider, id, name: id, context: { contextWindow: 128_000 } }
+    }
+
+    override async *stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
+      requests.push(options)
+      const result = options.messages.findLast(message => message.role === 'tool')
+      let args: { source: string } | { cursor: string } | undefined
+      if (options.purpose !== 'compaction' && querying) {
+        if (result === undefined) args = { source: 'selection' }
+        else {
+          expect(result.content[0]?.type).toBe('text')
+          const text = result.content[0]?.type === 'text' ? result.content[0].text : ''
+          const facts = JSON.parse(text) as { count: number; categories: Record<string, number>; cursor?: string }
+          expect(facts).toMatchObject({ count: 1, categories: { line: 1 } })
+          pagesSeen++
+          if (facts.cursor !== undefined) args = { cursor: facts.cursor }
+        }
+      }
+      if (args !== undefined) {
+        const id = brandString<ToolCallId>(`drawing-page-${pagesSeen}`)
+        const argumentsText = JSON.stringify(args)
+        yield { type: 'block-start', index: 0, blockType: 'tool-call' }
+        yield { type: 'tool-call-delta', index: 0, id, name, argumentsDelta: argumentsText }
+        yield { type: 'block-end', index: 0, block: { type: 'tool-call', id, name, arguments: argumentsText } }
+        yield { type: 'finish', reason: { kind: 'tool-calls' } }
+        return
+      }
+      const text = options.purpose === 'compaction' ? 'Inspected two drawing pages.' : 'Finished the drawing task.'
+      yield { type: 'block-start', index: 0, blockType: 'text' }
+      yield { type: 'text-delta', index: 0, text }
+      yield { type: 'block-end', index: 0, block: { type: 'text', text } }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    }
+  }
+
+  try {
+    scaffold.ctx.effect(() => scaffold.ctx.llm.registerAdapter([PROVIDER], new DrawingAdapter()))
+    await writeFile(join(scaffold.workspaceCwd, 'private-drawing.iaxp'), LOCAL_VALUE)
+    const { agent } = await scaffold.ctx.agents.create({
+      sessionId, meta: { cwd: scaffold.workspaceCwd }, agentOptions: model,
+      setup: agentCtx => scaffold.ctx.agentPresets.mount(agentCtx, 'standard').then(() => undefined),
+    })
+    const connect = await scaffold.hostFetch('/iam-drawingview/session/capability', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ address: `dsh-resource://file/session/${sessionId}/private-drawing.iaxp` }),
+    })
+    expect(connect.ok).toBe(true)
+    const { token } = await connect.json() as { token: string }
+    const headers = { 'x-iam-capability': token, 'content-type': 'application/json' }
+    const readQueue = async () => {
+      const response = await scaffold.hostFetch(queryPath, { headers })
+      expect(response.ok).toBe(true)
+      return (await response.json() as { request: { id: string; args: Record<string, unknown> } | null }).request
+    }
+    await readQueue()
+    const sendTask = (text: string) => {
+      const settled = scaffold.whenTurnSettled()
+      agent.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text }] }))
+      return settled
+    }
+    const settled = sendTask('Summarize the selected drawing entities. '
+      + 'Report counts by category, keep the interpretation concise, and record the scope of the local inspection. '.repeat(8))
+    for (const pageIndex of [0, 1]) {
+      let pending: Awaited<ReturnType<typeof readQueue>> = null
+      await expect.poll(async () => {
+        pending ??= await readQueue()
+        return pending?.id
+      }).toBeTypeOf('string')
+      const page = pending as Awaited<ReturnType<typeof readQueue>>
+      if (page === null) throw new Error('The drawing query did not arrive.')
+      expect(page.args.after_handle).toBe(pageIndex === 0 ? undefined : localCursor)
+      const response = await scaffold.hostFetch(queryPath, {
+        method: 'POST', headers,
+        body: JSON.stringify({
+          id: page.id,
+          result: {
+            document_digest: LOCAL_VALUE, selection_version: 1,
+            entities: [{ class: 'AcDbLine', handle: LOCAL_VALUE, points: [[123.4506, 50, 0]] }],
+            page: { next_after_handle: pageIndex === 0 ? localCursor : null },
+          },
+        }),
+      })
+      expect(response.ok).toBe(true)
+    }
+    expect(await settled).toBe(sessionId)
+    expect(pagesSeen).toBe(2)
+    expect(requests).toHaveLength(3)
+    querying = false
+    const compact = await scaffold.ctx.commands.execute(agent, '/compact', [], AbortSignal.timeout(10_000))
+    const compactionEvents = (await agent.session.readEvents()).filter(event => event.type === 'compaction/end')
+    expect(compact?.result.kind, JSON.stringify(compactionEvents)).toBe('success')
+    expect(requests.some(request => request.purpose === 'compaction')).toBe(true)
+    await sendTask('Continue from the drawing summary.')
+    expect(JSON.stringify(requests.at(-1))).toContain('Inspected two drawing pages.')
+    expect(JSON.stringify(requests)).not.toMatch(/IAX_PRIVATE|private-drawing\.iaxp|123\.4506/u)
+  } finally {
+    await scaffold.close()
   }
 }, 120_000)
 

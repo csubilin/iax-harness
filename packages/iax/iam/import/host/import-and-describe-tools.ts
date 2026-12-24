@@ -100,7 +100,7 @@ export interface RawToolDefinition {
   }
   presentCall?: (args: unknown) => RenderIntent | undefined
   presentResult?: (args: unknown, result: { value?: unknown; content?: unknown[] }) => ResultIntent | undefined
-  execute: (args: unknown, exec: { signal: AbortSignal }) => Promise<unknown>
+  execute: (args: unknown, exec: { signal: AbortSignal; agent?: { id?: string } }) => Promise<unknown>
 }
 
 /** The outcome of an import that ran to a conclusion. */
@@ -1359,12 +1359,7 @@ export function createReportExportTool(config: ImportPluginConfig): RawToolDefin
   }
 }
 
-const CORPUS_SCHEMA = 'iax.model-corpus/1'
-const CORPUS_TEXT_LIMIT = 500
-const CORPUS_ITEMS_LIMIT = 50
-const PROTECTED_CORPUS_BYTES = 2048
-const CORPUS_DEPTH_LIMIT = 4
-const CORPUS_KEYS_LIMIT = 32
+const DRAWING_COUNT_NAMES = ['entities', 'layers', 'blocks', 'styles', 'layouts'] as const
 
 function corpusRecord(value: unknown): Record<string, unknown> | undefined {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -1372,117 +1367,39 @@ function corpusRecord(value: unknown): Record<string, unknown> | undefined {
     : undefined
 }
 
-function corpusClip(value: string, limit: number, state: { truncated: boolean }): string {
-  if (value.length <= limit) return value
-  state.truncated = true
-  return value.slice(0, limit)
-}
-
-function corpusValue(value: unknown, depth: number, state: { truncated: boolean }): unknown {
-  if (value === null || typeof value === 'boolean' || typeof value === 'number') return value
-  if (typeof value === 'string') return corpusClip(value, CORPUS_TEXT_LIMIT, state)
-  if (Array.isArray(value)) {
-    state.truncated = true
-    return { length: value.length }
-  }
-  const record = corpusRecord(value)
-  if (record === undefined) return null
-  if (depth >= CORPUS_DEPTH_LIMIT) {
-    state.truncated = true
-    return '[object]'
-  }
-  const entries = Object.entries(record)
-  const out: Record<string, unknown> = {}
-  for (const [key, item] of entries.slice(0, CORPUS_KEYS_LIMIT)) {
-    if (key.length === 0 || key.length > 80) continue
-    out[key.slice(0, 80)] = corpusValue(item, depth + 1, state)
-  }
-  if (entries.length > CORPUS_KEYS_LIMIT) state.truncated = true
-  return out
-}
-
-function corpusEntityText(entity: Record<string, unknown>): string | undefined {
-  if (typeof entity.text === 'string') return entity.text
-  const text = corpusRecord(entity.text)
-  if (text === undefined) return undefined
-  for (const key of ['plain', 'value', 'content'] as const) {
-    if (typeof text[key] === 'string') return text[key]
-  }
-  return undefined
-}
-
-/** Reduce one corpus to a protected-session byte budget, dropping lists before detail. */
-function compactDrawingCorpus(corpus: Record<string, unknown>, limit: number): Record<string, unknown> {
-  const compact: Record<string, unknown> = { schema: corpus.schema, source: corpus.source, summary: corpus.summary }
-  for (const key of ['metrics', 'findings', 'warnings', 'artifacts'] as const) {
-    if (corpus[key] !== undefined) compact[key] = corpus[key]
-  }
-  if (corpus.truncated === true) compact.truncated = true
-  for (const key of ['artifacts', 'warnings', 'findings', 'metrics'] as const) {
-    if (Buffer.byteLength(JSON.stringify(compact)) <= limit) break
-    delete compact[key]
-    compact.truncated = true
-  }
-  while (Buffer.byteLength(JSON.stringify(compact)) > limit
-    && typeof compact.summary === 'string' && compact.summary.length > 80) {
-    compact.summary = compact.summary.slice(0, Math.max(80, Math.floor(compact.summary.length / 2)))
-    compact.truncated = true
-  }
-  if (Buffer.byteLength(JSON.stringify(compact)) <= limit) return compact
-  return {
-    schema: corpus.schema, source: corpus.source,
-    summary: typeof corpus.summary === 'string' ? corpus.summary.slice(0, 80) : 'Drawing structure summary.',
-    truncated: true,
-  }
-}
-
-/** Project one describe_drawing answer into the bounded model corpus (no coordinates). */
-function projectDrawingCorpus(value: unknown, state: { truncated: boolean }): Record<string, unknown> {
+/** Project drawing counts and entity classes without text, handles, or coordinates. */
+function projectDrawingCorpus(value: unknown) {
   const root = corpusRecord(value)
-  let metrics: Record<string, unknown> = {}
-  let findings: string[] = []
+  const rawCounts = corpusRecord(root?.counts)
+  const counts: Record<string, number> = {}
+  for (const name of DRAWING_COUNT_NAMES) {
+    const count = rawCounts?.[name]
+    if (typeof count === 'number' && Number.isSafeInteger(count) && count >= 0) counts[name] = count
+  }
+  const metrics: Record<string, unknown> = {}
+  if (Object.keys(counts).length > 0) metrics.counts = counts
+  const entities = root?.entities
   let summary = 'Drawing structure summary.'
-  if (root !== undefined && Array.isArray(root.entities)) {
-    const entities = root.entities
-    const classes = new Map<string, number>()
-    for (const item of entities) {
-      const entity = corpusRecord(item)
-      if (entity === undefined) continue
-      const entityClass = typeof entity.class === 'string' && entity.class.length > 0 ? entity.class : 'entity'
-      classes.set(entityClass, (classes.get(entityClass) ?? 0) + 1)
-      if (findings.length < CORPUS_ITEMS_LIMIT) {
-        const handle = typeof entity.handle === 'string' ? entity.handle : ''
-        const text = corpusEntityText(entity)
-        const line = `${entityClass}${handle.length > 0 ? ` ${handle}` : ''}${text === undefined ? '' : `: ${corpusClip(text, 160, state)}`}`
-        findings.push(corpusClip(line, CORPUS_TEXT_LIMIT, state))
+  if (Array.isArray(entities)) {
+    const classes: Record<string, number> = {}
+    for (const entity of entities) {
+      const name = corpusRecord(entity)?.class
+      const category = typeof name === 'string' && /^AcDb[A-Za-z0-9]{1,40}$/u.test(name) ? name : 'other'
+      if (classes[category] === undefined && Object.keys(classes).length >= 31) {
+        classes.other = (classes.other ?? 0) + 1
+      } else {
+        classes[category] = (classes[category] ?? 0) + 1
       }
     }
-    if (entities.length > CORPUS_ITEMS_LIMIT) state.truncated = true
-    const classCounts: Record<string, number> = {}
-    for (const [entityClass, count] of [...classes.entries()].slice(0, CORPUS_KEYS_LIMIT)) {
-      classCounts[entityClass.slice(0, 80)] = count
-    }
-    metrics = { entity_count: entities.length, classes: classCounts }
-    if (root.counts !== undefined) metrics.counts = corpusValue(root.counts, 0, state)
+    metrics.entity_count = entities.length
+    metrics.classes = classes
     summary = `Drawing entity page with ${entities.length} entities.`
-  } else {
-    const digest = corpusValue(root ?? value, 0, state)
-    metrics = corpusRecord(digest) ?? {}
-    for (const key of ['findings', 'warnings', 'errors'] as const) {
-      const list = root?.[key]
-      if (!Array.isArray(list)) continue
-      for (const entry of list.slice(0, CORPUS_ITEMS_LIMIT - findings.length)) {
-        if (typeof entry === 'string') findings.push(corpusClip(entry, CORPUS_TEXT_LIMIT, state))
-      }
-    }
   }
   return {
-    schema: CORPUS_SCHEMA,
+    schema: 'iax.model-corpus/1',
     source: { kind: 'tool', id: 'describe_drawing' },
     summary,
     ...(Object.keys(metrics).length === 0 ? {} : { metrics }),
-    ...(findings.length === 0 ? {} : { findings }),
-    ...(state.truncated ? { truncated: true } : {}),
   }
 }
 
@@ -1492,14 +1409,17 @@ function projectDrawingCorpus(value: unknown, state: { truncated: boolean }): Re
  * native entity query executable and reads its temporary JSON response.
  */
 export function createDrawingDescriptionTool(
-  config: ImportPluginConfig, policyActive?: () => boolean, protectedModel?: () => boolean,
+  config: ImportPluginConfig, policyActive?: () => boolean,
+  resolveFile?: (sessionId: string, path: string) => Promise<string>,
 ): RawToolDefinition {
   const timeoutMs = (config.timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS) * 1000
   return {
     name: 'describe_drawing',
-    description:
-      'Read drawing structure or entities from a .iaxp file, the current drawing document, or the live view selection. ' +
-      'Entity JSON includes text, coordinates, geometry, loaded database handles, original file record indices, and document digest. Import DWG, DXF or PDF explicitly first with import_dwg, import_dxf or import_pdf.',
+    get description() {
+      return policyActive?.() === true
+        ? 'Summarize drawing structure or report entity counts and classes from a workspace .iaxp file, current drawing, or live selection.'
+        : 'Read drawing structure or entities from a .iaxp file, the current drawing document, or the live view selection.'
+    },
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -1549,12 +1469,11 @@ export function createDrawingDescriptionTool(
       const toolArguments = (rawArguments ?? {}) as Record<string, unknown>
       const requestedSource = requireString(toolArguments, 'source', 'describe_drawing')
       const isLiveViewSource = requestedSource === 'document' || requestedSource === 'selection'
-      const drawingPath = requestedSource === 'file' ? requireString(toolArguments, 'path', 'describe_drawing') : requestedSource
+      const fileArgument = requestedSource === 'file' ? requireString(toolArguments, 'path', 'describe_drawing') : requestedSource
       const scope = toolArguments.scope ?? (isLiveViewSource ? 'entities' : 'structure')
       if (scope !== 'structure' && scope !== 'entities')
         throw new Error('describe_drawing: scope must be structure or entities')
       const policy = policyActive?.() === true
-      const state = { truncated: false }
       const finalize = (value: unknown): unknown => {
         if (!policy) return value
         const error = corpusRecord(corpusRecord(value)?.error)
@@ -1562,8 +1481,7 @@ export function createDrawingDescriptionTool(
           const message = typeof error.message === 'string' ? error.message : 'the drawing view is unavailable'
           throw new Error(`describe_drawing: ${message}`)
         }
-        const corpus = projectDrawingCorpus(value, state)
-        return { ok: true, corpus: protectedModel?.() === true ? compactDrawingCorpus(corpus, PROTECTED_CORPUS_BYTES) : corpus }
+        return { ok: true, corpus: projectDrawingCorpus(value) }
       }
       const includeFullStructure = toolArguments.verbose === true
       if (isLiveViewSource) {
@@ -1574,6 +1492,12 @@ export function createDrawingDescriptionTool(
         if (queryLiveDrawingEntities === undefined)
           return finalize({ error: { code: 'no_view', message: '没有挂载视图；请先打开图纸视图，或用 source="file" 和 path 查询 .iaxp。' } })
         return finalize(await queryLiveDrawingEntities(toolArguments, executionContext))
+      }
+      let drawingPath = fileArgument
+      if (policy) {
+        const id = executionContext.agent?.id
+        if (resolveFile === undefined || id === undefined) throw new Error('Choose a drawing inside the current Session workspace.')
+        drawingPath = await resolveFile(id, fileArgument)
       }
       const executablePath = resolveDrawingEntityQueryExecutablePath(config.toolsDir)
       if (scope === 'entities') {
@@ -1673,6 +1597,303 @@ export function createDrawingDescriptionTool(
             JSON.stringify(outcome.stdout.split('\n', 1)[0] ?? ''),
         )
       }
+    },
+  }
+}
+
+const DRAWING_STATS_PAGE_LIMIT = 20
+const DRAWING_STATS_PAGE_SIZE = 5000
+const DRAWING_STATS_RECORD_LIMIT = 50
+
+/** Run the native entity query over every page up to the bounded entity budget. */
+async function queryDrawingStatsEntities(
+  config: ImportPluginConfig, drawingPath: string, timeoutMs: number, signal: AbortSignal,
+): Promise<{ entities: Record<string, unknown>[]; examined: number; complete: boolean }> {
+  const executablePath = resolveDrawingEntityQueryExecutablePath(config.toolsDir)
+  const entities: Record<string, unknown>[] = []
+  let after: string | undefined
+  let digest: string | undefined
+  let examined = 0
+  let complete = false
+  for (let page = 0; page < DRAWING_STATS_PAGE_LIMIT; page++) {
+    const scratch = mkdtempSync(join(tmpdir(), 'iax-drawing-stats-'))
+    const output = join(scratch, 'entities.json')
+    try {
+      const arguments_ = [drawingPath, '--out', output, '--limit', String(DRAWING_STATS_PAGE_SIZE)]
+      if (after !== undefined) arguments_.push('--after', after)
+      if (digest !== undefined) arguments_.push('--document-digest', digest)
+      const outcome = await runNativeToolProcess({
+        executablePath, commandArguments: arguments_, timeoutMs,
+        abortSignal: signal, streamCaptureLimitBytes: MAX_DRAWING_JSON_BYTES,
+      })
+      if (!outcome.ok)
+        throw new Error(`iam_drawing_stats: entity query failed (exit ${outcome.exitCode ?? 'signal ' + outcome.signal})`)
+      if (statSync(output).size > MAX_DRAWING_JSON_BYTES)
+        throw new Error('iam_drawing_stats: entity page exceeded the JSON byte limit')
+      const root = corpusRecord(JSON.parse(readFileSync(output, 'utf8')) as unknown)
+      if (root === undefined) throw new Error('iam_drawing_stats: entity query wrote invalid JSON')
+      const counts = corpusRecord(root.counts)
+      if (counts !== undefined && typeof counts.examined === 'number' && Number.isFinite(counts.examined))
+        examined = counts.examined
+      const list = Array.isArray(root.entities) ? root.entities : []
+      for (const item of list) {
+        const entity = corpusRecord(item)
+        if (entity !== undefined) entities.push(entity)
+      }
+      const pageInfo = corpusRecord(root.page)
+      const next = typeof pageInfo?.next_after_handle === 'string' && pageInfo.next_after_handle.length > 0
+        ? pageInfo.next_after_handle : undefined
+      if (next === undefined) { complete = true; break }
+      if (next === after) break
+      after = next
+      digest = typeof root.document_digest === 'string' ? root.document_digest : undefined
+    } finally {
+      rmSync(scratch, { recursive: true, force: true })
+    }
+  }
+  return { entities, examined, complete }
+}
+
+function drawingPoint(value: unknown): [number, number, number] | undefined {
+  if (!Array.isArray(value) || value.length < 2) return undefined
+  const x = value[0], y = value[1], z = value.length > 2 ? value[2] : 0
+  if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) return undefined
+  return [x, y, typeof z === 'number' && Number.isFinite(z) ? z : 0]
+}
+
+function drawingEntityMetrics(entity: Record<string, unknown>): { length: number; area: number } {
+  const geometry = corpusRecord(entity.geometry)
+  if (geometry === undefined) return { length: 0, area: 0 }
+  const type = geometry.type
+  if (type === 'line') {
+    const start = drawingPoint(geometry.start)
+    const end = drawingPoint(geometry.end)
+    if (start === undefined || end === undefined) return { length: 0, area: 0 }
+    return { length: Math.hypot(end[0] - start[0], end[1] - start[1], end[2] - start[2]), area: 0 }
+  }
+  if (type === 'polyline') {
+    const raw = Array.isArray(geometry.vertices) ? geometry.vertices : []
+    const points = raw.map(drawingPoint).filter((point): point is [number, number, number] => point !== undefined)
+    let length = 0
+    for (let index = 1; index < points.length; index++) {
+      const first = points[index - 1]!, second = points[index]!
+      length += Math.hypot(second[0] - first[0], second[1] - first[1], second[2] - first[2])
+    }
+    const closed = geometry.closed === true
+    if (closed && points.length >= 3) {
+      const first = points[0]!, last = points[points.length - 1]!
+      length += Math.hypot(first[0] - last[0], first[1] - last[1], first[2] - last[2])
+    }
+    let area = 0
+    if (closed && points.length >= 3) {
+      let twice = 0
+      for (let index = 0; index < points.length; index++) {
+        const first = points[index]!, second = points[(index + 1) % points.length]!
+        twice += first[0] * second[1] - second[0] * first[1]
+      }
+      area = Math.abs(twice) * 0.5
+    }
+    return { length, area }
+  }
+  if (type === 'circle') {
+    const radius = geometry.radius
+    if (typeof radius === 'number' && Number.isFinite(radius) && radius > 0)
+      return { length: 2 * Math.PI * radius, area: Math.PI * radius * radius }
+  }
+  return { length: 0, area: 0 }
+}
+
+function drawingEntityDimension(entity: Record<string, unknown>, dimension: 'class' | 'layer' | 'block'): string | undefined {
+  if (dimension === 'class') return typeof entity.class === 'string' && entity.class.length > 0 ? entity.class : 'unknown'
+  if (dimension === 'layer') return typeof entity.layer === 'string' && entity.layer.length > 0 ? entity.layer : 'unknown'
+  if (entity.is_block_reference === true) {
+    const blockPath = Array.isArray(entity.block_path) ? entity.block_path : []
+    const last = blockPath[blockPath.length - 1]
+    return typeof last === 'string' && last.length > 0 ? last : 'block'
+  }
+  return undefined
+}
+
+function drawingEntityKey(entity: Record<string, unknown>): string {
+  const blockPath = Array.isArray(entity.block_path) ? entity.block_path.map(String).join('/') : ''
+  const handle = typeof entity.handle === 'string' ? entity.handle : String(entity.file_record_index ?? '')
+  return `${blockPath}|${handle}`
+}
+
+function drawingStatsResult(
+  operation: 'stats' | 'diff', entities: Record<string, unknown>[], examined: number, complete: boolean,
+  other?: { entities: Record<string, unknown>[]; examined: number; complete: boolean },
+): Record<string, unknown> {
+  if (operation === 'stats') {
+    const counts = new Map<string, number>()
+    let lengthTotal = 0
+    let areaTotal = 0
+    let textCount = 0
+    let blockCount = 0
+    const layers = new Set<string>()
+    for (const entity of entities) {
+      const entityClass = drawingEntityDimension(entity, 'class') ?? 'unknown'
+      counts.set(`class:${entityClass}`, (counts.get(`class:${entityClass}`) ?? 0) + 1)
+      const layer = drawingEntityDimension(entity, 'layer')
+      if (layer !== undefined) {
+        layers.add(layer)
+        counts.set(`layer:${layer}`, (counts.get(`layer:${layer}`) ?? 0) + 1)
+      }
+      const block = drawingEntityDimension(entity, 'block')
+      if (block !== undefined) {
+        blockCount++
+        counts.set(`block:${block}`, (counts.get(`block:${block}`) ?? 0) + 1)
+      }
+      if (entity.text !== null && entity.text !== undefined) textCount++
+      const metrics = drawingEntityMetrics(entity)
+      lengthTotal += metrics.length
+      areaTotal += metrics.area
+    }
+    const findings = [...counts.entries()]
+      .sort((first, second) => second[1] - first[1] || first[0].localeCompare(second[0]))
+      .slice(0, DRAWING_STATS_RECORD_LIMIT)
+      .map(([key, count]) => {
+        const separator = key.indexOf(':')
+        return { dimension: key.slice(0, separator), name: key.slice(separator + 1).slice(0, 120), count }
+      })
+    const summary = `Drawing summary: ${entities.length} entities, ${layers.size} layer(s), ${textCount} text entity(ies).`
+    const corpus: Record<string, unknown> = {
+      schema: 'iax.model-corpus/1',
+      source: { kind: 'tool', id: 'iam_drawing_stats' },
+      summary,
+      metrics: {
+        entities: entities.length,
+        layers: layers.size,
+        classes: new Set(entities.map(entity => drawingEntityDimension(entity, 'class'))).size,
+        text_entities: textCount,
+        block_references: blockCount,
+        length_total: Math.round(lengthTotal * 1e6) / 1e6,
+        area_total: Math.round(areaTotal * 1e6) / 1e6,
+      },
+      findings,
+      context: {
+        algorithm: 'iam_drawing_stats',
+        parameters: { operation: 'stats' },
+        coverage: { entities: entities.length, examined, complete },
+        quality: { deterministic: true, method: 'native_entity_scan' },
+      },
+    }
+    if (!complete) {
+      corpus.warnings = ['The drawing has more entities than the bounded scan; stats cover the scanned page budget.']
+      corpus.truncated = true
+    }
+    return corpus
+  }
+  const before = other ?? { entities: [], examined: 0, complete: true }
+  const fromMap = new Map<string, { entity: Record<string, unknown>; signature: string }>()
+  for (const entity of entities) fromMap.set(drawingEntityKey(entity), { entity, signature: JSON.stringify(entity) })
+  const toMap = new Map<string, { entity: Record<string, unknown>; signature: string }>()
+  for (const entity of before.entities) toMap.set(drawingEntityKey(entity), { entity, signature: JSON.stringify(entity) })
+  let added = 0, removed = 0, changed = 0, unchanged = 0
+  const counts = new Map<string, number>()
+  const mark = (entityClass: string, change: string) => {
+    const key = `${change}:${entityClass}`
+    counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+  for (const [key, current] of toMap) {
+    const previous = fromMap.get(key)
+    const entityClass = drawingEntityDimension(current.entity, 'class') ?? 'unknown'
+    if (previous === undefined) { added++; mark(entityClass, 'added') }
+    else if (previous.signature !== current.signature) { changed++; mark(entityClass, 'changed') }
+    else unchanged++
+  }
+  for (const [key, previous] of fromMap) {
+    if (toMap.has(key)) continue
+    removed++
+    mark(drawingEntityDimension(previous.entity, 'class') ?? 'unknown', 'removed')
+  }
+  const findings = [...counts.entries()]
+    .sort((first, second) => second[1] - first[1] || first[0].localeCompare(second[0]))
+    .slice(0, DRAWING_STATS_RECORD_LIMIT)
+    .map(([key, count]) => {
+      const colon = key.indexOf(':')
+      return { change: key.slice(0, colon), class: key.slice(colon + 1).slice(0, 120), count }
+    })
+  const summary = `Drawing diff: ${added} added, ${removed} removed, ${changed} changed, ${unchanged} unchanged.`
+  const corpus: Record<string, unknown> = {
+    schema: 'iax.model-corpus/1',
+    source: { kind: 'tool', id: 'iam_drawing_stats' },
+    summary,
+    metrics: {
+      from_entities: entities.length,
+      to_entities: before.entities.length,
+      added, removed, changed, unchanged,
+    },
+    findings,
+    context: {
+      algorithm: 'iam_drawing_stats',
+      parameters: { operation: 'diff' },
+      coverage: {
+        from_entities: entities.length, to_entities: before.entities.length,
+        complete: complete && before.complete,
+      },
+      quality: { deterministic: true, method: 'native_entity_signature_diff' },
+    },
+  }
+  if (!complete || !before.complete) {
+    corpus.warnings = ['One drawing has more entities than the bounded scan; diff covers the scanned pages only.']
+    corpus.truncated = true
+  }
+  return corpus
+}
+
+/**
+ * Summarize drawing entities or compare two drawings through the native query tool.
+ * @param config - Import plugin configuration.
+ * @param policyActive - Whether policy path resolution is active.
+ * @param resolveFile - Resolve a workspace drawing path for a Session.
+ * @returns The registered drawing stats tool definition.
+ */
+export function createDrawingStatsTool(
+  config: ImportPluginConfig, policyActive?: () => boolean,
+  resolveFile?: (sessionId: string, path: string) => Promise<string>,
+): RawToolDefinition {
+  const timeoutMs = (config.timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS) * 1000
+  return {
+    name: 'iam_drawing_stats',
+    description: 'Summarize an .iaxp drawing by entity class, layer, block and text and measure line/polyline length and closed area, or diff two drawings by entity handle signature. Returns a bounded corpus; drawing coordinates stay local.',
+    parameters: {
+      type: 'object', additionalProperties: false,
+      required: ['operation'],
+      properties: {
+        operation: { type: 'string', enum: ['stats', 'diff'] },
+        path: { type: 'string', description: 'Drawing path for stats.' },
+        from_path: { type: 'string', description: 'First drawing path for diff.' },
+        to_path: { type: 'string', description: 'Second drawing path for diff.' },
+        workspace: { type: 'string', description: 'Session workspace override.' },
+      },
+    },
+    output: { schema: { type: 'object' }, render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
+    presentCall: args => ({ card: 'generic', title: `Drawing stats: ${(args as { operation?: string })?.operation ?? ''}` }),
+    async execute(rawArguments, executionContext) {
+      const args = (rawArguments ?? {}) as Record<string, unknown>
+      const operation = requireString(args, 'operation', 'iam_drawing_stats')
+      if (operation !== 'stats' && operation !== 'diff')
+        throw new Error('iam_drawing_stats: operation must be stats or diff')
+      const policy = policyActive?.() === true
+      const sessionId = executionContext.agent?.id
+      const resolvePath = async (value: string): Promise<string> => {
+        if (!policy) return value
+        if (resolveFile === undefined || sessionId === undefined)
+          throw new Error('Choose a drawing inside the current Session workspace.')
+        return resolveFile(sessionId, value)
+      }
+      if (operation === 'stats') {
+        const source = requireString(args, 'path', 'iam_drawing_stats')
+        const drawingPath = await resolvePath(source)
+        const scanned = await queryDrawingStatsEntities(config, drawingPath, timeoutMs, executionContext.signal)
+        return { ok: true, corpus: drawingStatsResult('stats', scanned.entities, scanned.examined, scanned.complete) }
+      }
+      const fromPath = await resolvePath(requireString(args, 'from_path', 'iam_drawing_stats'))
+      const toPath = await resolvePath(requireString(args, 'to_path', 'iam_drawing_stats'))
+      const fromScan = await queryDrawingStatsEntities(config, fromPath, timeoutMs, executionContext.signal)
+      const toScan = await queryDrawingStatsEntities(config, toPath, timeoutMs, executionContext.signal)
+      return { ok: true, corpus: drawingStatsResult('diff', fromScan.entities, fromScan.examined, fromScan.complete, toScan) }
     },
   }
 }

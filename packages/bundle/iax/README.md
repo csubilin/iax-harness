@@ -40,13 +40,13 @@ The default IAX profile supports ordinary Sessions, workspace tools, and the nor
 <a id="use-model-data-protection-for-geometry"></a>
 ### Use model data protection for geometry
 
-Run a dedicated IAX Web instance with the included patch:
+Run a dedicated IAX Web instance on the machine that holds the project data.
 
 ```sh
 pnpm dsh web --patch ./packages/bundle/iax/model-protection.patch.yml
 ```
 
-Start a fresh Session in the protected instance. The patch limits model-visible tools and request size and disables model-assisted function prefills. Standard Sessions can send content from workspace tools to the configured model. Use the protected instance or the direct command when project material must stay local. [Protected algorithms](../../iax/iam/algorithm-bridge/README.md#protected-mode)
+Start a fresh Session in the protected instance. Open a drawing or select its entities in the local view, then describe the task in the composer. The model can request category counts from consecutive pages. It can also run [prepared local geometry jobs](../../iax/iam/algorithm-bridge/README.md#local-geometry-jobs). The patch limits the tools and model requests and disables Session log and feedback uploads. Standard Sessions can send workspace content from general tools. Use the direct local command when the task itself must stay on the machine.
 
 The inserted rows: `iax-brand` (sidebar mark and name), `iax-capability-forge` (the six `capability_*` tools), `iax-app-publisher` (`iam_app_publish`, the `dsh app publish` command, and the `/iax-app-publisher` routes behind the publish-app dialog), `iax-frozen-functions` (the `iax_function_*` tools, the `/iax-functions` routes, the `sidebar.sections` list with the function-publishing and publish-app actions, and the result notice above the composer), and `iax-algorithm-insights` plus its Client row (the reporter, the outbox, the `algorithm_report` tool, the three commands, the General → Data settings row, and the tool-card report action). The forge's Python half and the publisher's source trees are named by the packaged Desktop through environment variables; a source checkout falls back to the sibling IAX build. The reporter is local-only until a deployment names an endpoint; the Desktop app can set that endpoint and its write-only token from **Application → Shared Insights Host…**.
 

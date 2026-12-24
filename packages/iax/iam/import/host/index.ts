@@ -3,6 +3,7 @@ import {
   createDrawingDescriptionTool,
   createDrawingExportTool,
   createDrawingImportTool,
+  createDrawingStatsTool,
   createMiningExportTool,
   createMiningImportTool,
   createReportExportTool,
@@ -60,7 +61,13 @@ export function apply(ctx: Context, config: ImportPluginConfig = {}): void {
   const jobsOf = (): JobsRegistry | undefined => jobs
   const policyActive = (): boolean => typeof ctx.get === 'function'
     && (ctx.get('modelDataPolicy') !== undefined || ctx.get('iaxModelProtection') !== undefined)
-  const protectedModel = (): boolean => typeof ctx.get === 'function' && ctx.get('iaxModelProtection') !== undefined
+  const resolveDrawingFile = async (sessionId: string, path: string): Promise<string> => {
+    const policy = ctx.get('modelDataPolicy') as {
+      resolveFile?(sessionId: string, path: string, extensions: readonly string[]): Promise<string>
+    } | undefined
+    if (policy?.resolveFile === undefined) throw new Error('The IAX workspace file policy is unavailable.')
+    return policy.resolveFile(sessionId, path, ['.iaxp'])
+  }
 
   const definitions: RawToolDefinition[] = [
     createMiningImportTool(config, jobsOf),
@@ -81,7 +88,8 @@ export function apply(ctx: Context, config: ImportPluginConfig = {}): void {
     // No jobs: describing produces nothing to wait for -- it is a read, and a
     // read that takes long enough to background is a read of a file too large
     // to return in one value, which the payload bound already refuses.
-    createDrawingDescriptionTool(config, policyActive, protectedModel),
+    createDrawingDescriptionTool(config, policyActive, resolveDrawingFile),
+    createDrawingStatsTool(config, policyActive, resolveDrawingFile),
   ]
   for (const definition of definitions) {
     // No `ctx.effect` wrapper: registration is already effect-based, so

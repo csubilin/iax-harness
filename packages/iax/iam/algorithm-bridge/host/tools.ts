@@ -127,13 +127,16 @@ const objectSchema = { type: 'object', additionalProperties: true } as const
 interface GeometryJobResult {
   status: 'complete' | 'findings' | 'partial' | 'needs_input' | 'failed' | 'unavailable'
   run_id?: string
+  issues?: string[]
 }
+
+const MESH_ISSUES = new Set(['inspection_failed', 'non_manifold', 'empty_mesh', 'degenerate_triangles'])
 
 /**
  * One local job runner for model calls and direct user commands.
  * @param config - Bridge deployment configuration.
  * @param probe - Resolve the invoking Session's workspace.
- * @returns A runner that returns only the job status and opaque run ID.
+ * @returns A runner that returns the status, opaque run ID and fixed mesh issue categories.
  */
 export function createGeometryJobRunner(config: BridgePluginConfig, probe: WorkspaceProbe) {
   return async (operation: unknown, exec: ToolExec): Promise<GeometryJobResult> => {
@@ -152,8 +155,13 @@ export function createGeometryJobRunner(config: BridgePluginConfig, probe: Works
       })
       exec.signal.throwIfAborted()
       const status = result.value?.status
-      if (status === 'complete' || status === 'findings' || status === 'partial' || status === 'needs_input' || status === 'failed')
-        return { status, run_id: runId }
+      if (status === 'complete' || status === 'findings' || status === 'partial' || status === 'needs_input' || status === 'failed') {
+        const rawIssues = result.value?.issues
+        const issues = operation === 'mesh-check' && Array.isArray(rawIssues)
+          ? rawIssues.filter((issue): issue is string => typeof issue === 'string' && MESH_ISSUES.has(issue))
+          : []
+        return { status, run_id: runId, ...(issues.length === 0 ? {} : { issues: [...new Set(issues)] }) }
+      }
       return { status: 'unavailable' }
     } catch (error) {
       if (exec.signal.aborted) throw error
@@ -170,10 +178,7 @@ export function createGeometryJobRunner(config: BridgePluginConfig, probe: Works
 export function geometryJobTool(runJob: ReturnType<typeof createGeometryJobRunner>): RawToolDefinition {
   return {
     name: 'iax_geometry_run',
-    description:
-      'Run a user-prepared local job from .iax/geometry-jobs/: contour-reconstruction.json ({input_path, section_groups} ' +
-      'or {sections, coordinate_frame, length_unit, unit_to_meters}) or mesh-check.json ({meshes: relative Mesh.save ' +
-      'paths}). Returns status and run_id only; files stay local; if needs_input, ask the user to fix the manifest.',
+    description: 'Run a user-prepared local mesh check or contour reconstruction. Returns the status, a local run reference, and mesh issue categories. If input is needed, ask the user to prepare the local job.',
     parameters: {
       type: 'object', additionalProperties: false,
       properties: { operation: { type: 'string', enum: ['contour-reconstruction', 'mesh-check'] } },
@@ -804,6 +809,7 @@ export function algorithmRunTool(
 export function mineDescribeTool(
   config: BridgePluginConfig, probe?: WorkspaceProbe,
   corpusFirst?: () => boolean, protectedModel?: () => boolean,
+  resolveFile?: (sessionId: string, path: string) => Promise<string>,
 ): RawToolDefinition {
   return {
     name: MINE_DESCRIBE,
@@ -835,7 +841,13 @@ export function mineDescribeTool(
     output: { schema: objectSchema, render: renderValue },
     presentCall: args => ({ card: 'generic', title: `Describe ${(args as { project?: string })?.project ?? ''}` }),
     async execute(args, exec) {
-      const arguments_ = ['--project', requireString(args, 'project')]
+      let project = requireString(args, 'project')
+      if (corpusFirst?.() === true) {
+        const id = (exec.agent as { id?: string } | undefined)?.id
+        if (resolveFile === undefined || id === undefined) throw new Error('Choose a mine project inside the current Session workspace.')
+        project = await resolveFile(id, project)
+      }
+      const arguments_ = ['--project', project]
       for (const name of ['offset', 'limit']) {
         const value = optionalNumber(args, name)
         if (value !== undefined) {
@@ -862,6 +874,409 @@ export function mineDescribeTool(
         }
       }
       return result
+    },
+  }
+}
+
+
+const PROJECT_QUERY_KINDS = [
+  'all', 'feature', 'surface', 'grid_surface', 'polyline_3d', 'line_set',
+  'point_set', 'network', 'block_model', 'cross_section', 'composite',
+] as const
+
+async function projectArgument(
+  args: unknown,
+  exec: ToolExec,
+  corpusFirst: (() => boolean) | undefined,
+  resolveFile: ((sessionId: string, path: string) => Promise<string>) | undefined,
+  name = 'project',
+): Promise<string> {
+  let project = requireString(args, name)
+  if (corpusFirst?.() === true) {
+    const id = (exec.agent as { id?: string } | undefined)?.id
+    if (resolveFile === undefined || id === undefined) throw new Error('Choose a mine project inside the current Session workspace.')
+    project = await resolveFile(id, project)
+  }
+  return project
+}
+
+function requestFields(args: unknown, names: readonly string[]): Record<string, unknown> {
+  const source = args as Record<string, unknown> | null | undefined
+  const request: Record<string, unknown> = {}
+  if (source === null || source === undefined) return request
+  for (const name of names) {
+    if (source[name] !== undefined) request[name] = source[name]
+  }
+  return request
+}
+
+/** Unwrap a bridge corpus-first value without leaking any sibling raw payload. */
+function corpusToolValue(raw: ToolValue): ToolValue {
+  if (raw.ok === true) {
+    const corpus = asRecord(raw.corpus)
+    if (corpus !== undefined) return { ok: true, corpus }
+  }
+  if (raw.ok === false && typeof raw.refused === 'string') return { ok: false, refused: raw.refused }
+  return raw
+}
+
+export function projectQueryTool(
+  config: BridgePluginConfig, probe?: WorkspaceProbe,
+  corpusFirst?: () => boolean,
+  resolveFile?: (sessionId: string, path: string) => Promise<string>,
+): RawToolDefinition {
+  return {
+    name: 'iam_project_query',
+    description:
+      'Query a Mining project locally. mode=overview returns frame metadata, object counts and fields; ' +
+      'mode=elements filters features or other project objects by kind, name, metadata, field value, ' +
+      'bounding box or sphere and returns paged stable IDs; mode=profile returns numeric or text ' +
+      'statistics for one field (id or name; including block model columns). Returns a bounded corpus ' +
+      'and a local result reference; coordinates stay local.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        project: { type: 'string', description: 'Path to a .iam or .iamh document.' },
+        mode: { type: 'string', enum: ['overview', 'elements', 'profile'], description: 'Query mode; default overview.' },
+        kind: { type: 'string', enum: [...PROJECT_QUERY_KINDS], description: 'Object kind for elements; default feature.' },
+        name_contains: { type: 'string', description: 'Case-insensitive name substring for elements.' },
+        metadata_contains: { type: 'string', description: 'Case-insensitive metadata substring for features.' },
+        field: { type: 'string', description: 'Field id or name for profile or element field filtering.' },
+        field_min: { type: 'number', description: 'Minimum field value for element filtering.' },
+        field_max: { type: 'number', description: 'Maximum field value for element filtering.' },
+        field_equals: {
+          oneOf: [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }],
+          description: 'Exact field value for element filtering.',
+        },
+        bbox: {
+          type: 'array', items: { type: 'number' }, minItems: 6, maxItems: 6,
+          description: 'Bounding box [minX, minY, minZ, maxX, maxY, maxZ] to intersect object bounds.',
+        },
+        sphere: {
+          type: 'object', additionalProperties: false, required: ['center', 'radius'],
+          properties: {
+            center: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 },
+            radius: { type: 'number', minimum: 0 },
+          },
+          description: 'Sphere to intersect object bounds.',
+        },
+        offset: { type: 'integer', minimum: 0, description: 'Result row offset for paging.' },
+        limit: { type: 'integer', minimum: 1, maximum: 200, description: 'Result rows per page; default 50.' },
+        workspace: { type: 'string', description: WORKSPACE_DESCRIPTION },
+      },
+      required: ['project'],
+    },
+    output: { schema: objectSchema, render: renderValue },
+    presentCall: args => ({ card: 'generic', title: `Project query: ${(args as { mode?: string })?.mode ?? 'overview'}` }),
+    async execute(args, exec) {
+      const project = await projectArgument(args, exec, corpusFirst, resolveFile)
+      const arguments_ = ['--project', project]
+      workspaceArgument(arguments_, await workspaceOf(args, config, probe, exec))
+      arguments_.push('--arguments', JSON.stringify(requestFields(args, [
+        'mode', 'kind', 'name_contains', 'metadata_contains', 'field', 'field_min', 'field_max',
+        'field_equals', 'bbox', 'sphere', 'offset', 'limit',
+      ])))
+      const raw = fromBridge(await callBridge('project-query', arguments_, { ...config, signal: exec.signal }), 'The project query')
+      return corpusToolValue(raw)
+    },
+  }
+}
+
+export function geometryMeasureTool(
+  config: BridgePluginConfig, probe?: WorkspaceProbe,
+  corpusFirst?: () => boolean,
+  resolveFile?: (sessionId: string, path: string) => Promise<string>,
+): RawToolDefinition {
+  return {
+    name: 'iam_geometry_measure',
+    description:
+      'Measure project geometry locally. distance: exact minimum distance/intersection between two objects; ' +
+      'surface-difference: cut/fill/net volume and thickness statistics between two heightfield surfaces; ' +
+      'clearance: nearest candidates of one kind around an object; section-summary: plane intersection ' +
+      'length, loops and area of a mesh/surface; corridor-summary: centerline length, cross-section, ' +
+      'gradient and estimated volume with optional obstacle clearance; registration: ordered or ICP ' +
+      'Procrustes alignment of two point sets; sensitivity: sweep resolution/tolerance/step to test result ' +
+      'stability. Returns a bounded corpus and local result reference; coordinates stay local.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        project: { type: 'string', description: 'Path to a .iam or .iamh document.' },
+        operation: { type: 'string', enum: ['distance', 'surface-difference', 'clearance', 'section-summary', 'corridor-summary', 'registration', 'sensitivity'] },
+        from_id: { type: 'string', description: 'First element/geometry id, or clearance target.' },
+        to_id: { type: 'string', description: 'Second element or geometry id.' },
+        tolerance: { type: 'number', minimum: 0, description: 'Distance/section tolerance; default 1e-6.' },
+        resolution: { type: 'integer', minimum: 8, maximum: 128, description: 'Samples per XY axis for surface-difference; default 64.' },
+        kind: { type: 'string', enum: [...PROJECT_QUERY_KINDS], description: 'Candidate kind for clearance; default feature.' },
+        name_contains: { type: 'string', description: 'Clearance candidate name substring.' },
+        metadata_contains: { type: 'string', description: 'Clearance feature metadata substring.' },
+        max_distance: { type: 'number', minimum: 0, description: 'Clearance maximum distance filter.' },
+        limit: { type: 'integer', minimum: 1, maximum: 50, description: 'Clearance result limit; default 10.' },
+        object_id: { type: 'string', description: 'Object id for section-summary.' },
+        origin: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3, description: 'Plane origin [x, y, z] for section-summary.' },
+        normal: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3, description: 'Plane normal [x, y, z] for section-summary.' },
+        centerline_id: { type: 'string', description: 'Centerline object id for corridor-summary.' },
+        radius: { type: 'number', minimum: 0, description: 'Circular corridor radius in metres.' },
+        width: { type: 'number', minimum: 0, description: 'Rectangular corridor width in metres.' },
+        height: { type: 'number', minimum: 0, description: 'Rectangular corridor height in metres.' },
+        step: { type: 'number', minimum: 0, description: 'Corridor sampling step in metres; default 5.' },
+        against_id: { type: 'string', description: 'Obstacle object id for corridor clearance.' },
+        method: { type: 'string', enum: ['icp', 'ordered'], description: 'Registration correspondence method; default icp.' },
+        mode: { type: 'string', enum: ['rigid', 'similarity'], description: 'Registration transform mode; default rigid.' },
+        max_iterations: { type: 'integer', minimum: 1, maximum: 100, description: 'ICP iteration limit; default 20.' },
+        max_correspondence_distance: { type: 'number', minimum: 0, description: 'ICP correspondence distance limit.' },
+        max_points: { type: 'integer', minimum: 3, maximum: 5000, description: 'Points used per object for registration; default 1000.' },
+        base_operation: { type: 'string', enum: ['surface-difference', 'section-summary', 'corridor-summary'], description: 'Operation analyzed by sensitivity.' },
+        parameter: { type: 'string', enum: ['resolution', 'tolerance', 'step'], description: 'Parameter swept by sensitivity.' },
+        values: { type: 'array', items: { type: 'number' }, description: 'Two to ten parameter values for sensitivity.' },
+        threshold: { type: 'number', minimum: 0, description: 'Relative-spread threshold for sensitivity; default 0.05.' },
+        metrics: { type: 'array', items: { type: 'string' }, description: 'Optional metric names to analyze in sensitivity.' },
+        workspace: { type: 'string', description: WORKSPACE_DESCRIPTION },
+      },
+      required: ['project', 'operation'],
+    },
+    output: { schema: objectSchema, render: renderValue },
+    presentCall: args => ({ card: 'generic', title: `Measure: ${(args as { operation?: string })?.operation ?? ''}` }),
+    async execute(args, exec) {
+      const project = await projectArgument(args, exec, corpusFirst, resolveFile)
+      const arguments_ = ['--project', project]
+      workspaceArgument(arguments_, await workspaceOf(args, config, probe, exec))
+      arguments_.push('--arguments', JSON.stringify(requestFields(args, [
+        'operation', 'from_id', 'to_id', 'tolerance', 'resolution',
+        'kind', 'name_contains', 'metadata_contains', 'max_distance', 'limit',
+        'object_id', 'origin', 'normal', 'centerline_id', 'radius', 'width', 'height',
+        'step', 'against_id', 'method', 'mode', 'max_iterations', 'max_correspondence_distance',
+        'max_points', 'base_operation', 'parameter', 'values', 'threshold', 'metrics',
+      ])))
+      const raw = fromBridge(await callBridge('geometry-measure', arguments_, { ...config, signal: exec.signal }), 'The geometry measurement')
+      return corpusToolValue(raw)
+    },
+  }
+}
+
+export function blockModelQueryTool(
+  config: BridgePluginConfig, probe?: WorkspaceProbe,
+  corpusFirst?: () => boolean,
+  resolveFile?: (sessionId: string, path: string) => Promise<string>,
+): RawToolDefinition {
+  return {
+    name: 'iam_block_model_query',
+    description:
+      'Analyze a stored block model locally. operation=aggregate filters cells and groups by a field, ' +
+      'returning cell/volume/tonnage stats and quantiles per field, optional histogram bins and top cells ' +
+      '(bbox/sphere filter cell centers); operation=diff compares aligned cells of the same model in two ' +
+      'project revisions by field. Returns a bounded corpus and local result reference; coordinates stay local.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        project: { type: 'string', description: 'Path to a .iam or .iamh document.' },
+        operation: { type: 'string', enum: ['aggregate', 'diff'] },
+        block_model: { type: 'string', description: 'Block model element id.' },
+        group_by: { type: 'string', description: 'Field id or name to group cells by.' },
+        fields: { type: 'array', items: { type: 'string' }, description: 'Numeric field ids or names to aggregate; default all numeric model columns.' },
+        filters: {
+          type: 'array', maxItems: 16,
+          items: {
+            type: 'object', additionalProperties: false, required: ['field'],
+            properties: {
+              field: { type: 'string' },
+              op: { type: 'string', enum: ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'contains'] },
+              value: { oneOf: [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }] },
+            },
+          },
+          description: 'AND filter conditions on model columns.',
+        },
+        density: { type: 'number', minimum: 0, description: 'Constant tonnes per cubic metre for tonnage/metal.' },
+        top_k: { type: 'integer', minimum: 0, maximum: 20, description: 'Return this many highest-value cells.' },
+        top_field: { type: 'string', description: 'Field used for top_k; default first aggregate field.' },
+        histogram_bins: { type: 'integer', minimum: 0, maximum: 16, description: 'Optional histogram bins per group and field.' },
+        bbox: { type: 'array', items: { type: 'number' }, minItems: 6, maxItems: 6, description: 'Cell-center bounding box filter [minX, minY, minZ, maxX, maxY, maxZ].' },
+        sphere: {
+          type: 'object', additionalProperties: false, required: ['center', 'radius'],
+          properties: {
+            center: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 },
+            radius: { type: 'number', minimum: 0 },
+          },
+          description: 'Cell-center sphere filter.',
+        },
+        offset: { type: 'integer', minimum: 0, description: 'Finding offset for paging.' },
+        limit: { type: 'integer', minimum: 1, maximum: 200, description: 'Findings per page; default 50.' },
+        other_project: { type: 'string', description: 'Second project path for diff.' },
+        tolerance: { type: 'number', minimum: 0, description: 'Value difference tolerance for diff; default 0.' },
+        workspace: { type: 'string', description: WORKSPACE_DESCRIPTION },
+      },
+      required: ['project', 'operation', 'block_model'],
+    },
+    output: { schema: objectSchema, render: renderValue },
+    presentCall: args => ({ card: 'generic', title: `Block model: ${(args as { operation?: string })?.operation ?? ''}` }),
+    async execute(args, exec) {
+      const project = await projectArgument(args, exec, corpusFirst, resolveFile)
+      const request = requestFields(args, [
+        'operation', 'block_model', 'group_by', 'fields', 'filters', 'density', 'top_k',
+        'top_field', 'histogram_bins', 'bbox', 'sphere', 'offset', 'limit', 'tolerance',
+      ])
+      if ((args as { other_project?: unknown } | null)?.other_project !== undefined) {
+        request.other_project = await projectArgument(args, exec, corpusFirst, resolveFile, 'other_project')
+      }
+      const arguments_ = ['--project', project]
+      workspaceArgument(arguments_, await workspaceOf(args, config, probe, exec))
+      arguments_.push('--arguments', JSON.stringify(request))
+      const raw = fromBridge(await callBridge('block-model-query', arguments_, { ...config, signal: exec.signal }), 'The block model query')
+      return corpusToolValue(raw)
+    },
+  }
+}
+
+export function drillholeQueryTool(
+  config: BridgePluginConfig, probe?: WorkspaceProbe,
+  corpusFirst?: () => boolean,
+  resolveFile?: (sessionId: string, path: string) => Promise<string>,
+): RawToolDefinition {
+  return {
+    name: 'iam_drillhole_query',
+    description:
+      'Query stored drillholes locally. mode=summary counts holes and sample/lithology intervals; ' +
+      'mode=qa reports overlaps, gaps, invalid or beyond-trace intervals, duplicate sample numbers, ' +
+      'missing component values and trace/interval deviations; mode=intervals filters intervals by hole, ' +
+      'kind, depth range, component value range or rock; mode=composite creates length-weighted composites ' +
+      'for one component over a depth window with optional lithology and cutoff. Returns a bounded corpus; ' +
+      'hole coordinates stay local.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        project: { type: 'string', description: 'Path to a .iam or .iamh document.' },
+        mode: { type: 'string', enum: ['summary', 'qa', 'intervals', 'composite'], description: 'Query mode; default summary.' },
+        hole: { type: 'string', description: 'Hole element id or name filter.' },
+        kind: { type: 'string', enum: ['all', 'sample', 'lithology'], description: 'Interval kind for intervals; default all.' },
+        component: { type: 'string', description: 'Component field id or label, e.g. TFe.' },
+        from_depth: { type: 'number', description: 'Depth window start in metres.' },
+        to_depth: { type: 'number', description: 'Depth window end in metres.' },
+        min_value: { type: 'number', description: 'Minimum component value for intervals.' },
+        max_value: { type: 'number', description: 'Maximum component value for intervals.' },
+        length: { type: 'number', minimum: 0, description: 'Composite length in metres; default 2.' },
+        cutoff: { type: 'number', description: 'Composite cutoff; findings include composites at or above it.' },
+        min_coverage: { type: 'number', minimum: 0, maximum: 1, description: 'Minimum covered fraction for composites.' },
+        lithology: { oneOf: [{ type: 'string' }, { type: 'number' }], description: 'Rock name, code or value to filter intervals/composites.' },
+        tolerance: { type: 'number', minimum: 0, description: 'QA tolerance in metres; default 1e-6.' },
+        offset: { type: 'integer', minimum: 0, description: 'Result row offset for paging.' },
+        limit: { type: 'integer', minimum: 1, maximum: 200, description: 'Result rows per page; default 50.' },
+        workspace: { type: 'string', description: WORKSPACE_DESCRIPTION },
+      },
+      required: ['project'],
+    },
+    output: { schema: objectSchema, render: renderValue },
+    presentCall: args => ({ card: 'generic', title: `Drillholes: ${(args as { mode?: string })?.mode ?? 'summary'}` }),
+    async execute(args, exec) {
+      const project = await projectArgument(args, exec, corpusFirst, resolveFile)
+      const arguments_ = ['--project', project]
+      workspaceArgument(arguments_, await workspaceOf(args, config, probe, exec))
+      arguments_.push('--arguments', JSON.stringify(requestFields(args, [
+        'mode', 'hole', 'kind', 'component', 'from_depth', 'to_depth', 'min_value', 'max_value',
+        'length', 'cutoff', 'min_coverage', 'lithology', 'tolerance', 'offset', 'limit',
+      ])))
+      const raw = fromBridge(await callBridge('drillhole-query', arguments_, { ...config, signal: exec.signal }), 'The drillhole query')
+      return corpusToolValue(raw)
+    },
+  }
+}
+
+export function acceptanceCheckTool(
+  config: BridgePluginConfig, probe?: WorkspaceProbe,
+  corpusFirst?: () => boolean,
+  resolveFile?: (sessionId: string, path: string) => Promise<string>,
+): RawToolDefinition {
+  return {
+    name: 'iam_acceptance_check',
+    description:
+      'Run a local engineering acceptance template over a project. Built-in templates: roadway-corridor ' +
+      '(corridor clearance/gradient), equipment-clearance (distance/clearance threshold), block-model-volume ' +
+      '(non-empty volume threshold), surface-difference (coverage and optional net-volume limit), drillhole-qa ' +
+      '(issue count). template="list" lists templates and rule groups. Rules and custom templates can be ' +
+      'overridden under workspace .iax/rules/engineering-rules.json and .iax/acceptance/templates.json. ' +
+      'Returns a bounded corpus of rule verdicts.',
+    parameters: {
+      type: 'object', additionalProperties: false,
+      properties: {
+        project: { type: 'string', description: 'Path to a .iam or .iamh document.' },
+        template: { type: 'string', description: 'Template name, or list to enumerate templates.' },
+        parameters: {
+          type: 'object', additionalProperties: true,
+          description: 'Analysis parameters and threshold overrides for the selected template.',
+        },
+        workspace: { type: 'string', description: WORKSPACE_DESCRIPTION },
+      },
+      required: ['project', 'template'],
+    },
+    output: { schema: objectSchema, render: renderValue },
+    presentCall: args => ({ card: 'generic', title: `Acceptance: ${(args as { template?: string })?.template ?? ''}` }),
+    async execute(args, exec) {
+      const project = await projectArgument(args, exec, corpusFirst, resolveFile)
+      const rawArgs = args as Record<string, unknown> | null | undefined
+      const parameters = rawArgs?.parameters
+      if (parameters !== undefined && (parameters === null || typeof parameters !== 'object' || Array.isArray(parameters)))
+        throw new Error('"parameters" must be an object')
+      const arguments_ = ['--project', project]
+      workspaceArgument(arguments_, await workspaceOf(args, config, probe, exec))
+      arguments_.push('--arguments', JSON.stringify({
+        template: requireString(args, 'template'),
+        ...(parameters === undefined ? {} : { parameters }),
+      }))
+      const raw = fromBridge(await callBridge('acceptance-check', arguments_, { ...config, signal: exec.signal }), 'The acceptance check')
+      return corpusToolValue(raw)
+    },
+  }
+}
+
+export function resultQueryTool(config: BridgePluginConfig, probe?: WorkspaceProbe): RawToolDefinition {
+  return {
+    name: 'iam_result_query',
+    description:
+      'Query a locally stored analysis result by result_id (its result artifact id): filter findings or ' +
+      'records by substring or typed where conditions, sort, page, group or aggregate numeric fields. ' +
+      'Returns a bounded corpus page; stored results stay in the workspace.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        result_id: { type: 'string', description: 'Result artifact id returned by an earlier analysis.' },
+        section: { type: 'string', enum: ['findings', 'warnings', 'metrics', 'summary', 'all'], description: 'Result section; default findings.' },
+        filter: { type: 'string', description: 'Case-insensitive substring filter over item text.' },
+        where: {
+          type: 'array', maxItems: 16,
+          items: {
+            type: 'object', additionalProperties: false, required: ['field'],
+            properties: {
+              field: { type: 'string' },
+              op: { type: 'string', enum: ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'contains'] },
+              value: { oneOf: [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }] },
+            },
+          },
+          description: 'Typed conditions over finding record fields (dot paths allowed).',
+        },
+        sort: { type: 'string', description: 'Field path to sort by.' },
+        descending: { type: 'boolean', description: 'Sort descending when true.' },
+        offset: { type: 'integer', minimum: 0, description: 'Record offset for paging.' },
+        limit: { type: 'integer', minimum: 1, maximum: 10, description: 'Records per page; default 10.' },
+        aggregate_field: { type: 'string', description: 'Numeric field path to summarize over matched records.' },
+        group_by: { type: 'string', description: 'Field path to group matched records by.' },
+        workspace: { type: 'string', description: WORKSPACE_DESCRIPTION },
+      },
+      required: ['result_id'],
+    },
+    output: { schema: objectSchema, render: renderValue },
+    presentCall: args => ({ card: 'generic', title: `Result: ${(args as { result_id?: string })?.result_id ?? ''}` }),
+    async execute(args, exec) {
+      const arguments_: string[] = []
+      workspaceArgument(arguments_, await workspaceOf(args, config, probe, exec))
+      arguments_.push('--arguments', JSON.stringify(requestFields(args, [
+        'result_id', 'section', 'filter', 'where', 'sort', 'descending', 'offset', 'limit',
+        'aggregate_field', 'group_by',
+      ])))
+      const raw = fromBridge(await callBridge('result-query', arguments_, { ...config, signal: exec.signal }), 'The local result query')
+      return corpusToolValue(raw)
     },
   }
 }
@@ -897,8 +1312,9 @@ export function programRunTool(
 ): RawToolDefinition {
   return {
     name: PROGRAM_RUN,
-    description:
-      'Run a Python program and return its stdout, stderr and exit code. The program runs in a ' +
+    get description() {
+      if (corpusFirst?.() === true) return 'Run Python locally with iam and iam_algorithms. Read the selected algorithm contract before calling it. Preserve units and geometry topology. Return approved counts in one JSON object and save detailed results to workspace files. The response carries a run reference, exit status and any missing input questions.'
+      return 'Run a Python program and return its stdout, stderr and exit code. The program runs in a ' +
       'child process with `iam_algorithms` and `iam` importable, so it can open a project, ' +
       'search the algorithm catalog and measure:\n' +
       '    port = iam.open("<project .iam or .iamh>")\n' +
@@ -966,7 +1382,8 @@ export function programRunTool(
       '`stderr`. ' +
       'Print what you want to read -- the result is ' +
       'the program\'s own output, not a parsed value. A program that fails is a successful ' +
-      'call whose exit code and traceback are in the result.',
+      'call whose exit code and traceback are in the result.'
+    },
     parameters: {
       type: 'object',
       properties: {
@@ -1052,9 +1469,7 @@ function corpusFirstWorkflowRun(raw: ToolValue, protectedModel?: () => boolean):
   return {
     ok: false,
     workflow: raw.workflow,
-    ...(typeof raw.refused === 'string'
-      ? { refused: raw.refused }
-      : { refused: 'the workflow failed during execution; its diagnostics stay local.' }),
+    refused: 'The workflow could not complete. Check its inputs and local execution details.',
   }
 }
 
@@ -1064,8 +1479,9 @@ export function workflowRunTool(
 ): RawToolDefinition {
   return {
     name: WORKFLOW_RUN,
-    description:
-      'Run one named workflow and return its report: the per-row results, the refusals with ' +
+    get description() {
+      if (corpusFirst?.() === true) return 'Run one active local workflow. Use iam_workflow_list to discover names and required inputs. Ask the user for any business inputs listed in needs_input. The response contains approved counts. Open the local delivery artifacts for details.'
+      return 'Run one named workflow and return its report: the per-row results, the refusals with ' +
       'their reasons, and the totals. Call iam_workflow_list first for the name, the status and ' +
       'the inputs it requires. A workflow refuses rather than guesses -- a refusal comes back as ' +
       'a normal result naming what was wrong with the request. A `draft` workflow is refused: ' +
@@ -1089,7 +1505,8 @@ export function workflowRunTool(
       '`question` = `means` (fold `reason` and `examples` into it when they help), `header` = ' +
       '`kind`, `options` from `choices` with `suggested` first, labelled "(Recommended)". Pass ' +
       'the answers back under those parameter names. `suggested` is the only recommendation the ' +
-      'platform has, and the rest is the user\'s to answer -- do not invent either.',
+      'platform has, and the rest is the user\'s to answer -- do not invent either.'
+    },
     parameters: {
       type: 'object',
       properties: {

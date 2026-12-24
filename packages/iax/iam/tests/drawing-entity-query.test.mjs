@@ -103,16 +103,17 @@ test('the read-only CLI rejects foreign inputs and resumes handle pages without 
     assert.equal((await run(queryExecutable, [alias, '--out', output])).code, 0)
   })
 
-async function mounted() {
+async function mounted(config = {}) {
   const space = workspace()
   space.write('sheet.iaxp', 'fixture')
-  const ctx = fakeContext({ sessions: fakeSessions({ [space.sessionId]: space.root }), tools: fakeTools() })
-  views.index.apply(ctx, {})
+  const tools = fakeTools()
+  const ctx = fakeContext({ sessions: fakeSessions({ [space.sessionId]: space.root }), tools })
+  views.index.apply(ctx, config)
   const capability = (await request(ctx.route, { method: 'POST', url: '/session/capability',
     body: { address: space.addressOf('sheet.iaxp') } })).json()
   const headers = { 'x-iam-capability': capability.token }
   await request(ctx.route, { url: '/drawing/query', headers })
-  return { ctx, space, headers }
+  return { ctx, space, headers, tools }
 }
 
 test('describe_drawing distinguishes no mounted view from an empty selection', async () => {
@@ -296,42 +297,43 @@ test('policy mode projects drawing entities into a corpus without coordinates', 
     assert.deepEqual(answer.corpus.source, { kind: 'tool', id: 'describe_drawing' })
     assert.equal(answer.corpus.summary, 'Drawing entity page with 1 entities.')
     assert.deepEqual(answer.corpus.metrics, { entity_count: 1, classes: { AcDbText: 1 }, counts: { entities: 1 } })
-    assert.deepEqual(answer.corpus.findings, ['AcDbText A1: collar'])
+    assert.equal(answer.corpus.findings, undefined)
+    assert.doesNotMatch(JSON.stringify(answer), /A1|collar/)
     assert.equal(JSON.stringify(answer).includes('insertion'), false)
   } finally { ctx.unload() }
   await assert.rejects(policyDescribe.execute({ source: 'selection', scope: 'entities' }, exec('missing')), /describe_drawing:/)
 })
 
-test('protected sessions compact a large drawing corpus to the bounded contract', async () => {
-  const tools = fakeTools()
-  importPlugin.index.apply({
-    tools,
-    get: name => name === 'modelDataPolicy' ? { level: 'strict' }
-      : name === 'iaxModelProtection' ? { active: true } : undefined,
-  })
-  const policyDescribe = tools.registered.get('describe_drawing')
-  const large = {
-    ...payload,
-    counts: { entities: 50 },
-    entities: Array.from({ length: 50 }, (_, index) => ({
-      handle: `H${index}`, class: 'AcDbText',
-      text: { plain: 'x'.repeat(450), insertion: [index, 0, 0] },
-    })),
+test('protected drawing pages keep native identifiers local and bind the cursor to one view and turn', async () => {
+  const { ctx, space, headers, tools } = await mounted({ modelDataPolicy: 'strict' })
+  const tool = tools.registered.get('iax_drawing_query')
+  const respond = async result => {
+    const wire = (await request(ctx.route, { url: '/drawing/query', headers })).json().request
+    await request(ctx.route, { method: 'POST', url: '/drawing/query', headers, body: { id: wire.id, result } })
+    return wire
   }
-  const { ctx, space, headers } = await mounted()
+  const query = async (input, result) => {
+    const [value, wire] = await Promise.all([tool.execute(input, exec(space.sessionId)), respond(result)])
+    return { wire, value }
+  }
   try {
-    const pending = policyDescribe.execute({ source: 'selection', scope: 'entities' }, exec(space.sessionId))
-    const query = (await request(ctx.route, { url: '/drawing/query', headers })).json().request
-    await request(ctx.route, { method: 'POST', url: '/drawing/query', headers,
-      body: { id: query.id, result: large } })
-    const answer = await pending
-    assert.equal(answer.ok, true)
-    assert.equal(answer.corpus.truncated, true)
-    assert.equal(answer.corpus.findings, undefined)
-    assert.deepEqual(answer.corpus.metrics, {
-      entity_count: 50, classes: { AcDbText: 50 }, counts: { entities: 50 },
-    })
-    assert.ok(Buffer.byteLength(JSON.stringify(answer)) <= 2300)
-    assert.equal(JSON.stringify(answer).includes('insertion'), false)
+    await assert.rejects(tool.execute({ source: 'file' }, exec(space.sessionId)), { code: 'IAX_DRAWING_QUERY_UNAVAILABLE' })
+    const first = await query({ source: 'selection' }, { ...payload, page: { next_after_handle: 'private-next-handle' } })
+    assert.deepEqual(first.value.categories, { text: 1 })
+    assert.equal(first.value.count, 1)
+    assert.match(first.value.cursor, /^[0-9a-f-]{36}$/)
+    assert.doesNotMatch(JSON.stringify(first.value), /private-next-handle|collar|sheet|A1|digest/)
+    await assert.rejects(tool.execute({ cursor: first.value.cursor }, exec('different-session')), { code: 'IAX_DRAWING_QUERY_UNAVAILABLE' })
+    await assert.rejects(query({ cursor: first.value.cursor }, { ...payload, document_digest: 'changed' }),
+      { code: 'IAX_DRAWING_QUERY_UNAVAILABLE' })
+    const second = await query({ cursor: first.value.cursor }, payload)
+    assert.equal(second.wire.args.after_handle, 'private-next-handle')
+    assert.equal(second.wire.args.document_digest, 'digest')
+    assert.equal(second.wire.args.selection_version, 7)
+    assert.deepEqual(second.value, { count: 1, categories: { text: 1 } })
+    await assert.rejects(tool.execute({ cursor: first.value.cursor }, exec(space.sessionId)), { code: 'IAX_DRAWING_QUERY_UNAVAILABLE' })
+    for (const listener of ctx.listeners['session/event']) listener({ id: space.sessionId }, { type: 'turn/end' })
+    const nextTurn = await query({ source: 'selection' }, payload)
+    assert.equal(nextTurn.wire.args.after_handle, undefined)
   } finally { ctx.unload() }
 })

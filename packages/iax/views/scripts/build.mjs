@@ -194,6 +194,7 @@ function assertViewsVendored() {
 // that read it, and the address resolver they all share.
 const HOST_MODULES = [
   'host/drawing-entity-query.ts',
+  'host/protected-drawing.ts',
   'host/index.ts',
   'host/events.ts',
   'host/operation-history.ts',

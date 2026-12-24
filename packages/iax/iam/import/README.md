@@ -58,6 +58,8 @@ Entity queries accept `source=file|document|selection`. File queries use `path`
 the Views plugin and a mounted Drawing view; absence returns `no_view`.
 See [entity query parameters, source files and reproduction](../../../../IAX/IAX/IAM/Plot/README.entity-query.md).
 
+With the IAX data policy active, file queries must resolve inside the calling Session's workspace. The model receives drawing counts and classes. A protected Session uses the [view-owned drawing query](../../views/README.md#known-limitations-and-deferred-work).
+
 ## Mining import arguments
 
 | `format` | Inputs and companion handling |

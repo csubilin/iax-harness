@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream, promises as fs } from 'node:fs'
-import { dirname, extname, isAbsolute, join, normalize, resolve, sep } from 'node:path'
+import { dirname, extname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
@@ -33,6 +33,7 @@ import { NativeEditorBridge } from './native.js'
 import { unsavedCount, viewRecentEditsTool, viewSelectionTool } from './tools.js'
 import { drawingDomain, pdfDomain, type ViewDomain } from './domains.js'
 import { BrowserDrawingEntityQueryQueue, parseDrawingEntityQueryParameters } from './drawing-entity-query.js'
+import { protectedDrawingQuery } from './protected-drawing.ts'
 import { VIEW_LEARNING_SOURCE, ViewBusinessReferences, workspaceHasReferences } from './business-references.ts'
 import { applyModelDataPolicy, geometryFilePolicy, MODEL_DATA_BLOCKED, type ModelDataAuditEvent } from './model-data-policy.ts'
 import { corpusAllowed, MODEL_CORPUS_SCHEMA } from './model-corpus.ts'
@@ -90,6 +91,10 @@ export interface ViewPluginConfig {
   shareViewNotices?: boolean
   /** Maximum UTF-8 bytes of protected model context, including tool declarations. */
   maxModelContextBytes?: number
+  /** Maximum model requests, including retries, in one protected turn. */
+  maxModelTurnRequests?: number
+  /** Input tokens allowed per protected turn, estimated until a provider reports usage. */
+  maxModelTurnInputTokens?: number
   /** File extensions ordinary file tools must not read; defaults to the platform geometry documents. */
   geometryExtensions?: readonly string[]
   /** Directory paths or name fragments ordinary file tools must not read. */
@@ -102,6 +107,8 @@ export interface ViewPluginConfig {
 
 const GEOMETRY_RESULT_TOOLS = new Set([
   'iam_algorithm_run', 'iam_workflow_run', 'iam_program_run', 'iam_mine_describe', 'describe_drawing',
+  'iam_project_query', 'iam_geometry_measure', 'iam_result_query',
+  'iam_block_model_query', 'iam_drillhole_query', 'iam_drawing_stats', 'iam_acceptance_check',
 ])
 const GEOMETRY_RESULT_KEYS = new Set([
   'ok', 'corpus', 'algorithm', 'algorithm_source', 'workflow', 'needs_input',
@@ -128,14 +135,17 @@ function geometryResultGate(
   result: Readonly<ToolExecutionResult>,
   decision: PostToolDecision,
 ): PostToolDecision | undefined {
-  if (!GEOMETRY_RESULT_TOOLS.has(exec.name) || result.isError) return undefined
+  if (!GEOMETRY_RESULT_TOOLS.has(exec.name)) return undefined
   if (decision.kind !== 'accept') return undefined
+  if (result.isError) return {
+    kind: 'accept',
+    content: [{ type: 'text', text: 'The local geometry tool failed. Check the local operation or workspace before retrying.' }],
+  }
   const content = decision.content ?? result.content
-  const text = content.filter(block => block.type === 'text').map(block => block.text).join('')
-  if (text.length === 0) return undefined
+  const block = content[0]
   let parsed: unknown
   try {
-    parsed = JSON.parse(text)
+    parsed = content.length === 1 && block?.type === 'text' ? JSON.parse(block.text) : undefined
   } catch {
     parsed = undefined
   }
@@ -148,7 +158,7 @@ function geometryResultGate(
 }
 
 /** Short model-facing statement of the data boundary for ordinary IAX profiles. */
-const DATA_POLICY_GUIDANCE = 'Geometry and spatial data stay on this machine. Do not read geometry documents or directories with file tools. Start from the task, query geometry through the local tools (search and describe the algorithm, run it or a local program/workflow with object references), read the returned corpus summaries, and continue with the next local query until the task is answered. Keep coordinates, meshes and raw file contents out of replies.'
+const DATA_POLICY_GUIDANCE = 'Use local analysis tools for geometry and spatial data. Work from their summaries. Keep coordinates, meshes and raw file contents out of the conversation. Use the protected IAX profile when project data must stay local.'
 
 /** Validate one optional list of non-empty path strings. */
 function optionList(value: unknown, field: string): readonly string[] | undefined {
@@ -217,11 +227,12 @@ export function apply(ctx: Pick<Context, 'on' | 'effect' | 'systemPrompt' | 'too
     throw new HarnessError('iax-views.protectModelData conflicts with iax-views.modelDataPolicy.', 'IAX_MODEL_CONTEXT_CONFIG_INVALID')
   }
   const level: 'standard' | 'strict' = config.modelDataPolicy ?? (protectModelData === true ? 'strict' : 'standard')
+  const strict = level === 'strict'
   const geometryExtensions = optionList(config.geometryExtensions, 'geometryExtensions')
   const geometryDirectories = optionList(config.geometryDirectories, 'geometryDirectories')
   const filePolicy = geometryFilePolicy({
     ...geometryExtensions === undefined ? {} : { extensions: geometryExtensions },
-    ...geometryDirectories === undefined ? {} : { directories: geometryDirectories },
+    directories: ['.iax/runs', '.iax/geometry-jobs', '.iax/geometry-results', '.iax/results', ...(geometryDirectories ?? [])],
   })
 
   // The three host services every domain reads from. Injected once, not once
@@ -260,8 +271,11 @@ export function apply(ctx: Pick<Context, 'on' | 'effect' | 'systemPrompt' | 'too
   // Every IAX profile sends its provider requests through the same gateway.
   // A strict profile adds the session and result rules; an ordinary profile
   // still keeps geometry documents out of ordinary file tools.
-  if (level === 'strict') {
-    applyModelProtection(ctx, maxModelContextBytes, filePolicy, auditSink)
+  if (strict) {
+    applyModelProtection(ctx, maxModelContextBytes, filePolicy, auditSink, {
+      requests: config.maxModelTurnRequests ?? 16,
+      inputTokens: config.maxModelTurnInputTokens ?? 64_000,
+    })
     ctx.provide?.('iaxModelProtection', { active: true })
   } else {
     applyModelDataPolicy(ctx, {
@@ -280,6 +294,22 @@ export function apply(ctx: Pick<Context, 'on' | 'effect' | 'systemPrompt' | 'too
     level,
     geometryExtensions: filePolicy.extensions ?? [],
     geometryDirectories: filePolicy.directories ?? [],
+    async resolveFile(sessionId: string, path: string, extensions: readonly string[]): Promise<string> {
+      const workspace = sessions?.get(sessionId)?.header?.cwd
+      const denied = () => new HarnessError('Choose a geometry document inside this Session workspace.', MODEL_DATA_BLOCKED)
+      if (workspace === undefined) throw denied()
+      try {
+        const root = await fs.realpath(workspace)
+        const target = await fs.realpath(resolve(root, path))
+        const within = relative(root, target)
+        if (within === '' || within === '..' || within.startsWith(`..${sep}`) || isAbsolute(within)
+          || !extensions.includes(extname(target).toLowerCase()) || !(await fs.stat(target)).isFile()) throw denied()
+        return target
+      } catch (error) {
+        if (error instanceof HarnessError) throw error
+        throw denied()
+      }
+    },
   })
 
   let agents: AgentsLike | undefined
@@ -328,7 +358,7 @@ export function apply(ctx: Pick<Context, 'on' | 'effect' | 'systemPrompt' | 'too
       async execute(args: unknown, exec: Parameters<typeof execute>[1]) {
         const value = await execute(args, exec)
         releaseSaveTool(sessionId)
-        if (protectModelData === true) registerFindTool(sessionId, agent)
+        if (strict) registerFindTool(sessionId, agent)
         return value
       },
     })
@@ -347,7 +377,7 @@ export function apply(ctx: Pick<Context, 'on' | 'effect' | 'systemPrompt' | 'too
   ctx.inject?.(['tools'], (scope) => {
     const registry = scope.tools
     if (registry === undefined) return
-    const definitions = protectModelData === true
+    const definitions = strict
       ? []
       : businessReferences.tools(sessionRootOf, false)
     const disposers = definitions.map(tool => registry.register(tool))
@@ -363,7 +393,7 @@ export function apply(ctx: Pick<Context, 'on' | 'effect' | 'systemPrompt' | 'too
       }
     }
   })
-  if (protectModelData === true) {
+  if (strict) {
     ctx.on('agent/created', async ({ agent }) => {
       const workspace = sessions?.get(agent.id)?.header?.cwd
       if (workspace === undefined) return
@@ -401,7 +431,7 @@ export function apply(ctx: Pick<Context, 'on' | 'effect' | 'systemPrompt' | 'too
      * drawing cannot start a conversation, and the reason the injected text is a
      * summary rather than a dump.
      */
-    const store = new ViewEventStore(shareViewNotices && protectModelData !== true ? announceToAgent : undefined)
+    const store = new ViewEventStore(shareViewNotices && !strict ? announceToAgent : undefined)
     function announceToAgent(state: ViewState, summary: string): void {
       const agent = agents?.get(state.sessionId)
       if (agent === undefined) return
@@ -447,6 +477,21 @@ export function apply(ctx: Pick<Context, 'on' | 'effect' | 'systemPrompt' | 'too
       },
     )
 
+    function drawingBinding(sessionId: string) {
+      const state = store.activeFor(sessionId)
+      if (state === undefined || isAddressFailure(resolveForAddress(state.address))) return undefined
+      const native = state.native.connected && (state.selection?.source === 'native' || !state.instanceId)
+      const instance = native ? state.native.instanceId : state.instanceId
+      if (!instance) return undefined
+      return {
+        key: JSON.stringify([state.address, native, instance, state.selection?.version]),
+        query: (parameters: ReturnType<typeof parseDrawingEntityQueryParameters>, signal?: AbortSignal) => native
+          ? bridge.queryDrawingEntities(instance, parameters, signal)
+          : browserDrawingQueries.enqueueForView(instance, parameters, signal),
+      }
+    }
+    const protectedQuery = strict && domain.drawingQueries ? protectedDrawingQuery(drawingBinding) : undefined
+
     // The tools are registered from the same state the injected text comes from, so
     // an agent asking for "the selection" and an agent reading the injected summary
     // cannot see two different answers.
@@ -463,6 +508,7 @@ export function apply(ctx: Pick<Context, 'on' | 'effect' | 'systemPrompt' | 'too
         registry.register(viewSelectionTool(lookup, TOOL_PREFIX, DOMAIN_TOOLS)),
         registry.register(viewRecentEditsTool(lookup, TOOL_PREFIX, DOMAIN_TOOLS)),
       ]
+      if (protectedQuery !== undefined) disposers.push(registry.register(protectedQuery.tool))
       return () => {
         for (const dispose of disposers) {
           if (typeof dispose === 'function') dispose()
@@ -476,15 +522,16 @@ export function apply(ctx: Pick<Context, 'on' | 'effect' | 'systemPrompt' | 'too
       }
       const queryActiveDrawingEntities = async (input: Record<string, unknown>, exec: unknown): Promise<unknown> => {
         const sessionId = (exec as { agent?: { id?: string } })?.agent?.id
-        const state = sessionId ? store.activeFor(sessionId) : undefined
-        if (!state) return { error: { code: 'no_view', message: '这个会话没有挂载图纸视图；请先打开预览，或使用 source=file。' } }
+        const binding = sessionId === undefined ? undefined : drawingBinding(sessionId)
+        if (binding === undefined) return { error: { code: 'no_view', message: '这个会话没有挂载图纸视图；请先打开预览，或使用 source=file。' } }
         const parameters = parseDrawingEntityQueryParameters(input)
         const signal = (exec as { signal?: AbortSignal })?.signal
-        if (state.native.connected && (state.selection?.source === 'native' || !state.instanceId))
-          return bridge.queryDrawingEntities(state.native.instanceId ?? '', parameters, signal)
-        return browserDrawingQueries.enqueueForView(state.instanceId, parameters, signal)
+        return binding.query(parameters, signal)
       }
-      if (domain.drawingQueries) holder.__iamDrawingEntityQuery = queryActiveDrawingEntities
+      if (domain.drawingQueries && !strict) holder.__iamDrawingEntityQuery = queryActiveDrawingEntities
+      const stopQueries = protectedQuery === undefined ? undefined : ctx.on('session/event', (session, event) => {
+        if (event.type === 'turn/end') protectedQuery.endTurn(session.id)
+      })
       const unregister = ctx.webServer.register({
         kind: 'prefix',
         path: ROUTE,
@@ -495,6 +542,8 @@ export function apply(ctx: Pick<Context, 'on' | 'effect' | 'systemPrompt' | 'too
         },
       })
       return () => {
+        stopQueries?.()
+        protectedQuery?.close()
         if (holder.__iamDrawingEntityQuery === queryActiveDrawingEntities) delete holder.__iamDrawingEntityQuery
         browserDrawingQueries.close()
         bridge.shutdown()
@@ -897,7 +946,7 @@ export function apply(ctx: Pick<Context, 'on' | 'effect' | 'systemPrompt' | 'too
         const capture = businessReferences.capture(state, DOMAIN, file)
         if (capture === null)
           return sendJson(res, 409, { error: 'the editor has reported no operations', code: 'noOperations' })
-        if (protectModelData === true && !registerSaveTool(binding.sessionId, agent)) {
+        if (strict && !registerSaveTool(binding.sessionId, agent)) {
           businessReferences.discard(capture.id)
           return sendJson(res, 503, { error: 'business reference tools are unavailable', code: 'learningUnavailable' })
         }
@@ -908,12 +957,12 @@ export function apply(ctx: Pick<Context, 'on' | 'effect' | 'systemPrompt' | 'too
           })
         } catch (error) {
           businessReferences.discard(capture.id)
-          if (protectModelData === true) releaseSaveTool(binding.sessionId)
+          if (strict) releaseSaveTool(binding.sessionId)
           throw error
         }
         return sendJson(res, 200, { ok: true, request })
       }
-      if (protectModelData === true)
+      if (strict)
         return sendJson(res, 403, { error: 'Use the local view or learn recent operations in protected mode.', code: 'protectedViewAnalysis' })
       const prompt = request !== 'edits'
         ? `请分析 IAM 视图中当前选择的对象。先用 ${TOOL_PREFIX}_view_selection 读取完整选择集（必要时按版本和 offset 分页），再结合 ${TOOL_PREFIX}_view_recent_edits 判断这些对象最近是否被修改过，然后给出你的判断。`

@@ -8,8 +8,8 @@
 
 import type { GenerateOptions, LlmResolvedModelInfo, ReasoningEffortId } from './types.ts'
 
-/** Process-local identities of request objects assembled by dsh-agent-loop. */
-const AGENT_LOOP_REQUESTS = new WeakSet<GenerateOptions>()
+/** Process-local identities of requests assembled from durable Session history. */
+const SESSION_REQUESTS = new WeakMap<GenerateOptions, 'agent-loop' | 'compaction'>()
 
 /** Concrete generation settings; omitted controls use the selected route's defaults. */
 export interface LlmCallControls {
@@ -81,7 +81,7 @@ export function callConfigEquals(a: LlmCallConfig, b: LlmCallConfig): boolean {
  * @returns the same request object marked as created by the process-local agent loop.
  */
 export function markAgentLoopRequest<T extends GenerateOptions>(request: T): T {
-  AGENT_LOOP_REQUESTS.add(request)
+  SESSION_REQUESTS.set(request, 'agent-loop')
   return request
 }
 
@@ -91,5 +91,24 @@ export function markAgentLoopRequest<T extends GenerateOptions>(request: T): T {
  * @returns whether {@link markAgentLoopRequest} recorded this object.
  */
 export function isAgentLoopRequest(request: GenerateOptions): boolean {
-  return AGENT_LOOP_REQUESTS.has(request)
+  return SESSION_REQUESTS.get(request) === 'agent-loop'
+}
+
+/**
+ * Mark an exact request object assembled by the Session compactor.
+ * @param request - Compaction call replaying Session history.
+ * @returns The same request with a process-local compaction identity.
+ */
+export function markCompactionRequest<T extends GenerateOptions>(request: T): T {
+  SESSION_REQUESTS.set(request, 'compaction')
+  return request
+}
+
+/**
+ * Check the identity of a Session compaction request.
+ * @param request - Request envelope observed at the LLM waterfall.
+ * @returns Whether the Session compactor marked this exact object.
+ */
+export function isCompactionRequest(request: GenerateOptions): boolean {
+  return SESSION_REQUESTS.get(request) === 'compaction'
 }

@@ -9,7 +9,7 @@
  */
 import { createHash } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
-import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
+import type { GenerateOptions, StreamChunk, TokenUsage } from '@deepseek-ai/dsh-llm'
 import type { PostToolDecision, ToolExecution, ToolExecutionResult, ToolGuardDenial } from '@deepseek-ai/dsh-tools'
 
 /** Stable error code for blocked model requests and denied file access. */
@@ -65,6 +65,8 @@ export interface ModelDataPolicy {
   readonly code: string
   /** Returns the denial message for one provider request, or undefined to allow it. */
   admitRequest?(options: GenerateOptions): string | undefined
+  /** Receives the last provider usage record when an admitted request settles. */
+  settleUsage?(options: GenerateOptions, usage: TokenUsage): void
   /** Returns a guard denial for one tool call, or undefined to allow it. */
   admitTool?(exec: Readonly<ToolExecution>): ToolGuardDenial | undefined
   /** Rewrites a failed tool result before it reaches the model. */
@@ -190,6 +192,18 @@ async function* refused(code: string, message: string): AsyncIterable<StreamChun
   yield { type: 'finish', reason: { kind: 'error', failure: { code, message } } }
 }
 
+async function* reportUsage(stream: AsyncIterable<StreamChunk>, options: GenerateOptions, settle: NonNullable<ModelDataPolicy['settleUsage']>): AsyncIterable<StreamChunk> {
+  let usage: TokenUsage | undefined
+  try {
+    for await (const chunk of stream) {
+      if (chunk.type === 'usage') usage = chunk.usage
+      yield chunk
+    }
+  } finally {
+    if (usage !== undefined) settle(options, usage)
+  }
+}
+
 /**
  * Install one data policy on a profile: every provider request passes the
  * gateway, guarded tools are checked before dispatch, and failed tool outcomes
@@ -250,6 +264,8 @@ export function applyModelDataPolicy(
       ...(denial === undefined ? {} : { code: policy.code, reason: denial }),
       ...(options.sessionId === undefined ? {} : { sessionId: options.sessionId }),
     })
-    return denial === undefined ? next() : refused(policy.code, denial)
+    if (denial !== undefined) return refused(policy.code, denial)
+    const stream = next()
+    return policy.settleUsage === undefined ? stream : reportUsage(stream, options, policy.settleUsage)
   })
 }

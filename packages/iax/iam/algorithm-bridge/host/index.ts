@@ -2,10 +2,16 @@ import type { Context } from '@deepseek-ai/cordis'
 import {
   algorithmDescribeTool,
   algorithmRunTool,
+  acceptanceCheckTool,
   algorithmSearchTool,
+  blockModelQueryTool,
   createGeometryJobRunner,
+  drillholeQueryTool,
   geometryJobTool,
+  geometryMeasureTool,
   mineDescribeTool,
+  projectQueryTool,
+  resultQueryTool,
   type BridgePluginConfig,
   type RawToolDefinition,
 } from './tools.js'
@@ -47,11 +53,24 @@ export function apply(ctx: Context, config: BridgePluginConfig = {}): void {
   // Views publishes the model data policy in every IAX profile; result tools
   // then return only the bounded model corpus instead of the raw payload.
   const corpusFirst = (): boolean => typeof ctx.get === 'function' && ctx.get('modelDataPolicy') !== undefined
+  const resolveMineFile = async (sessionId: string, path: string): Promise<string> => {
+    const policy = ctx.get('modelDataPolicy') as {
+      resolveFile?(sessionId: string, path: string, extensions: readonly string[]): Promise<string>
+    } | undefined
+    if (policy?.resolveFile === undefined) throw new Error('The IAX workspace file policy is unavailable.')
+    return policy.resolveFile(sessionId, path, ['.iam', '.iamh'])
+  }
   const definitions: RawToolDefinition[] = [
     algorithmSearchTool(config, currentWorkspace, protectedModel),
     algorithmDescribeTool(config, currentWorkspace, protectedModel),
     algorithmRunTool(config, currentWorkspace, protectedModel, corpusFirst),
-    mineDescribeTool(config, currentWorkspace, corpusFirst, protectedModel),
+    mineDescribeTool(config, currentWorkspace, corpusFirst, protectedModel, resolveMineFile),
+    projectQueryTool(config, currentWorkspace, corpusFirst, resolveMineFile),
+    geometryMeasureTool(config, currentWorkspace, corpusFirst, resolveMineFile),
+    blockModelQueryTool(config, currentWorkspace, corpusFirst, resolveMineFile),
+    drillholeQueryTool(config, currentWorkspace, corpusFirst, resolveMineFile),
+    acceptanceCheckTool(config, currentWorkspace, corpusFirst, resolveMineFile),
+    resultQueryTool(config, currentWorkspace),
     geometryJobTool(runGeometry),
   ]
   for (const definition of definitions) {

@@ -12,16 +12,17 @@ const protection = await import(pathToFileURL(join(sharedRoot, 'lib', 'model-pro
 const references = await import(pathToFileURL(join(sharedRoot, 'lib', 'business-references.js')).href)
 const views = await import(pathToFileURL(join(sharedRoot, 'lib', 'index.js')).href)
 const resolveFromViews = createRequire(join(sharedRoot, 'package.json')).resolve
-const { markAgentLoopRequest } = await import(pathToFileURL(resolveFromViews('@deepseek-ai/dsh-llm')).href)
+const { markAgentLoopRequest, markCompactionRequest } = await import(pathToFileURL(resolveFromViews('@deepseek-ai/dsh-llm')).href)
 
 const ID = '00000000-0000-4000-8000-000000000000'
 
-function host(maxBytes = 24 * 1024) {
+function host(maxBytes = 24 * 1024, limits) {
   const listeners = new Map()
   const sections = []
   const ctx = {
-    on(name, listener) {
-      listeners.set(name, [...(listeners.get(name) ?? []), listener])
+    on(name, listener, options) {
+      const previous = listeners.get(name) ?? []
+      listeners.set(name, options?.prepend ? [listener, ...previous] : [...previous, listener])
       return () => {}
     },
     effect(fn) { return fn() },
@@ -31,7 +32,7 @@ function host(maxBytes = 24 * 1024) {
     },
     tools: { guard() { return () => {} } },
   }
-  protection.applyModelProtection(ctx, maxBytes)
+  protection.applyModelProtection(ctx, maxBytes, undefined, undefined, limits)
   return {
     prompt: sections[0].text,
     listener: name => listeners.get(name)?.[0],
@@ -63,10 +64,13 @@ function request(prompt, messages, overrides = {}) {
   }
 }
 
-async function outcome(h, options, fromLoop = true) {
-  const next = () => (async function* () { yield { type: 'finish', reason: { kind: 'stop' } } })()
+async function outcome(h, options, fromLoop = true, usage) {
+  const next = () => (async function* () {
+    if (usage !== undefined) yield { type: 'usage', usage }
+    yield { type: 'finish', reason: { kind: 'stop' } }
+  })()
   const chunks = []
-  for await (const chunk of h.listener('llm/stream')(fromLoop ? markAgentLoopRequest(options) : options, next)) chunks.push(chunk)
+  for await (const chunk of h.listener('llm/stream')(fromLoop ? (options.purpose === 'compaction' ? markCompactionRequest(options) : markAgentLoopRequest(options)) : options, next)) chunks.push(chunk)
   return chunks
 }
 
@@ -92,15 +96,16 @@ test('tool results other than the protected digests stay blocked', async () => {
   const h = host()
   await activate(h)
   const accepted = [
-    tool(JSON.stringify({ status: 'complete', run_id: ID }), false),
-    tool(JSON.stringify({ status: 'needs_input' }), false),
-    tool(JSON.stringify({ id: ID, status: 'draft', path: `.iax/view-business-references/${ID}.json` }), false),
-    tool(JSON.stringify({ matches: [ID] }), false),
-    tool(JSON.stringify({ id: ID, found: true }), false),
-    tool('Error: tool call aborted before dispatch', true),
+    ['iax_geometry_run', tool(JSON.stringify({ status: 'complete', run_id: ID }), false)],
+    ['iax_geometry_run', tool(JSON.stringify({ status: 'needs_input' }), false)],
+    ['iax_view_save_business_reference', tool(JSON.stringify({ id: ID, status: 'draft', path: `.iax/view-business-references/${ID}.json` }), false)],
+    ['iax_view_find_business_references', tool(JSON.stringify({ matches: [ID] }), false)],
+    ['iax_view_find_business_references', tool(JSON.stringify({ id: ID, found: true }), false)],
+    ['iax_geometry_run', tool('Error: tool call aborted before dispatch', true)],
   ]
-  for (const message of accepted) {
-    const chunks = await outcome(h, request(h.prompt, [message]))
+  for (const [name, message] of accepted) {
+    const call = { role: 'assistant', content: [{ type: 'tool-call', id: 'call', name, arguments: '{}' }] }
+    const chunks = await outcome(h, request(h.prompt, [call, message]))
     assert.equal(blocked(chunks), false, message.content[0].text)
   }
   const refused = [
@@ -135,11 +140,7 @@ test('bounded algorithm tool results are accepted and raw data shapes stay block
     ['iam_algorithm_describe', JSON.stringify({ id: 'geometry.point.distance', title: 'Point distance', summary: 'S',
       inputs: [{ name: 'a', required: true, type: 'point3' }], doc: 'Use a and b.', truncated: true })],
     ['iam_algorithm_describe', JSON.stringify({ ok: false, algorithm: 'nope', refused: 'no algorithm' })],
-    ['iam_algorithm_run', JSON.stringify({ ok: true, algorithm: 'geometry.point.distance', algorithm_source: 'builtin',
-      result: { value: 5, nested: { length: 3 } } })],
-    ['iam_algorithm_run', JSON.stringify({ ok: false, algorithm: 'x', needs_input: true,
-      questions: [{ parameter: 'a', kind: 'point3', means: 'First point.', choices: ['x'], suggested: 'x' }] })],
-    ['iam_algorithm_run', JSON.stringify({ ok: false, algorithm: 'x', refused: 'no native arguments' })],
+
   ]
   for (const [name, text] of accepted) {
     const chunks = await outcome(h, request(h.prompt, exchange('call', name, text)))
@@ -347,6 +348,7 @@ test('the compaction auxiliary call and its checkpoint stay inside the protected
     content: [{ type: 'text', text: 'You are performing a CONTEXT CHECKPOINT COMPACTION. Create a handoff summary.' }],
   }
   assert.equal(blocked(await outcome(h, request(h.prompt, [instruction], { purpose: 'compaction' }))), false)
+  assert.equal(blocked(await outcome(h, request(h.prompt, [instruction], { purpose: 'compaction' }), false)), true)
   assert.equal(blocked(await outcome(h, request(h.prompt, [], { purpose: 'compaction' }))), true)
   assert.equal(blocked(await outcome(h, request(h.prompt, [instruction], { purpose: 'session-title' }))), true)
   const raw = tool('{"vertices":[[1,2,3]]}', false)
@@ -361,127 +363,55 @@ test('the compaction auxiliary call and its checkpoint stay inside the protected
   assert.equal(blocked(await outcome(h, request(h.prompt, [imageCheckpoint]))), true)
 })
 
-test('algorithm corpus results are accepted within the contract and raw variants stay blocked', async () => {
+test('protected drawing pages admit only category counts and their local cursor', async () => {
   const h = host()
   await activate(h)
   const exchange = (name, value) => [
     { role: 'assistant', content: [{ type: 'tool-call', id: 'call', name, arguments: '{}' }] },
     tool(JSON.stringify(value), false),
   ]
-  const corpus = {
-    schema: 'iax.model-corpus/1',
-    source: { kind: 'algorithm', id: 'geometry.point.distance' },
-    summary: 'Distance computed locally.',
+  const page = { count: 2, categories: { text: 2 }, cursor: ID }
+  assert.equal(blocked(await outcome(h, request(h.prompt, exchange('iax_drawing_query', page)))), false)
+  for (const value of [
+    { ...page, categories: { x: 2 } },
+    { ...page, cursor: 'C:/local/drawing.iaxp' },
+    { ...page, categories: { text: 3 } },
+    { ...page, categories: { text: 1.5 } },
+  ]) {
+    assert.equal(blocked(await outcome(h, request(h.prompt, exchange('iax_drawing_query', value)))), true)
   }
-  const accepted = [
-    ['iam_algorithm_run', { ok: true, algorithm: 'geometry.point.distance', corpus }],
-    ['iam_algorithm_run', {
-      ok: true,
-      algorithm: 'geometry.point.distance',
-      corpus: {
-        ...corpus,
-        metrics: { value: 5, rings: { length: 10 }, nested: { ok: true } },
-        findings: [{ id: 'v', pass: true, value: 1 }, 'checked'],
-        warnings: ['w'],
-        artifacts: [{ id: 'a'.repeat(16), role: 'report' }],
-        truncated: true,
-      },
-    }],
-    ['iam_algorithm_describe', {
-      id: 'geometry.point.distance', title: 'T', summary: 'S', inputs: [], doc: '',
-      corpus: { schema: 'iax.model-corpus/1', projection: 'auto' },
-    }],
-    ['iam_algorithm_describe', {
-      id: 'geometry.point.distance', title: 'T', summary: 'S', inputs: [], doc: '',
-      corpus: { schema: 'iax.model-corpus/1', projection: { metrics: 'metrics', findings: 'verdicts' } },
-    }],
-  ]
-  for (const [name, value] of accepted) {
-    assert.equal(blocked(await outcome(h, request(h.prompt, exchange(name, value)))), false, JSON.stringify(value))
-  }
-  const refused = [
-    ['iam_algorithm_run', { ok: true, algorithm: 'x', corpus: { ...corpus, schema: 'iax.model-corpus/2' } }],
-    ['iam_algorithm_run', { ok: true, algorithm: 'x', corpus: { ...corpus, metrics: { rings: [[0, 0, 0]] } } }],
-    ['iam_algorithm_run', { ok: true, algorithm: 'x', corpus: { ...corpus, extra: 1 } }],
-    ['iam_algorithm_run', { ok: true, algorithm: 'x', corpus: { ...corpus, summary: 'x'.repeat(2001) } }],
-    ['iam_algorithm_run', { ok: true, algorithm: 'x', corpus: { schema: 'iax.model-corpus/1', summary: 's' } }],
-    ['iam_algorithm_describe', {
-      id: 'x', title: 'T', summary: 'S', inputs: [], doc: '',
-      corpus: { schema: 'iax.model-corpus/1', projection: { metrics: 'a..b' } },
-    }],
-    ['iam_algorithm_describe', {
-      id: 'x', title: 'T', summary: 'S', inputs: [], doc: '',
-      corpus: { schema: 'iax.model-corpus/1', projection: { extra: 'metrics' } },
-    }],
-  ]
-  for (const [name, value] of refused) {
-    assert.equal(blocked(await outcome(h, request(h.prompt, exchange(name, value)))), true, JSON.stringify(value))
+  for (const name of ['describe_drawing', 'iam_mine_describe', 'iam_program_run', 'iam_workflow_run', 'iam_algorithm_run']) {
+    assert.equal(blocked(await outcome(h, request(h.prompt, exchange(name, page)))), true)
+    assert.equal(blocked(await outcome(h, request(h.prompt, [], { tools: [{ name }] }))), true)
   }
 })
 
-test('corpus-first geometry tools accept bounded results and refuse raw payloads', async () => {
+test('protected input blocks literal geometry while allowing a task description', async () => {
   const h = host()
   await activate(h)
-  const exchange = (name, value) => [
-    { role: 'assistant', content: [{ type: 'tool-call', id: 'call', name, arguments: '{}' }] },
-    tool(JSON.stringify(value), false),
-  ]
-  const toolCorpus = id => ({
-    schema: 'iax.model-corpus/1',
-    source: { kind: 'tool', id },
-    summary: 'Bounded local summary.',
-    metrics: { count: 2 },
-    findings: ['first item'],
-  })
-  const programCorpus = {
-    schema: 'iax.model-corpus/1',
-    source: { kind: 'program', id: 'iam_program_run' },
-    summary: 'Program completed locally.',
-    metrics: { value: 5 },
+  for (const text of ['Check the drawing at C:/private/site.iaxp', 'Compare (12.4, 43.2, 90)', 'Analyze the vertices from sheet.dxf']) {
+    const user = { role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text }] }
+    await assert.rejects(h.listener('agent/pre-step')({ agent: { id: 'session-1' } },
+      async () => ({ kind: 'enter', messages: [user] })), { code: 'IAX_MODEL_DATA_BLOCKED' })
+    assert.equal(blocked(await outcome(h, request(h.prompt, [user]))), true)
   }
-  const workflowCorpus = {
-    schema: 'iax.model-corpus/1',
-    source: { kind: 'capability', id: 'orebody-model', version: '1.0.0' },
-    summary: 'Workflow completed locally.',
-    findings: [{ id: 'row', pass: true }],
-  }
-  const accepted = [
-    ['iam_mine_describe', { ok: true, corpus: toolCorpus('iam_mine_describe') }],
-    ['describe_drawing', { ok: true, corpus: toolCorpus('describe_drawing') }],
-    ['iam_mine_describe', { ok: false, refused: 'the project could not be opened' }],
-    ['iam_program_run', { ok: true, exit_code: 0, corpus: programCorpus }],
-    ['iam_program_run', {
-      ok: true, exit_code: 0, corpus: programCorpus,
-      record: { recorded: true, id: ID },
-    }],
-    ['iam_program_run', { ok: false, exit_code: 3, corpus: programCorpus }],
-    ['iam_program_run', {
-      ok: false, needs_input: true, algorithm: 'x', refused: 'missing required inputs: a',
-      questions: [{ parameter: 'a', kind: 'point3', means: 'First point.', choices: ['p'], suggested: 'p' }],
-    }],
-    ['iam_workflow_run', { ok: true, workflow: 'orebody-model', corpus: workflowCorpus }],
-    ['iam_workflow_run', {
-      ok: false, workflow: 'orebody-model', needs_input: true,
-      questions: [{ parameter: 'metal', choices: ['Cu', 'Au'] }],
-      refused: 'missing required inputs: metal',
-    }],
-    ['iam_workflow_run', { ok: false, workflow: 'orebody-model', refused: 'workflow refused the request' }],
-  ]
-  for (const [name, value] of accepted) {
-    assert.equal(blocked(await outcome(h, request(h.prompt, exchange(name, value)))), false, `${name}: ${JSON.stringify(value)}`)
-  }
-  const refused = [
-    ['iam_mine_describe', { project: 'C:/private/mine.iam', features: [{ id: 1, geometry_ids: ['g'] }] }],
-    ['describe_drawing', { entities: [{ handle: 'A1', text: { insertion: [1, 2, 0] } }] }],
-    ['iam_program_run', { ok: true, exit_code: 0, stdout: '{"coordinates":[[1,2,3]]}', stderr: '' }],
-    ['iam_program_run', { ok: true, exit_code: 0 }],
-    ['iam_program_run', { ok: true, exit_code: 0, corpus: programCorpus, record: { directory: 'C:/private' } }],
-    ['iam_program_run', { ok: false, needs_input: true }],
-    ['iam_workflow_run', { ok: true, workflow: 'orebody-model', report: { rows: [[1, 2, 3]] } }],
-    ['iam_workflow_run', { ok: true, workflow: 'orebody-model' }],
-    ['iam_workflow_run', { ok: false, workflow: 'orebody-model', refused: 'nope', corpus: workflowCorpus }],
-  ]
-  for (const [name, value] of refused) {
-    assert.equal(blocked(await outcome(h, request(h.prompt, exchange(name, value)))), true, `${name}: ${JSON.stringify(value)}`)
-  }
+  assert.equal(blocked(await outcome(h, request(h.prompt, [
+    { role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '检查当前选区中的管线。' }] },
+  ]))), false)
+})
+
+test('a protected turn charges reported input including cache reads and renews its budget on the next turn', async () => {
+  const h = host(24 * 1024, { requests: 2, inputTokens: 1000 })
+  await activate(h)
+  const session = { id: 'session-1' }
+  const event = h.listener('session/event')
+  event(session, { type: 'turn/start' })
+  const send = (usage) => outcome(h, request(h.prompt, []), true, usage)
+  assert.equal(blocked(await send({ inputTokens: 700, cacheReadTokens: 300, outputTokens: 1 })), false)
+  assert.equal(blocked(await send()), true)
+  event(session, { type: 'turn/end' })
+  event(session, { type: 'turn/start' })
+  assert.equal(blocked(await send()), false)
+  assert.equal(blocked(await send()), false)
+  assert.equal(blocked(await send()), true)
 })

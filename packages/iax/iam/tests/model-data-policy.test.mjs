@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -249,7 +249,10 @@ test('the standard profile gates geometry tool results to bounded corpus payload
   for (const [name, value] of accepted) {
     assert.deepEqual(await run(name, value), { kind: 'accept' }, `${name}: ${JSON.stringify(value)}`)
   }
-  assert.deepEqual(await run('iam_algorithm_run', 'raw non-json output', true), { kind: 'accept' })
+  const redacted = await run('iam_algorithm_run', 'raw non-json output', true)
+  assert.equal(redacted.kind, 'accept')
+  assert.ok(redacted.content?.[0].text.includes('local geometry tool failed'))
+  assert.doesNotMatch(JSON.stringify(redacted), /raw non-json output/)
   const refused = [
     ['iam_algorithm_run', { ok: true, algorithm: 'x', result: { rings: [[0, 0, 0]] } }],
     ['iam_algorithm_run', { ok: true, algorithm: 'x', corpus: { ...corpus('algorithm', 'x'), metrics: { rings: [[0, 0, 0]] } } }],
@@ -263,5 +266,27 @@ test('the standard profile gates geometry tool results to bounded corpus payload
     assert.equal(decision.kind, 'block', `${name}: ${JSON.stringify(value)}`)
     assert.equal(decision.info?.code, 'IAX_MODEL_DATA_BLOCKED')
     assert.match(decision.feedback[0].text, /iax\.model-corpus\/1/u)
+  }
+})
+
+test('model file queries resolve only the allowed document types in their own Session workspace', async () => {
+  const parent = mkdtempSync(join(tmpdir(), 'iax-model-files-'))
+  const other = mkdtempSync(join(tmpdir(), 'iax-other-files-'))
+  const sessionId = 'geometry-session'
+  try {
+    writeFileSync(join(parent, 'drawing.iaxp'), 'fixture')
+    writeFileSync(join(other, 'drawing.iaxp'), 'other workspace')
+    const h = host({ sessions: { get: id => id === sessionId ? { header: { cwd: parent } } : undefined } })
+    views.apply(h.ctx, {})
+    const { resolveFile } = h.services.modelDataPolicy
+    const canonical = await resolveFile(sessionId, 'drawing.iaxp', ['.iaxp'])
+    assert.ok(canonical.endsWith('drawing.iaxp'))
+    assert.equal(h.guard(call('read', { file_path: '.iax/runs/example/stdout.txt' })).info.code, 'IAX_MODEL_DATA_BLOCKED')
+    await assert.rejects(resolveFile(sessionId, join(other, 'drawing.iaxp'), ['.iaxp']), { code: 'IAX_MODEL_DATA_BLOCKED' })
+    await assert.rejects(resolveFile(sessionId, 'drawing.iaxp', ['.iam']), { code: 'IAX_MODEL_DATA_BLOCKED' })
+    await assert.rejects(resolveFile('foreign-session', 'drawing.iaxp', ['.iaxp']), { code: 'IAX_MODEL_DATA_BLOCKED' })
+  } finally {
+    rmSync(parent, { recursive: true, force: true })
+    rmSync(other, { recursive: true, force: true })
   }
 })

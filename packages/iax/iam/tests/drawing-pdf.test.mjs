@@ -14,7 +14,7 @@ importPlugin.index.apply({ tools })
 test('the import plugin exposes independent DWG, DXF and PDF import/export tools', () => {
   assert.deepEqual([...tools.registered.keys()].sort(),
     ['describe_drawing', 'export_dwg', 'export_dxf', 'export_mine', 'export_pdf', 'export_report',
-      'import_dwg', 'import_dxf', 'import_mine', 'import_pdf'])
+      'iam_drawing_stats', 'import_dwg', 'import_dxf', 'import_mine', 'import_pdf'])
 })
 
 test('import_pdf offers a PDF page and names the product beside the source', () => {

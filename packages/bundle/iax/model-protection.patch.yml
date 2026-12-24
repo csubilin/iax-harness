@@ -12,13 +12,12 @@
       - iax_view_find_business_references
       - iam_algorithm_search
       - iam_algorithm_describe
-      - iam_algorithm_run
-      - iam_mine_describe
-      - describe_drawing
-      - iam_program_run
-      - iam_workflow_run
+      - iax_drawing_query
 
 - id: session-log-deepseek
+  disabled: true
+
+- id: session-telemetry-otel
   disabled: true
 
 - id: session-title-llm

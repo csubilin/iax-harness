@@ -8,6 +8,10 @@ const METRICS_DEPTH = 4
 const METRICS_KEYS = 32
 const PROJECTION_PATH = /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$/u
 const PROJECTION_KEYS = ['summary', 'metrics', 'findings', 'warnings', 'artifacts'] as const
+const CONTEXT_KEYS = new Set([
+  'algorithm', 'version', 'parameters', 'crs', 'units', 'coverage', 'quality',
+  'result_id', 'project_revision', 'other_project_revision', 'coordinate_frame', 'cache',
+])
 
 type RecordValue = Record<string, unknown>
 
@@ -57,13 +61,32 @@ function artifactsAllowed(value: unknown): boolean {
   })
 }
 
+/** Whether the optional result envelope carries bounded, metadata-only fields. */
+function contextAllowed(value: unknown): boolean {
+  const context = record(value)
+  if (context === undefined) return false
+  if (!Object.keys(context).every(key => CONTEXT_KEYS.has(key))) return false
+  for (const key of ['algorithm', 'version', 'result_id', 'coordinate_frame'] as const) {
+    if (context[key] !== undefined && (typeof context[key] !== 'string' || context[key].length > 200)) return false
+  }
+  for (const key of ['project_revision', 'other_project_revision'] as const) {
+    if (context[key] !== undefined && typeof context[key] !== 'number' && typeof context[key] !== 'string') return false
+  }
+  for (const key of ['parameters', 'crs', 'units', 'coverage', 'quality', 'cache'] as const) {
+    if (context[key] !== undefined && !scalarValue(context[key], 1)) return false
+  }
+  return true
+}
+
 /** Whether one value satisfies the `iax.model-corpus/1` contract. */
 export function corpusAllowed(value: unknown): boolean {
   const corpus = record(value)
   if (corpus === undefined) return false
   if (!Object.keys(corpus).every(key =>
     key === 'schema' || key === 'source' || key === 'summary' || key === 'metrics'
-    || key === 'findings' || key === 'warnings' || key === 'artifacts' || key === 'truncated')) return false
+    || key === 'findings' || key === 'warnings' || key === 'artifacts' || key === 'truncated'
+    || key === 'context')) return false
+  if (corpus.context !== undefined && !contextAllowed(corpus.context)) return false
   if (corpus.schema !== MODEL_CORPUS_SCHEMA) return false
   if (!sourceAllowed(corpus.source)) return false
   if (typeof corpus.summary !== 'string' || corpus.summary.length === 0 || corpus.summary.length > SUMMARY_MAX) return false
