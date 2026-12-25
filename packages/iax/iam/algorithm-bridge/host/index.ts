@@ -12,6 +12,7 @@ import {
   mineDescribeTool,
   projectQueryTool,
   resultQueryTool,
+  sharedMiningAlgorithms,
   type BridgePluginConfig,
   type RawToolDefinition,
 } from './tools.js'
@@ -60,15 +61,18 @@ export function apply(ctx: Context, config: BridgePluginConfig = {}): void {
     if (policy?.resolveFile === undefined) throw new Error('The IAX workspace file policy is unavailable.')
     return policy.resolveFile(sessionId, path, ['.iam', '.iamh'])
   }
+  const legacy = config.legacyTools !== false
   const definitions: RawToolDefinition[] = [
-    algorithmSearchTool(config, currentWorkspace, protectedModel),
-    algorithmDescribeTool(config, currentWorkspace, protectedModel),
-    algorithmRunTool(config, currentWorkspace, protectedModel, corpusFirst),
+    ...legacy ? [
+      algorithmSearchTool(config, currentWorkspace, protectedModel),
+      algorithmDescribeTool(config, currentWorkspace, protectedModel),
+      algorithmRunTool(config, currentWorkspace, protectedModel, corpusFirst),
+      geometryMeasureTool(config, currentWorkspace, corpusFirst, resolveMineFile),
+      blockModelQueryTool(config, currentWorkspace, corpusFirst, resolveMineFile),
+      drillholeQueryTool(config, currentWorkspace, corpusFirst, resolveMineFile),
+    ] : [],
     mineDescribeTool(config, currentWorkspace, corpusFirst, protectedModel, resolveMineFile),
     projectQueryTool(config, currentWorkspace, corpusFirst, resolveMineFile),
-    geometryMeasureTool(config, currentWorkspace, corpusFirst, resolveMineFile),
-    blockModelQueryTool(config, currentWorkspace, corpusFirst, resolveMineFile),
-    drillholeQueryTool(config, currentWorkspace, corpusFirst, resolveMineFile),
     acceptanceCheckTool(config, currentWorkspace, corpusFirst, resolveMineFile),
     resultQueryTool(config, currentWorkspace),
     geometryJobTool(runGeometry),
@@ -76,6 +80,9 @@ export function apply(ctx: Context, config: BridgePluginConfig = {}): void {
   for (const definition of definitions) {
     ctx.tools.register(definition)
   }
+  ctx.inject?.(['iaxAlgorithms'], (scope) => {
+    scope.effect(() => scope.iaxAlgorithms.register('iam', sharedMiningAlgorithms(config)))
+  })
   ctx.inject?.(['commands'], (scope) => {
     const { commands } = scope as {
       commands?: {

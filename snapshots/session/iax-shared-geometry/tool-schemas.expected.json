@@ -1,0 +1,119 @@
+{
+  "initial": [
+    {
+      "name": "iax_geometry_measure",
+      "description": "Measure named objects in a local project. IAM supports minimum distance, IAM and IAC support cut and fill between two surfaces, IAC supports pipe quantities, and IAA supports resource quantities. Use the returned metrics, units and method to report findings.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "project_path": {
+            "type": "string",
+            "description": "Project file inside the Session workspace. Its extension selects the domain."
+          },
+          "measurement": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "distance"
+                  },
+                  "first_id": {
+                    "type": "string",
+                    "description": "First IAM object ID."
+                  },
+                  "second_id": {
+                    "type": "string",
+                    "description": "Second IAM object ID."
+                  },
+                  "tolerance_m": {
+                    "type": "number",
+                    "description": "Nonnegative distance tolerance in metres. Omit for the platform default."
+                  }
+                },
+                "required": [
+                  "kind",
+                  "first_id",
+                  "second_id"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "surface-difference"
+                  },
+                  "existing_id": {
+                    "type": "string",
+                    "description": "Existing surface ID in an IAM or IAC project."
+                  },
+                  "design_id": {
+                    "type": "string",
+                    "description": "Design surface ID in the same project."
+                  }
+                },
+                "required": [
+                  "kind",
+                  "existing_id",
+                  "design_id"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "pipe-quantities"
+                  },
+                  "network_id": {
+                    "type": "string",
+                    "description": "IAC pipe network ID."
+                  },
+                  "pipe_id": {
+                    "type": "string",
+                    "description": "IAC gravity pipe ID."
+                  }
+                },
+                "required": [
+                  "kind",
+                  "network_id",
+                  "pipe_id"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "resource-quantities"
+                  },
+                  "resource_kind": {
+                    "type": "string",
+                    "description": "IAA resource kind, such as wall, slab, space, or structural_member."
+                  },
+                  "resource_id": {
+                    "type": "string",
+                    "description": "IAA resource ID."
+                  }
+                },
+                "required": [
+                  "kind",
+                  "resource_kind",
+                  "resource_id"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "required": [
+          "project_path",
+          "measurement"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "changes": []
+}

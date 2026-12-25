@@ -57,7 +57,7 @@ interface ViewWindow extends Window {
     _free?: (pointer: number) => void
     HEAPU8?: Uint8Array
   }
-  iamShell?: {
+  iaxShell?: {
     setLoading?: (text: string) => void
     setEditable?: (editable: boolean) => void
     /**
@@ -189,12 +189,12 @@ export class EmbeddedView {
     // Before the open, so the page's recovery bookkeeping is about THIS document
     // from the first autosave on.  A page that predates the entry point shrugs at
     // `?.` and keeps its old behaviour.
-    view.iamShell?.setDocument?.(input.name)
+    view.iaxShell?.setDocument?.(input.name)
     // .iamh is the one container the page can open better than we can: its
     // store worker pages HDF5 off the main thread, and WORKERFS reads the Blob
     // in place.  Wrap the bytes (no copy into wasm) and let the page own it.
-    if (/\.iamh$/i.test(input.name) && typeof view.iamShell?.openFile === 'function') {
-      await view.iamShell.openFile(new Blob([input.bytes]), input.name)
+    if (/\.iamh$/i.test(input.name) && typeof view.iaxShell?.openFile === 'function') {
+      await view.iaxShell.openFile(new Blob([input.bytes]), input.name)
       this.loadedAt = Date.now()
       return
     }
@@ -278,7 +278,7 @@ export class EmbeddedView {
     const setEditable = view?.Module?._iamSetEditable
     if (typeof setEditable !== 'function') return false
     setEditable(mode === 'edit' ? 1 : 0)
-    view?.iamShell?.setEditable?.(mode === 'edit')
+    view?.iaxShell?.setEditable?.(mode === 'edit')
     this.loadedAt = Date.now()
     return true
   }
@@ -379,7 +379,7 @@ export class EmbeddedView {
 
   private setLoading(text: string): void {
     const view = this.frame?.contentWindow as ViewWindow | null
-    view?.iamShell?.setLoading?.(text)
+    view?.iaxShell?.setLoading?.(text)
   }
 
   /**

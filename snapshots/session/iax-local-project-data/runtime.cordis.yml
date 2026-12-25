@@ -1,0 +1,25 @@
+- id: working-directory-context
+  disabled: true
+
+- id: agent-loop
+  config:
+    maxParallelToolCalls: 1
+
+- id: tool-registry-native
+  config:
+    allow:
+      - iaa_get_project
+      - iaa_algorithm_handle
+      - iac_read_project_alignment
+      - iac_read_project_corridor
+      - iac_read_tin_page
+
+- insert:
+    - id: iaa-architecture
+      name: '@deepseek-ai/iaa-architecture'
+    - id: iaa-algorithm-bridge
+      name: '@deepseek-ai/iaa-algorithm-bridge'
+    - id: iac-alignment
+      name: '@deepseek-ai/iac-alignment'
+      config:
+        projectExecutable: /fixture/IacProjectTool

@@ -1,0 +1,15 @@
+- id: working-directory-context
+  disabled: true
+
+- id: tool-registry-native
+  config:
+    allow:
+      - iax_geometry_measure
+
+- insert:
+    - id: iax-algorithm-catalog
+      name: '@deepseek-ai/iax-algorithm-catalog'
+      config:
+        requireTaskGrant: false
+    - id: iax-shared-geometry-fixture
+      name: './provider.mjs'

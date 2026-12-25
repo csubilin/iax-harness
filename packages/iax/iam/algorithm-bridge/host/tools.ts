@@ -1,12 +1,14 @@
 import { callBridge, type BridgeOptions } from './python.js'
 import { realpathSync } from 'node:fs'
-import { isAbsolute, relative } from 'node:path'
+import { isAbsolute, join, relative } from 'node:path'
 import { randomUUID } from 'node:crypto'
 
 /** What the plugin's patch row may configure. */
 export interface BridgePluginConfig extends BridgeOptions {
   /** A bridge call's default deadline, in seconds. */
   timeoutSeconds?: number
+  /** Keep the legacy domain-prefixed analysis entries registered beside the shared IAX tools. */
+  legacyTools?: boolean
   /**
    * Where the user's workspace is, if the deployment knows.
    *
@@ -802,6 +804,420 @@ export function algorithmRunTool(
         }
       }
       return result
+    },
+  }
+}
+
+/**
+ * The built-in Mining algorithms and their bounded results for the shared IAX tools.
+ * @param config - The Mining bridge and Python configuration.
+ * @returns Operations that keep workspace algorithms and raw results out of shared calls.
+ */
+export function sharedMiningAlgorithms(config: BridgePluginConfig): import('@deepseek-ai/iax-algorithm-catalog').IaxAlgorithmProvider {
+  const builtInOnly = () => true
+  const search = algorithmSearchTool(config, undefined, builtInOnly)
+  const describe = algorithmDescribeTool(config, undefined, builtInOnly)
+  const run = algorithmRunTool(config, undefined, builtInOnly)
+  const measure = geometryMeasureTool({ ...config, workspace: undefined })
+  const blockModel = blockModelQueryTool({ ...config, workspace: undefined })
+  const drillhole = drillholeQueryTool({ ...config, workspace: undefined })
+  return {
+    search: search.execute,
+    describe: describe.execute,
+    async baseAlgorithms({ goal }, exec) {
+      const outcome = await callBridge('search', ['--operation', '*'], { ...config, signal: exec.signal })
+      const raw = asRecord(fromBridge(outcome, 'The algorithm catalog'))
+      const entries: Record<string, unknown>[] = []
+      for (const family of Array.isArray(raw?.families) ? raw.families : []) {
+        const group = asRecord(family)
+        for (const item of group !== undefined && Array.isArray(group.entries) ? group.entries : []) {
+          const entry = asRecord(item)
+          if (entry !== undefined && typeof entry.id === 'string') entries.push(entry)
+        }
+      }
+      const normalized = goal.toLowerCase()
+      const chunks = normalized.split(/[\s,，。；;、/|()（）]+/u).filter(chunk => chunk.length >= 2)
+      const scoreOf = (entry: Record<string, unknown>): number => {
+        const fields = [entry.id, entry.title, entry.brief, entry.summary, entry.route, entry.operation]
+          .filter((value): value is string => typeof value === 'string')
+          .join(' ')
+        const haystack = fields.toLowerCase()
+        let score = 0
+        for (const chunk of chunks) {
+          if (haystack.includes(chunk)) score += chunk.length * 2
+          for (const word of chunk.match(/[a-z][a-z0-9_.-]{1,}/gu) ?? []) {
+            if (haystack.includes(word)) score += word.length
+          }
+        }
+        for (const part of fields.split(/[\s,，。；;、/|()（）]+/u)) {
+          if (part.length >= 2 && part.length <= 40 && normalized.includes(part.toLowerCase())) score += part.length
+        }
+        return score
+      }
+      const selected = entries
+        .map(entry => ({ entry, score: scoreOf(entry) }))
+        .filter(item => item.score > 0)
+        .sort((left, right) => right.score - left.score || String(left.entry.id).localeCompare(String(right.entry.id)))
+        .slice(0, 3)
+      const docs: import('@deepseek-ai/iax-algorithm-catalog').IaxAnalysisBaseAlgorithm[] = []
+      for (const { entry } of selected) {
+        const id = String(entry.id)
+        let detail: Record<string, unknown> = {}
+        try {
+          detail = asRecord(await describe.execute({ id }, exec)) ?? {}
+        } catch {
+          detail = {}
+        }
+        if (detail.ok === false) continue
+        const described = asRecord(detail.entry) ?? detail
+        if (described.ok === false) continue
+        const full = { ...entry, ...described }
+        const doc = typeof full.doc === 'string' ? full.doc : undefined
+        const inputs = Array.isArray(full.inputs) ? full.inputs : undefined
+        docs.push({
+          id,
+          title: typeof full.title === 'string' ? full.title : id,
+          summary: typeof full.summary === 'string' ? full.summary : String(entry.brief ?? ''),
+          ...(doc === undefined ? {} : { doc: doc.length <= 1600 ? doc : `${doc.slice(0, 1599)}…` }),
+          ...(typeof full.call_kind === 'string' ? { call_kind: full.call_kind } : {}),
+          ...(typeof full.python_direct === 'string' ? { python_direct: full.python_direct } : {}),
+          ...(inputs === undefined ? {} : { inputs: inputs.slice(0, 12) }),
+        })
+      }
+      return docs
+    },
+    async run(args, exec) {
+      const result = asRecord(await run.execute(args, exec))
+      if (result?.needs_input === true || (result?.ok === true && result.corpus !== undefined)) return result
+      return { ok: false, refused: 'The local IAM algorithm did not return a measurement summary. Check the inputs in iax_algorithm_describe.' }
+    },
+    async measure(project, measurement, exec) {
+      let inputs: Record<string, unknown>
+      if (measurement.kind === 'distance') {
+        inputs = { from_id: measurement.first_id, to_id: measurement.second_id, tolerance: measurement.tolerance_m }
+      } else if (measurement.kind === 'surface-difference') {
+        inputs = { from_id: measurement.existing_id, to_id: measurement.design_id }
+      } else {
+        return { ok: false }
+      }
+      const result = asRecord(await measure.execute({ project, operation: measurement.kind, ...inputs }, exec))
+      const metrics = asRecord(asRecord(result?.corpus)?.metrics)
+      if (result?.ok !== true || metrics === undefined) return { ok: false }
+      if (measurement.kind === 'distance') {
+        return { ok: true, corpus: { metrics: { distance_m: metrics.distance, within_tolerance: metrics.intersects } } }
+      }
+      return { ok: true, corpus: { metrics: {
+        cut_m3: metrics.cut_volume, fill_m3: metrics.fill_volume, common_m2: metrics.overlap_area, coverage_ratio: metrics.coverage_ratio,
+      } } }
+    },
+    async capabilities() {
+      const projectPath = { type: 'string' as const, description: 'Path to a .iam or .iamh document.' }
+      const number = { type: 'number' as const }
+      const string = { type: 'string' as const }
+      const callMeasure = async (operation: string, args: Record<string, unknown>, exec: ToolExec) => {
+        const result = asRecord(await measure.execute({
+          ...args, project: args.project_path, operation,
+        }, exec))
+        return result ?? { ok: false, refused: 'The local measurement did not return a result.' }
+      }
+      return [
+        {
+          id: 'clearance',
+          title: '净空与最近对象',
+          summary: '汇总目标对象与候选对象的最小间距、相交和最近距离，可按名称或距离筛选。',
+          keywords: ['净空', '间距', '最近距离', '障碍', '碰撞', 'clearance', 'obstacle', 'nearest'],
+          parameters: {
+            type: 'object',
+            properties: {
+              project_path: projectPath,
+              from_id: { type: 'string', description: 'Target object id.' },
+              kind: { type: 'string', description: 'Candidate kind: feature, surface, polyline_3d, ...' },
+              name_contains: { type: 'string' },
+              metadata_contains: { type: 'string' },
+              max_distance: number,
+              tolerance: number,
+              limit: { type: 'integer' },
+            },
+            required: ['project_path', 'from_id'],
+            additionalProperties: false,
+          },
+          outputs: ['candidates', 'assessed', 'within_distance', 'nearest_distance', 'intersections'],
+          execute: (args, exec) => callMeasure('clearance', args, exec),
+        },
+        {
+          id: 'section-summary',
+          title: '平面剖切摘要',
+          summary: '求网格或表面与指定平面的交线长度、闭环数量和投影面积。',
+          keywords: ['剖切', '剖面', '断面', '截面积', '交线', 'section', 'plane', 'slice'],
+          parameters: {
+            type: 'object',
+            properties: {
+              project_path: projectPath,
+              object_id: { type: 'string', description: 'Mesh or surface object id.' },
+              origin: { type: 'array', items: number, description: 'Plane origin [x, y, z].' },
+              normal: { type: 'array', items: number, description: 'Plane normal [x, y, z].' },
+              tolerance: number,
+            },
+            required: ['project_path', 'object_id', 'origin', 'normal'],
+            additionalProperties: false,
+          },
+          outputs: ['segments', 'length', 'loops', 'closed_loops', 'area', 'point_contacts'],
+          execute: (args, exec) => callMeasure('section-summary', args, exec),
+        },
+        {
+          id: 'corridor-summary',
+          title: '巷道走廊摘要',
+          summary: '汇总中心线长度、截面面积、估算体积、最大坡度及可选障碍物净空冲突。',
+          keywords: ['巷道', '走廊', '中心线', '坡度', '截面', 'corridor', 'centerline', 'gradient', 'roadway'],
+          parameters: {
+            type: 'object',
+            properties: {
+              project_path: projectPath,
+              centerline_id: { type: 'string', description: 'Centerline object id.' },
+              radius: number,
+              width: number,
+              height: number,
+              step: number,
+              against_id: { type: 'string', description: 'Optional obstacle object id.' },
+              tolerance: number,
+            },
+            required: ['project_path', 'centerline_id'],
+            additionalProperties: false,
+          },
+          outputs: ['centerline_length', 'segments', 'cross_section_area', 'estimated_volume', 'samples',
+            'max_gradient_deg', 'max_gradient_percent', 'min_clearance', 'conflict_samples'],
+          execute: (args, exec) => callMeasure('corridor-summary', args, exec),
+        },
+        {
+          id: 'registration',
+          title: '点集配准',
+          summary: '对两组点集做有序或 ICP 刚体/相似变换配准，返回尺度、旋转、平移和残差。',
+          keywords: ['配准', '对齐', '匹配', 'registration', 'align', 'icp', 'procrustes'],
+          parameters: {
+            type: 'object',
+            properties: {
+              project_path: projectPath,
+              from_id: { type: 'string', description: 'Source object id.' },
+              to_id: { type: 'string', description: 'Target object id.' },
+              method: { type: 'string', enum: ['icp', 'ordered'] },
+              mode: { type: 'string', enum: ['rigid', 'similarity'] },
+              max_iterations: { type: 'integer' },
+              tolerance: number,
+              max_correspondence_distance: number,
+              max_points: { type: 'integer' },
+            },
+            required: ['project_path', 'from_id', 'to_id'],
+            additionalProperties: false,
+          },
+          outputs: ['correspondences', 'inlier_ratio', 'scale', 'rotation_angle_deg', 'translation_distance',
+            'rmse', 'max_residual'],
+          execute: (args, exec) => callMeasure('registration', args, exec),
+        },
+        {
+          id: 'sensitivity',
+          title: '参数敏感性分析',
+          summary: '扫描分辨率、容差或步长，评估表面差、剖切或走廊结果的相对波动和敏感性。',
+          keywords: ['敏感性', '稳定性', '容差扫描', 'sensitivity', 'sweep', 'stability'],
+          parameters: {
+            type: 'object',
+            properties: {
+              project_path: projectPath,
+              base_operation: { type: 'string', enum: ['surface-difference', 'section-summary', 'corridor-summary'] },
+              parameter: { type: 'string', enum: ['resolution', 'tolerance', 'step'] },
+              values: { type: 'array', items: number },
+              threshold: number,
+              metrics: { type: 'array', items: string },
+            },
+            required: ['project_path', 'base_operation', 'parameter', 'values'],
+            additionalProperties: true,
+          },
+          execute: (args, exec) => callMeasure('sensitivity', args, exec),
+        },
+        {
+          id: 'block-model-aggregate',
+          title: '块段模型聚合统计',
+          summary: '按字段过滤和分组块段单元，统计体积、吨位、品位均值、分位数、直方图和最高品位单元。',
+          keywords: ['块段', '块体', '品位', '聚合', '统计', '吨位', '金属量', 'block', 'model', 'aggregate',
+            'grade', 'tonnage'],
+          parameters: {
+            type: 'object',
+            properties: {
+              project_path: projectPath,
+              block_model: { type: 'string', description: 'Block model element id.' },
+              group_by: { type: 'string' },
+              fields: { type: 'array', items: string },
+              filters: { type: 'array', items: { type: 'object', additionalProperties: true } },
+              density: number,
+              top_k: { type: 'integer' },
+              top_field: { type: 'string' },
+              histogram_bins: { type: 'integer' },
+              bbox: { type: 'array', items: number },
+              sphere: { type: 'object', additionalProperties: true },
+              offset: { type: 'integer' },
+              limit: { type: 'integer' },
+            },
+            required: ['project_path', 'block_model'],
+            additionalProperties: false,
+          },
+          outputs: ['cells', 'matched_cells', 'groups', 'fields', 'volume', 'tonnage'],
+          execute: async (args, exec) => {
+            const result = asRecord(await blockModel.execute({
+              ...args, project: args.project_path, operation: 'aggregate',
+            }, exec))
+            return result ?? { ok: false, refused: 'The block model query did not return a result.' }
+          },
+        },
+        {
+          id: 'block-model-diff',
+          title: '块段模型修订对比',
+          summary: '对比两个布局一致的项目中同一块段模型的逐单元字段差量、变化单元数和体积变化。',
+          keywords: ['块段', '模型', '对比', '差异', '修订', '变化', 'block', 'model', 'diff', 'compare', 'revision'],
+          parameters: {
+            type: 'object',
+            properties: {
+              project_path: projectPath,
+              block_model: { type: 'string', description: 'Block model element id.' },
+              other_project: { type: 'string', description: 'Second project file inside the session workspace.' },
+              fields: { type: 'array', items: string },
+              tolerance: number,
+            },
+            required: ['project_path', 'block_model', 'other_project'],
+            additionalProperties: false,
+          },
+          outputs: ['cells_current', 'cells_other', 'changed_cells', 'fields_compared', 'volume_delta'],
+          execute: async (args, exec) => {
+            let otherProject: unknown = args.other_project
+            if (typeof otherProject === 'string' && otherProject.length > 0) {
+              const cwd = (exec.agent as { session?: { header?: { cwd?: string } } } | undefined)?.session?.header?.cwd
+              if (cwd !== undefined) {
+                try {
+                  const root = realpathSync(cwd)
+                  const target = realpathSync(isAbsolute(otherProject) ? otherProject : join(root, otherProject))
+                  const inside = relative(root, target)
+                  if (inside !== '..' && !inside.startsWith(`..${process.platform === 'win32' ? '\\' : '/'}`) && !isAbsolute(inside)) {
+                    otherProject = target
+                  }
+                } catch {
+                  // Let the bridge report the missing or invalid second project.
+                }
+              }
+            }
+            const result = asRecord(await blockModel.execute({
+              ...args, other_project: otherProject, project: args.project_path, operation: 'diff',
+            }, exec))
+            return result ?? { ok: false, refused: 'The block model diff did not return a result.' }
+          },
+        },
+        {
+          id: 'drillhole-summary',
+          title: '钻孔汇总',
+          summary: '汇总钻孔、样品区间、岩性区间、进尺长度和组分数量。',
+          keywords: ['钻孔', '岩芯', '岩性', '样品', '钻孔汇总', 'drillhole', 'drill', 'hole', 'lithology'],
+          parameters: {
+            type: 'object',
+            properties: {
+              project_path: projectPath,
+              hole: { type: 'string' },
+              offset: { type: 'integer' },
+              limit: { type: 'integer' },
+            },
+            required: ['project_path'],
+            additionalProperties: false,
+          },
+          outputs: ['holes', 'traces', 'sample_intervals', 'lithology_intervals', 'total_sample_length'],
+          execute: async (args, exec) => {
+            const result = asRecord(await drillhole.execute({
+              ...args, project: args.project_path, mode: 'summary',
+            }, exec))
+            return result ?? { ok: false, refused: 'The drillhole query did not return a result.' }
+          },
+        },
+        {
+          id: 'drillhole-qa',
+          title: '钻孔质量检查',
+          summary: '检查钻孔区间重叠、间隙、非法区间、超出轨迹、重复样号、缺失品位及轨迹偏差。',
+          keywords: ['钻孔', '质量检查', '检查', '区间', '重叠', '间隙', 'drillhole', 'qa', 'quality', 'gap', 'overlap'],
+          parameters: {
+            type: 'object',
+            properties: {
+              project_path: projectPath,
+              hole: { type: 'string' },
+              tolerance: number,
+            },
+            required: ['project_path'],
+            additionalProperties: false,
+          },
+          outputs: ['holes_checked', 'interval_sets_checked', 'intervals_checked', 'issue_count', 'issue_types',
+            'total_gap_length', 'total_overlap_length'],
+          execute: async (args, exec) => {
+            const result = asRecord(await drillhole.execute({
+              ...args, project: args.project_path, mode: 'qa',
+            }, exec))
+            return result ?? { ok: false, refused: 'The drillhole QA did not return a result.' }
+          },
+        },
+        {
+          id: 'drillhole-composite',
+          title: '钻孔综合样',
+          summary: '按指定长度对钻孔样品进行长度加权综合，可限定岩性域和截止品位。',
+          keywords: ['钻孔', '综合样', '组合样', '加权', '截止品位', 'drillhole', 'composite', 'weighted', 'cutoff'],
+          parameters: {
+            type: 'object',
+            properties: {
+              project_path: projectPath,
+              component: { type: 'string' },
+              length: number,
+              hole: { type: 'string' },
+              from_depth: number,
+              to_depth: number,
+              cutoff: number,
+              min_coverage: number,
+              lithology: { type: 'string' },
+            },
+            required: ['project_path', 'component'],
+            additionalProperties: false,
+          },
+          outputs: ['holes', 'holes_with_samples', 'composites', 'above_cutoff', 'total_length', 'mean_value',
+            'weighted_mean'],
+          execute: async (args, exec) => {
+            const result = asRecord(await drillhole.execute({
+              ...args, project: args.project_path, mode: 'composite',
+            }, exec))
+            return result ?? { ok: false, refused: 'The drillhole compositing did not return a result.' }
+          },
+        },
+        {
+          id: 'drillhole-intervals',
+          title: '钻孔区间筛选',
+          summary: '按钻孔、类型、深度、组分品位或岩性筛选钻孔区间记录。',
+          keywords: ['钻孔', '区间', '样品', '岩性', '过滤', 'drillhole', 'interval', 'filter'],
+          parameters: {
+            type: 'object',
+            properties: {
+              project_path: projectPath,
+              hole: { type: 'string' },
+              kind: { type: 'string' },
+              component: { type: 'string' },
+              from_depth: number,
+              to_depth: number,
+              min_value: number,
+              max_value: number,
+              lithology: { type: 'string' },
+              offset: { type: 'integer' },
+              limit: { type: 'integer' },
+            },
+            required: ['project_path'],
+            additionalProperties: false,
+          },
+          outputs: ['holes', 'matched_intervals', 'returned', 'offset'],
+          execute: async (args, exec) => {
+            const result = asRecord(await drillhole.execute({
+              ...args, project: args.project_path, mode: 'intervals',
+            }, exec))
+            return result ?? { ok: false, refused: 'The drillhole interval query did not return a result.' }
+          },
+        },
+      ]
     },
   }
 }

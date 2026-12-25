@@ -29,7 +29,7 @@ export function applyRuntime(ctx: Context, config: BridgePluginConfig = {}): voi
     workflowListTool(config, currentWorkspace),
     workflowRunTool(config, currentWorkspace, corpusFirst, protectedModel),
     workflowFreezeTool(config, currentWorkspace),
-    programRunTool(config, currentWorkspace, corpusFirst, protectedModel),
+    ...(config.legacyTools === false ? [] : [programRunTool(config, currentWorkspace, corpusFirst, protectedModel)]),
   ]
   for (const definition of definitions) {
     ctx.tools.register(definition)

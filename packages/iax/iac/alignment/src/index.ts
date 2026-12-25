@@ -333,6 +333,7 @@ interface CivilQuery {
   parameters: JsonSchemaNode
   response: JsonSchemaNode
   operation?: string
+  localOnly?: true
   acceptsDesign?: true
   file?: { field: 'plot_path' | 'output_path'; extensions: readonly string[]; create?: true; writes?: true }
 }
@@ -355,7 +356,8 @@ const projectTools: readonly CivilQuery[] = [
   },
   {
     name: 'iac_read_project_alignment', operation: 'read_project_alignment',
-    description: 'Read a saved route’s horizontal segments and station equations, along with an optional design profile. Returns the project ID and exact revision for a subsequent edit.',
+    description: 'The editable alignment and profile stay local. Use iac_list_project_resources for resource IDs and iac_inspect_project for the project revision.',
+    localOnly: true,
     parameters: object({ ...projectFile, route_id: string }, { profile_id: string }),
     response: object({ ...projectRevision, route_id: string, alignment: horizontalAlignment },
       { profile_id: string, profile: profileDefinition }),
@@ -368,13 +370,14 @@ const projectTools: readonly CivilQuery[] = [
   },
   {
     name: 'iac_read_project_corridor', operation: 'read_project_corridor',
-    description: 'Read the editable definition of a saved corridor and its referenced section templates, including layers, controls and daylight targets.',
+    description: 'The editable corridor and section templates stay local. Use iac_inspect_corridor for corridor information or iac_earthwork for quantities.',
+    localOnly: true,
     parameters: object({ ...projectFile, corridor_id: string }),
     response: object({ ...projectRevision, corridor: corridorDefinition, section_templates: { type: 'array', items: sectionTemplate } }),
   },
   {
     name: 'iac_inspect_corridor', operation: 'inspect_corridor',
-    description: 'Read a saved corridor’s baselines and ordered regions in full, including controls, daylight targets, variable layer thickness and each region’s pavement layers. Use the narrower iac_read_project_corridor only when the editable definition and templates are needed.',
+    description: 'Read a saved corridor’s baselines and ordered regions, including controls, daylight targets, variable layer thickness and pavement layers.',
     parameters: object({ ...projectFile, corridor_id: string }), response: inspectCorridorResponse,
   },
   {
@@ -486,12 +489,13 @@ const projectTools: readonly CivilQuery[] = [
   },
   {
     name: 'iac_inspect_store', operation: 'inspect_store',
-    description: 'Read the manifest of a .iach HDF5 project: storage and schema versions, survey point and grid counts, and every TIN with its vertex and triangle counts. Use iac_read_tin_page to read the geometry rows.',
+    description: 'Read the manifest of a .iach HDF5 project, including storage and schema versions, survey point and grid counts, and the vertex and triangle counts of each TIN.',
     parameters: object(projectFile), response: inspectStoreResponse,
   },
   {
     name: 'iac_read_tin_page', operation: 'read_tin_page',
-    description: 'Read one bounded page of a .iach TIN dataset. Vertices are [x, y, z] rows; triangles are three global vertex indices. Offsets are zero based and a page holds at most 4096 rows.',
+    description: 'TIN vertices and triangles stay local. Use iac_inspect_store for counts, iac_terrain_sample for point queries, or iac_tin_earthwork for volume.',
+    localOnly: true,
     parameters: object({ ...projectFile, tin_id: string,
       dataset: { type: 'string', enum: ['vertices', 'triangles'], description: 'Which TIN dataset to page.' },
       offset: { type: 'integer', description: 'Zero-based row to start at.' },
@@ -693,11 +697,16 @@ const alignmentQueries: readonly CivilQuery[] = [
  * adapter selects evaluate; the compiled catalog names that operation
  * `evaluate`, so the mapping supplies the missing name rather than changing the
  * request.
+ * @returns The schemas and local-only refusals keyed by native operation name.
  */
-export function civilOperationSchemas(): ReadonlyMap<string, { arguments: JsonSchemaNode; result: JsonSchemaNode }> {
+export function civilOperationSchemas(): ReadonlyMap<string, {
+  arguments: JsonSchemaNode
+  result: JsonSchemaNode
+  localOnly?: string
+}> {
   return new Map([...alignmentQueries, ...projectTools].map(query => [
     query.operation ?? 'evaluate',
-    { arguments: query.parameters, result: query.response },
+    { arguments: query.parameters, result: query.response, ...(query.localOnly ? { localOnly: query.description } : {}) },
   ]))
 }
 
@@ -716,8 +725,11 @@ function civilTool(executable: string | undefined, query: CivilQuery, kind: 'ali
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
     },
     isConcurrencySafe: () => !query.file?.create && !query.file?.writes,
-    async execute(args, { signal }) {
+    async execute(args, { signal, agent }) {
       signal.throwIfAborted()
+      if (agent !== undefined && query.localOnly) {
+        throw new HarnessError(query.description, 'IAX_MODEL_DATA_BLOCKED')
+      }
       if (args === null || typeof args !== 'object') throw new ToolArgsError(['Expected an argument object.'])
       const violations = validateJsonSchemaValue(query.parameters, args, 'arguments')
       if (violations.length > 0) throw new ToolArgsError(violations.slice(0, 8))

@@ -14,9 +14,9 @@ const disposers = []
 function mounted(config = {}) {
   const tools = new Map()
   apply({
-    tools: { register: definition => tools.set(definition.name, definition) },
+    tools: { register(definition) { tools.set(definition.name, definition); return () => tools.delete(definition.name) } },
     effect: factory => { disposers.push(factory()) },
-  }, { packageDir, python, ...config })
+  }, { packageDir, python, legacyTools: true, ...config })
   return tools
 }
 

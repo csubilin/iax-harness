@@ -1,0 +1,8 @@
+version: 1
+scenario: iax-local-project-data
+profile: headless
+composition: default
+recording: authored
+header:
+  class: iax-local-project-data
+  pin: true

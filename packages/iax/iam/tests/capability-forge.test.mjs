@@ -32,7 +32,7 @@ function mount(config = {}, workingDirectory) {
 function mountBridge(workspace) {
   const tools = fakeTools()
   const ctx = { tools, effect: (fn) => fn(), inject: (_deps, fn) => fn({}) }
-  runtimeHost.index.apply(ctx, { allowUnsafeExecution: true, workspace })
+  runtimeHost.index.apply(ctx, { allowUnsafeExecution: true, workspace, legacyTools: true })
   return tools
 }
 

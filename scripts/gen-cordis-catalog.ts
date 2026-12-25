@@ -206,6 +206,7 @@ export const SERVICE_PAGE: Record<string, string> = {
  * subsystems page nor the model-visible runtime catalog publishes it.
  */
 export const SERVICE_WALK_EXEMPTIONS: Record<string, string> = {
+  iaxAlgorithms: 'interface-typed registration for the private IAX domain bundles — packages/iax/algorithm-catalog/README.md owns the API',
   cuaEnabled: 'profile activation for native providers and preview services — packages/computer-use/cua/README.md',
   cuaInputPreference: 'profile setting for native Computer Use — packages/computer-use/cua/README.md owns its storage and precedence',
   cuaPreviewPreference: 'profile setting for native Computer Use — packages/computer-use/cua/README.md owns its storage and the plugins it stops',

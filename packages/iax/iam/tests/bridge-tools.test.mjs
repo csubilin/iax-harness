@@ -34,8 +34,9 @@ function mount(config = {}, workingDirectory, modelDataPolicy = false) {
   const ctx = {
     tools,
     effect: (fn) => fn(),
-    inject: (deps, fn) =>
-      fn(workingDirectory === undefined ? {} : { workingDirectory }),
+    inject: (deps, fn) => {
+      if (deps.includes('workingDirectory') && workingDirectory !== undefined) fn({ workingDirectory })
+    },
     ...(modelDataPolicy
       ? {
           get: name => name === 'modelDataPolicy' ? { level: 'standard', resolveFile: async (_id, path) => join(config.workspace, path) }
@@ -43,16 +44,16 @@ function mount(config = {}, workingDirectory, modelDataPolicy = false) {
         }
       : {}),
   }
-  apply(ctx, { allowUnsafeExecution: true, ...config })
-  runtimeApply(ctx, { allowUnsafeExecution: true, ...config })
+  apply(ctx, { allowUnsafeExecution: true, legacyTools: true, ...config })
+  runtimeApply(ctx, { allowUnsafeExecution: true, legacyTools: true, ...config })
   return tools
 }
 
 /** Mount only the discovery plugin, or only the runtime plugin. */
 function mountOnly(pluginApply, config = {}) {
   const tools = fakeTools()
-  const ctx = { tools, effect: (fn) => fn(), inject: (_deps, fn) => fn({}) }
-  pluginApply(ctx, { allowUnsafeExecution: true, ...config })
+  const ctx = { tools, effect: (fn) => fn() }
+  pluginApply(ctx, { allowUnsafeExecution: true, legacyTools: true, ...config })
   return tools
 }
 

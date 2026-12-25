@@ -39,4 +39,6 @@ Providers are package configuration, never model input: `IAC_ALGORITHM_PROVIDERS
 
 - **The Python package and a matching interpreter are required.** An unbuilt or mismatched package fails the catalog read with a clear message; the fixed `iac_*` tools still work.
 - **Discovery and invocation only.** Civil has no generated-program or `.iax` workflow runner, so this bridge does not expose `program_run`, `workflow_*` or capability freezing.
+- **Local geometry readers.** The bridge applies the [local-only operation rules](../../algorithm-catalog/README.md#known-limitations-and-deferred-work) to editable design definitions, raw TIN rows, and handle documents.
+- **Shared measurements.** With the IAX catalog mounted, the bridge offers average end area earthwork, dual-TIN earthwork, and pipe measurement through `iax_algorithm_run` with `domain: iac`. Dual-TIN earthwork and pipe quantities are also available through `iax_geometry_measure`.
 - **The catalog is read per call.** A provider or build change is visible on the next call at the cost of one Python start.

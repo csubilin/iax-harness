@@ -20,7 +20,7 @@ const PAGES = {
  * theme-and-language bootstrap ahead of the shell -- it reads `?theme=`/`?lang=`,
  * what the page remembered and `prefers-color-scheme`, and writes
  * `documentElement.dataset` before the body exists. Taking the first block
- * handed back that bootstrap, so `globalThis.iamShell` was never defined and
+ * handed back that bootstrap, so `globalThis.iaxShell` was never defined and
  * every test in this file failed on an undefined `shell`. The bootstrap has to
  * RUN rather than be skipped, too: the shell reads the globals it leaves behind.
  */
@@ -28,7 +28,7 @@ function shellScript(path) {
   const html = readFileSync(path, 'utf8')
   const blocks = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map((match) => match[1])
   assert.ok(
-    blocks.some((block) => block.includes('iamShell')),
+    blocks.some((block) => block.includes('iaxShell')),
     `no inline script defining the shell in ${path}`,
   )
   return blocks.join('\n')
@@ -145,7 +145,7 @@ function loadPage(page, { search = '', indexedDB }) {
   sandbox.window.Module = { iamEditable: search.includes('editable=1') }
   vm.createContext(sandbox)
   vm.runInContext(shellScript(page), sandbox, { filename: 'IamWebShell.html' })
-  return { ...stubs, shell: sandbox.iamShell }
+  return { ...stubs, shell: sandbox.iaxShell }
 }
 
 /** Let the microtasks behind the store settle. */

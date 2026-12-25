@@ -1,0 +1,35 @@
+{
+  "initial": [
+    {
+      "name": "iax_program_run",
+      "description": "Compose local IAM, IAC, or IAA algorithms in Python when a single described algorithm cannot answer the task. Read the relevant algorithm documentation first. Only the named project and scalar measurements are used. An isolated local runner must be configured.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "project_path": {
+            "type": "string",
+            "description": "An existing IAM, IAC, or IAA project in the session workspace. The program reads it through project_path."
+          },
+          "code": {
+            "type": "string",
+            "description": "Python source. Use the domain package bound as algorithms, and assign a dictionary of scalar measurements to metrics. Scratch files can be written under scratch_dir."
+          },
+          "metrics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names of the numeric or boolean measurements to return. Include units in quantity names, such as area_m2. List only values needed to answer the task."
+          }
+        },
+        "required": [
+          "project_path",
+          "code",
+          "metrics"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "changes": []
+}

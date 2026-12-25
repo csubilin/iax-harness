@@ -236,10 +236,13 @@ test('the standard profile gates geometry tool results to bounded corpus payload
     schema: 'iax.model-corpus/1', source: { kind, id }, summary: 'Bounded local summary.', ...extra,
   })
   const accepted = [
+    ['iax_geometry_measure', { ok: true, corpus: corpus('tool', 'iax_geometry_measure', { metrics: { distance_m: 12.5 } }) }],
+    ['iax_algorithm_run', { ok: true, corpus: corpus('algorithm', 'pipe.measure', { metrics: { length_m: 12.5 } }) }],
     ['iam_algorithm_run', { ok: true, algorithm: 'x', corpus: corpus('algorithm', 'x') }],
     ['iam_mine_describe', { ok: true, corpus: corpus('tool', 'iam_mine_describe') }],
     ['describe_drawing', { ok: true, corpus: corpus('tool', 'describe_drawing') }],
     ['iam_program_run', { ok: true, exit_code: 0, corpus: corpus('program', 'iam_program_run') }],
+    ['iax_program_run', { ok: true, corpus: corpus('program', 'iax_program_run', { metrics: { length_m: 12.5 } }) }],
     ['iam_program_run', { ok: false, exit_code: 2, corpus: corpus('program', 'iam_program_run') }],
     ['iam_workflow_run', { ok: true, workflow: 'w', corpus: corpus('capability', 'w') }],
     ['iam_workflow_run', { ok: false, workflow: 'w', refused: 'no such workflow' }],
@@ -254,11 +257,14 @@ test('the standard profile gates geometry tool results to bounded corpus payload
   assert.ok(redacted.content?.[0].text.includes('local geometry tool failed'))
   assert.doesNotMatch(JSON.stringify(redacted), /raw non-json output/)
   const refused = [
+    ['iax_geometry_measure', { ok: true, result: { vertices: [[0, 0, 0]] } }],
+    ['iax_algorithm_run', { ok: true, result: { vertices: [[0, 0, 0]] } }],
     ['iam_algorithm_run', { ok: true, algorithm: 'x', result: { rings: [[0, 0, 0]] } }],
     ['iam_algorithm_run', { ok: true, algorithm: 'x', corpus: { ...corpus('algorithm', 'x'), metrics: { rings: [[0, 0, 0]] } } }],
     ['iam_mine_describe', { project: 'C:/private/mine.iam', features: [] }],
     ['describe_drawing', 'raw text'],
     ['iam_program_run', { ok: true, exit_code: 0, stdout: '{"rings":[[1,2,3]]}' }],
+    ['iax_program_run', { ok: true, stdout: '{"rings":[[1,2,3]]}' }],
     ['iam_workflow_run', { ok: true, workflow: 'w', report: { rows: [[1, 2, 3]] } }],
   ]
   for (const [name, value] of refused) {

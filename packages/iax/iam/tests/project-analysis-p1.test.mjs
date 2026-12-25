@@ -288,7 +288,6 @@ test('the P1 host tools register and resolve both project paths for diff', async
   const ctx = {
     tools,
     effect: fn => fn(),
-    inject: (_deps, fn) => fn({}),
     get: name => name === 'modelDataPolicy'
       ? {
           level: 'standard',
@@ -299,7 +298,7 @@ test('the P1 host tools register and resolve both project paths for diff', async
         }
       : undefined,
   }
-  bridgeHost.index.apply(ctx, { bridge: fake, workspace, allowUnsafeExecution: true })
+  bridgeHost.index.apply(ctx, { bridge: fake, workspace, allowUnsafeExecution: true, legacyTools: true })
   assert.ok(tools.registered.get('iam_block_model_query'))
   assert.ok(tools.registered.get('iam_drillhole_query'))
   const exec = { signal: new AbortController().signal, agent: { id: 'session-1' } }

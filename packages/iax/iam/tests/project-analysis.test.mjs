@@ -292,7 +292,6 @@ test('the host tools resolve the project path and keep only corpus or refusal va
   const ctx = {
     tools,
     effect: (fn) => fn(),
-    inject: (_deps, fn) => fn({}),
     get: name => name === 'modelDataPolicy'
       ? {
           level: 'standard',
@@ -303,7 +302,7 @@ test('the host tools resolve the project path and keep only corpus or refusal va
         }
       : undefined,
   }
-  bridgeHost.index.apply(ctx, { bridge: fake, workspace, allowUnsafeExecution: true })
+  bridgeHost.index.apply(ctx, { bridge: fake, workspace, allowUnsafeExecution: true, legacyTools: true })
   assert.deepEqual([...tools.registered.keys()].filter(name => name.startsWith('iam_geometry_measure')
     || name.startsWith('iam_project_query') || name.startsWith('iam_result_query')).sort(),
   ['iam_geometry_measure', 'iam_project_query', 'iam_result_query'])

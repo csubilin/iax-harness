@@ -27,6 +27,9 @@
       "patch": "./cordis.patch.yml"
     }
   },
+  "devDependencies": {
+    "@deepseek-ai/iax-algorithm-catalog": "workspace:*"
+  },
   "scripts": {
     "build": "node scripts/build.mjs host",
     "prepack": "node scripts/build.mjs host",

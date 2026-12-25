@@ -3428,6 +3428,9 @@ importers:
       '@deepseek-ai/dsh-client-ui-algorithm-insights':
         specifier: workspace:*
         version: link:../../client/ui-algorithm-insights
+      '@deepseek-ai/iax-algorithm-catalog':
+        specifier: workspace:*
+        version: link:../../iax/algorithm-catalog
       '@deepseek-ai/iax-app-publisher':
         specifier: workspace:*
         version: link:../../iax/app-publisher
@@ -17988,12 +17991,25 @@ importers:
 
   packages/iax/algorithm-catalog:
     dependencies:
+      '@deepseek-ai/dsh-brand':
+        specifier: workspace:*
+        version: link:../../util/brand
       '@deepseek-ai/dsh-error':
         specifier: workspace:*
         version: link:../../util/error
+      '@deepseek-ai/dsh-subprocess':
+        specifier: workspace:*
+        version: link:../../subprocess/subprocess
       '@deepseek-ai/dsh-tools':
         specifier: workspace:*
         version: link:../../core/tools
+      '@deepseek-ai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
 
   packages/iax/app-publisher: {}
 
@@ -18142,7 +18158,11 @@ importers:
         specifier: workspace:*
         version: link:../../views
 
-  packages/iax/iam/algorithm-bridge: {}
+  packages/iax/iam/algorithm-bridge:
+    devDependencies:
+      '@deepseek-ai/iax-algorithm-catalog':
+        specifier: workspace:*
+        version: link:../../algorithm-catalog
 
   packages/iax/iam/algorithm-runtime:
     dependencies:

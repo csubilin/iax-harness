@@ -39,11 +39,11 @@ Set the same environment variable and run `pnpm --filter @deepseek-ai/iaa-archit
 
 `iaa_takeoff` groups quantities by kind, level and material. `iaa_grid_nodes` pages column-grid nodes. `iaa_derive_spaces` derives closed plan faces from walls, on the centerline or offset to the wall inner faces, and reports each face's level. `iaa_get_properties` and `iaa_get_classifications` read one element's metadata, and `iaa_schedule` runs a stored element schedule.
 
-`iaa_get_project` returns the complete document for editing. `iaa_create_project` validates and publishes a new `.iaa` or `.iaah`; `iaa_update_project` replaces an existing one. Both reject invalid data atomically, so a failed write leaves the previous file intact. `iaa_export_ifc` writes IFC4X3_ADD2 with storeys, building elements, materials, property sets and classifications to a new `.ifc` file.
+`iaa_get_project` returns the complete document to local host callers. Agent calls receive `IAX_MODEL_DATA_BLOCKED`. Use `iaa_measure` or `iaa_takeoff` for quantities. `iaa_create_project` validates and publishes a new `.iaa` or `.iaah`; `iaa_update_project` replaces an existing one. Both reject invalid data atomically, so a failed write leaves the previous file intact. `iaa_export_ifc` writes IFC4X3_ADD2 with storeys, building elements, materials, property sets and classifications to a new `.ifc` file.
 
 #### Token effect
 
-An enabled profile contributes fourteen host tool schemas. Listings and schedules default to 64 entries per page and accept up to 1024. `iaa_get_project` returns the whole document; use the narrower readers when only one resource or quantity is needed.
+An enabled profile contributes fourteen host tool schemas. Listings and schedules default to 64 entries per page and accept up to 1024.
 
 #### KV Cache effect
 

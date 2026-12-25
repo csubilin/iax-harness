@@ -27,7 +27,7 @@ IAX 总目录。平台级共享包直接放在 `iax/` 下；三个领域组分�
 | [能力工坊](capability-forge/README.md) | 面向工作流能力的候选发现、脚手架、资料提炼、校验、能力封装与审计。 |
 | [发布器](app-publisher/README.md) | 把选中的已发布功能连同对应领域原生程序发布成一个可移植桌面应用，并提供侧栏发布应用对话框的路由。 |
 | [功能](frozen-functions/README.zh.md) | 把能力包发布为公有或工作区私有的 Harness 功能，支持离线罗列与运行，显示在会话对话框上方，并打开发布应用对话框。 |
-| [算法目录](algorithm-catalog/README.md) | 按领域的 Python 算法包提供检索、描述与运行工具。 |
+| [算法目录](algorithm-catalog/README.zh.md) | 检索、描述和运行三个领域的本地算法。 |
 
 <a id="related-documentation"></a>
 ## 相关文档
@@ -42,4 +42,4 @@ IAX 总目录。平台级共享包直接放在 `iax/` 下；三个领域组分�
 
 共享二维领域从 `views` 的 row 读取 `nativeBinDir`/`fontsDir`；Mining、Civil 与 Architecture 包读各自的 row。profile 可以分别配置每个视图 row，也可以一次性设置 `IAM_NATIVE_DIR`/`IAM_FONTS_DIR`。
 
-`algorithm-catalog` 同样没有 row：土木与建筑桥接包依赖它并传入解释器、包目录与 schema 关联，因此目录库既不复制 schema，也不新增注册点。
+平台组合包只挂载一个 `iax-algorithm-catalog`。各领域桥接向共享工具注册自己提供的操作。

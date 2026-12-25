@@ -39,11 +39,11 @@ dsh plugin --profile headless add link:D:/dev/Flatform/iax-harness/packages/iax/
 
 `iaa_takeoff` 按类型、楼层和材质汇总算量。`iaa_grid_nodes` 分页返回柱网节点。`iaa_derive_spaces` 从墙派生闭合平面，可选择中心线或墙内表面，并返回每个面的楼层。`iaa_get_properties` 和 `iaa_get_classifications` 读取单个元素的元数据，`iaa_schedule` 运行已保存的元素明细表。
 
-`iaa_get_project` 返回完整文档供编辑。`iaa_create_project` 校验并发布新的 `.iaa` 或 `.iaah`；`iaa_update_project` 替换已有工程。两者都以原子方式拒绝无效写入，失败时保留原文件。`iaa_export_ifc` 把楼层、建筑元素、材质、属性集和分类写入新的 `.ifc` 文件（IFC4X3_ADD2）。
+`iaa_get_project` 向本地宿主调用方返回完整文档。智能体调用会收到 `IAX_MODEL_DATA_BLOCKED`。算量请使用 `iaa_measure` 或 `iaa_takeoff`。`iaa_create_project` 校验并发布新的 `.iaa` 或 `.iaah`；`iaa_update_project` 替换已有工程。两者都以原子方式拒绝无效写入，失败时保留原文件。`iaa_export_ifc` 把楼层、建筑元素、材质、属性集和分类写入新的 `.ifc` 文件（IFC4X3_ADD2）。
 
 #### Token 影响
 
-启用后提供十四个宿主工具 schema。列表和明细表默认每页 64 条，最多 1024 条。`iaa_get_project` 返回整份文档；只需要单个资源或算量时应使用更窄的读取工具。
+启用后提供十四个宿主工具 schema。列表和明细表默认每页 64 条，最多 1024 条。
 
 #### KV Cache 影响
 

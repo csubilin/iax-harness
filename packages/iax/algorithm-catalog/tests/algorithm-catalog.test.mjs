@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { Context } from '@deepseek-ai/cordis'
 
-import { catalogToolNames, catalogTools, createAlgorithmSession } from '../lib/index.js'
+import { apply, catalogToolNames, catalogTools, createAlgorithmSession, inject, runCatalogAlgorithm, sharedCatalogProvider, readPythonCatalog } from '../lib/index.js'
 
 const signal = new AbortController().signal
 
@@ -155,12 +156,404 @@ test('a domain without handles registers three tools', () => {
     ['iac_algorithm_search', 'iac_algorithm_describe', 'iac_algorithm_run'])
 })
 
+test('an agent can open and close a handle without reading its document', async () => {
+  const actions = []
+  const tools = catalogTools(domain({
+    handle: async (action) => { actions.push(action); return {} },
+  }))
+  const handle = byName(tools, 'iac_algorithm_handle')
+  const exec = { signal, agent: {} }
+  await handle.execute({ action: 'open', path: 'road.iac' }, exec)
+  await assert.rejects(handle.execute({ action: 'document', handle: '1' }, exec), {
+    name: 'HarnessError', code: 'IAX_MODEL_DATA_BLOCKED',
+  })
+  await handle.execute({ action: 'close', handle: '1' }, exec)
+  assert.deepEqual(actions, ['open', 'close'])
+})
+
+test('analysis discovery dispatches by engineering type and stops using an unloaded provider', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'iax-analysis-dispatch-'))
+  const workspace = join(root, 'workspace')
+  mkdirSync(workspace)
+  for (const name of ['mine.iam', 'civil.iach', 'building.iaa']) writeFileSync(join(workspace, name), '')
+  const ctx = new Context()
+  const tools = new Map()
+  ctx.provide('tools', { register(tool) {
+    tools.set(tool.name, tool)
+    return () => tools.delete(tool.name)
+  } })
+  const router = ctx.plugin({ inject, apply })
+  await router
+  try {
+    const calls = []
+    const mount = domain => ctx.plugin({
+      inject: ['iaxAlgorithms'],
+      apply(scope) {
+        scope.effect(() => scope.iaxAlgorithms.register(domain, {
+          search: async args => { calls.push([domain, 'search', args]); return { entries: [] } },
+          describe: async args => { calls.push([domain, 'describe', args]); return { entry: { id: args.id } } },
+          run: async args => { calls.push([domain, 'run', args]); return { ok: true, corpus: { metrics: {} } } },
+          measure: async (project, measurement, exec) => {
+            calls.push([domain, 'measure', project, measurement.kind, exec.signal])
+            return { ok: true, corpus: { metrics: { cut_m3: 1, fill_m3: 0, common_m2: 1 } } }
+          },
+        }))
+      },
+    })
+    const iam = mount('iam')
+    const iac = mount('iac')
+    const iaa = mount('iaa')
+    await Promise.all([iam, iac, iaa])
+    const exec = { signal, agent: { id: 'session-1', session: { header: { cwd: workspace } } } }
+    const discover = tools.get('iax_analysis_discover')
+    const found = await discover.execute({
+      goal: '比较现状与设计地表，取得挖填量和共同覆盖面积', project_path: 'mine.iam',
+    }, exec)
+    assert.equal(found.ok, true, JSON.stringify(found))
+    assert.deepEqual(found.matches.map(item => item.interface), ['iam.surface-difference'])
+    const run = tools.get('iax_analysis_run')
+    assert.ok(run, 'the execution entry appears after discovery')
+    const other = await run.execute({
+      task_id: found.task_id, interface: 'iac.surface-difference', arguments: { existing_id: 'a', design_id: 'b' },
+    }, exec)
+    assert.equal(other.ok, false)
+    assert.match(other.refused, /not matched/u)
+    const measured = await run.execute({
+      task_id: found.task_id, interface: 'iam.surface-difference', arguments: { existing_id: 'a', design_id: 'b' },
+    }, exec)
+    assert.equal(measured.ok, true, JSON.stringify(measured))
+    assert.equal(calls.filter(call => call[1] === 'measure').length, 1)
+    const civil = await discover.execute({
+      goal: '比较现状与设计地表，挖填方和共同覆盖面积', project_path: 'civil.iach',
+    }, exec)
+    assert.equal(civil.ok, true, JSON.stringify(civil))
+    assert.deepEqual(civil.matches.map(item => item.interface), ['iac.surface-difference'])
+    await iaa.dispose()
+    const unloaded = await discover.execute({
+      goal: '建筑构件资源工程量面积体积', project_path: 'building.iaa',
+    }, exec)
+    assert.equal(unloaded.ok, false, JSON.stringify(unloaded))
+    assert.match(unloaded.refused, /No iaa algorithm bridge/u)
+  } finally {
+    await ctx.fiber.dispose()
+    rmSync(root, { recursive: true, force: true })
+  }
+  assert.equal(tools.size, 0)
+})
+
+test('analysis discovery measures Session objects and emits scalar facts with the domain method', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'iax-geometry-measure-'))
+  const workspace = join(root, 'workspace')
+  mkdirSync(workspace)
+  for (const name of ['mine.iam', 'civil.iach', 'building.iaa']) writeFileSync(join(workspace, name), '')
+  writeFileSync(join(root, 'outside.iam'), '')
+  const tools = new Map()
+  const ctx = new Context()
+  ctx.provide('tools', { register(tool) {
+    tools.set(tool.name, tool)
+    return () => tools.delete(tool.name)
+  } })
+  const requests = []
+  try {
+    await ctx.plugin({ inject, apply })
+    for (const domain of ['iam', 'iac', 'iaa']) {
+      const empty = async () => ({})
+      ctx.effect(() => ctx.get('iaxAlgorithms').register(domain, {
+        search: empty, describe: empty, run: empty,
+        async measure(project, measurement, exec) {
+          requests.push({ domain, project, measurement, signal: exec.signal })
+          const metrics = measurement.kind === 'distance'
+            ? { distance_m: 2, within_tolerance: false }
+            : measurement.kind === 'resource-quantities'
+              ? { length_m: 3 }
+              : { cut_m3: 4, fill_m3: 0, common_m2: 2 }
+          if (measurement.resource_id === 'unprojected') {
+            return { ok: true, corpus: { metrics: { vertices: [[0, 0, 0]] } } }
+          }
+          return { ok: true, corpus: { metrics, summary: 'private native diagnostic' }, vertices: [[0, 0, 0]] }
+        },
+      }))
+    }
+    const exec = { signal, agent: { id: 'agent-measure', session: { header: { cwd: workspace } } } }
+    const discover = byName([...tools.values()], 'iax_analysis_discover')
+    let run
+    const discoverAndRun = async (goal, project_path, args) => {
+      const found = await discover.execute({ goal, project_path }, exec)
+      assert.equal(found.ok, true, JSON.stringify(found))
+      run ??= tools.get('iax_analysis_run')
+      assert.ok(run)
+      return { found, result: await run.execute({
+        task_id: found.task_id, interface: found.matches[0]?.interface ?? '', arguments: args,
+      }, exec) }
+    }
+    const { found: miningFound, result: mining } = await discoverAndRun(
+      '比较现状与设计地表，挖填方和共同覆盖面积', 'mine.iam', { existing_id: 'old', design_id: 'new' },
+    )
+    assert.deepEqual(miningFound.matches.map(item => item.interface), ['iam.surface-difference'])
+    const { found: civilFound, result: civil } = await discoverAndRun(
+      '比较现状与设计地表，挖填方和共同覆盖面积', 'civil.iach', { existing_id: 'old', design_id: 'new' },
+    )
+    assert.deepEqual(civilFound.matches.map(item => item.interface), ['iac.surface-difference'])
+    assert.deepEqual(mining.corpus.metrics, civil.corpus.metrics)
+    assert.deepEqual(mining.corpus.context.quality, { method: 'vertical_heightfield_sampling', approximate: true })
+    assert.deepEqual(civil.corpus.context.quality, { method: 'dual_tin' })
+    assert.equal(civil.corpus.context.units.volume, 'm3')
+    assert.doesNotMatch(JSON.stringify([mining, civil]), /vertices|private native diagnostic/u)
+    const { result: distance } = await discoverAndRun(
+      '最小距离 距离 容差', 'mine.iam', { first_id: 'road', second_id: 'solid' },
+    )
+    assert.deepEqual(distance.corpus.metrics, { distance_m: 2, within_tolerance: false })
+    const building = await discover.execute({ goal: '最小距离 距离 容差', project_path: 'building.iaa' }, exec)
+    assert.equal(building.mode, 'compose')
+    assert.equal((await run.execute({
+      task_id: building.task_id, interface: 'iam.distance', arguments: { first_id: 'a', second_id: 'b' },
+    }, exec)).ok, false)
+    await assert.rejects(discover.execute({ goal: '最小距离', project_path: '../outside.iam' }, exec), { code: 'INVALID_ARGS' })
+    await assert.rejects(discover.execute({ goal: '最小距离', project_path: 'mine.iam' }, exec)
+      .then(found => run.execute({
+        task_id: found.task_id, interface: 'iam.distance',
+        arguments: { first_id: 'road', second_id: 'solid', tolerance_m: -1 },
+      }, exec)), { code: 'INVALID_ARGS' })
+    await assert.rejects(discover.execute({ goal: '最小距离', project_path: 'mine.iam' }, exec)
+      .then(found => run.execute({
+        task_id: found.task_id, interface: 'iam.distance',
+        arguments: { first_id: 'road', second_id: 'solid', vertices: [[0, 0, 0]] },
+      }, exec)), { code: 'INVALID_ARGS' })
+    const resource = await discover.execute({ goal: '建筑构件 资源 面积 体积', project_path: 'building.iaa' }, exec)
+    assert.deepEqual(resource.matches.map(item => item.interface), ['iaa.resource-quantities'])
+    await assert.rejects(run.execute({
+      task_id: resource.task_id,
+      interface: 'iaa.resource-quantities',
+      arguments: { resource_kind: 'wall', resource_id: 'unprojected' },
+    }, exec), { code: 'IAX_GEOMETRY_RESULT_INVALID' })
+    assert.deepEqual(requests.map(request => request.domain), ['iam', 'iac', 'iam', 'iaa'])
+    assert.ok(requests.every(request => request.signal === signal))
+  } finally {
+    await ctx.fiber.dispose()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
 const python = process.env.IAX_PYTHON ?? process.env.PYTHON
   ?? (process.platform === 'win32' ? 'python' : 'python3')
 const skipBridge = spawnSync(python, ['-V'], { encoding: 'utf8' }).status === 0
   ? false
   : `no Python interpreter (${python})`
 const bridge = fileURLToPath(new URL('../python/bridge.py', import.meta.url))
+
+test('compose analysis runs only granted base algorithms and routes project domains', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'iax-program-test-'))
+  const workspace = join(root, 'workspace')
+  mkdirSync(workspace)
+  for (const name of ['mine.iam', 'road.iach', 'building.iaa', 'project.txt']) writeFileSync(join(workspace, name), '')
+  writeFileSync(join(root, 'outside.iam'), '')
+  const ctx = new Context()
+  const tools = new Map()
+  ctx.provide('tools', { register(tool) {
+    tools.set(tool.name, tool)
+    return () => tools.delete(tool.name)
+  } })
+  const requests = []
+  const paths = []
+  let exited = true
+  let result = { schema: 'iax.program-run/1', metrics: { length_m: 12.5 } }
+  ctx.provide('subprocess', {
+    async resolveExecutable(executable) { return executable },
+    spawn(spec) {
+      const request = JSON.parse(spec.stdio.stdin.data)
+      requests.push(request.domain)
+      paths.push(request.project_path)
+      return {
+        done: Promise.resolve({ exitCode: 0, signal: null }),
+        terminate() {},
+        waitForExit: async () => exited,
+        collected: { stdout: { readFrom: () => ({ text: JSON.stringify(result), lossy: false }) } },
+      }
+    },
+  })
+  const baseFor = domain => async () => [{
+    id: `${domain}.base.algorithm`, title: 'Base', summary: 'Base algorithm', doc: 'Base documentation',
+  }]
+  const exec = { signal, agent: { id: 'agent-compose', session: { header: { cwd: workspace } } } }
+  const discoverCompose = async project_path => {
+    const discover = tools.get('iax_analysis_discover')
+    const found = await discover.execute({ goal: '组合基础算法完成目的', project_path }, exec)
+    assert.equal(found.ok, true, JSON.stringify(found))
+    assert.equal(found.mode, 'compose')
+    return found
+  }
+  const run = (found, project_path, extra = {}) => tools.get('iax_analysis_run').execute({
+    task_id: found.task_id, interface: 'compose', arguments: {
+      code: 'metrics = {"length_m": 12.5}', metrics: ['length_m'], project_path, ...extra,
+    },
+  }, exec)
+  try {
+    const disabled = ctx.plugin({ inject, apply })
+    await disabled
+    for (const domain of ['iam', 'iac', 'iaa']) {
+      ctx.effect(() => ctx.get('iaxAlgorithms').register(domain, {
+        search: async () => ({ entries: [] }), describe: async () => ({ entry: {} }), run: async () => ({}),
+        baseAlgorithms: baseFor(domain),
+      }))
+    }
+    const disabledTask = await discoverCompose('mine.iam')
+    assert.equal((await run(disabledTask, 'mine.iam')).ok, false)
+    assert.deepEqual(requests, [])
+    await disabled.dispose()
+    await ctx.plugin({ inject, apply }, { isolatedProgramRunner: [process.execPath] })
+    for (const domain of ['iam', 'iac', 'iaa']) {
+      ctx.effect(() => ctx.get('iaxAlgorithms').register(domain, {
+        search: async () => ({ entries: [] }), describe: async () => ({ entry: {} }), run: async () => ({}),
+        baseAlgorithms: baseFor(domain),
+      }))
+    }
+    for (const project of ['mine.iam', 'road.iach', 'building.iaa']) {
+      const found = await discoverCompose(project)
+      const ran = await run(found, project)
+      assert.deepEqual(ran.corpus.metrics, { length_m: 12.5 })
+      assert.deepEqual(ran.ok, true)
+    }
+    assert.deepEqual(requests, ['iam', 'iac', 'iaa'])
+    assert.deepEqual(paths, ['mine.iam', 'road.iach', 'building.iaa'].map(name => realpathSync(join(workspace, name))))
+    const found = await discoverCompose('mine.iam')
+    await assert.rejects(run(found, '../outside.iam'), { code: 'INVALID_ARGS' })
+    assert.equal((await run(found, 'project.txt')).ok, false)
+    assert.equal(requests.length, 3)
+    result = { schema: 'iax.program-run/1', metrics: { length_m: [[1, 2, 3]] } }
+    await assert.rejects(run(found, 'mine.iam'), { code: 'IAX_PROGRAM_RESULT_INVALID' })
+    result = { schema: 'iax.program-run/1', metrics: { length_m: 4, unrequested: 1024 } }
+    await assert.rejects(run(found, 'mine.iam'), { code: 'IAX_PROGRAM_RESULT_INVALID' })
+    exited = false
+    await assert.rejects(run(found, 'mine.iam'), { code: 'IAX_PROGRAM_TERMINATION_UNCONFIRMED' })
+  } finally {
+    await ctx.fiber.dispose()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('the isolated Python worker selects the platform module and emits only scalars', { skip: skipBridge }, () => {
+  const root = mkdtempSync(join(tmpdir(), 'iax-program-worker-'))
+  const worker = fileURLToPath(new URL('../python/program.py', import.meta.url))
+  try {
+    for (const [index, domain] of ['iam', 'iac', 'iaa'].entries()) {
+      writeFileSync(join(root, `${domain}_algorithms.py`), `test_length = ${index + 1}\n`)
+      const result = spawnSync(python, ['-B', worker], {
+        encoding: 'utf8', env: { ...process.env, PYTHONPATH: root }, cwd: root,
+        input: JSON.stringify({ schema: 'iax.program-run/1', domain, project_path: '/project', metrics: ['length_m'],
+          code: 'print("Unpublished geometry diagnostic")\nmetrics = {"length_m": algorithms.test_length}' }),
+      })
+      assert.equal(result.status, 0, result.stderr)
+      assert.match(result.stderr, /Unpublished geometry diagnostic/u)
+      assert.deepEqual(JSON.parse(result.stdout), { schema: 'iax.program-run/1', metrics: { length_m: index + 1 } })
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('the shared program tool can launch the packaged local Python worker', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'iax-program-local-'))
+  const workspace = join(root, 'workspace')
+  mkdirSync(workspace)
+  writeFileSync(join(workspace, 'site.iam'), '')
+  const ctx = new Context()
+  const tools = new Map()
+  ctx.provide('tools', { register(tool) {
+    tools.set(tool.name, tool)
+    return () => tools.delete(tool.name)
+  } })
+  let spec
+  ctx.provide('subprocess', {
+    async resolveExecutable(executable) { return executable },
+    spawn(value) {
+      spec = value
+      return {
+        done: Promise.resolve({ exitCode: 0, signal: null }),
+        terminate() {},
+        waitForExit: async () => true,
+        collected: { stdout: { readFrom: () => ({ text: JSON.stringify({
+          schema: 'iax.program-run/1', metrics: { ok: true },
+        }), lossy: false }) } },
+      }
+    },
+  })
+  const previous = process.env.IAX_ALLOW_UNSAFE_PROGRAMS
+  process.env.IAX_ALLOW_UNSAFE_PROGRAMS = '1'
+  try {
+    await ctx.plugin({ inject, apply })
+    const exec = { signal, agent: { id: 'agent-local', session: { header: { cwd: workspace } } } }
+    const result = await tools.get('iax_program_run').execute({
+      project_path: 'site.iam', code: 'metrics = {"ok": True}', metrics: ['ok'],
+    }, exec)
+    assert.equal(result.ok, true, JSON.stringify(result))
+    assert.deepEqual(result.corpus.metrics, { ok: true })
+    assert.ok(spec.argv.some(item => item.endsWith('program.py')), String(spec.argv))
+    assert.equal(spec.cwd, workspace)
+    assert.equal(spec.env.IAX_EXECUTION_WORKSPACE, workspace)
+    assert.equal(typeof spec.env.PYTHONPATH, 'string')
+  } finally {
+    if (previous === undefined) delete process.env.IAX_ALLOW_UNSAFE_PROGRAMS
+    else process.env.IAX_ALLOW_UNSAFE_PROGRAMS = previous
+    await ctx.fiber.dispose()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('the isolated Python worker enforces granted algorithms and direct function paths', { skip: skipBridge }, () => {
+  const root = mkdtempSync(join(tmpdir(), 'iax-program-restricted-'))
+  const worker = fileURLToPath(new URL('../python/program.py', import.meta.url))
+  const moduleDir = join(root, 'iam_algorithms')
+  mkdirSync(moduleDir)
+  writeFileSync(join(moduleDir, '__init__.py'), [
+    'from . import geometry',
+    'class Library:',
+    '    def invoke(self, algorithm_id, **arguments):',
+    '        return {"id": algorithm_id, "arguments": arguments}',
+    '    def discover(self, query=None, **options):',
+    '        return [{"id": "allowed.algo"}, {"id": "denied.algo"}]',
+  ].join('\n'))
+  writeFileSync(join(moduleDir, 'geometry.py'), [
+    'def allowed_fn():',
+    '    return 1',
+    'def denied_fn():',
+    '    return 2',
+  ].join('\n'))
+  try {
+    const code = [
+      'library = algorithms.Library()',
+      'assert library.invoke("allowed.algo")["id"] == "allowed.algo"',
+      'blocked = 0',
+      'try:',
+      '    library.invoke("denied.algo")',
+      'except PermissionError:',
+      '    blocked += 1',
+      'assert blocked == 1',
+      'assert algorithms.geometry.allowed_fn() == 1',
+      'try:',
+      '    algorithms.geometry.denied_fn()',
+      'except PermissionError:',
+      '    blocked += 1',
+      'assert blocked == 2',
+      'try:',
+      '    import iam_algorithms',
+      'except PermissionError:',
+      '    blocked += 1',
+      'assert blocked == 3',
+      'metrics = {"ok": True}',
+    ].join('\n')
+    const result = spawnSync(python, ['-B', worker], {
+      encoding: 'utf8', env: { ...process.env, PYTHONPATH: root }, cwd: root,
+      input: JSON.stringify({
+        schema: 'iax.program-run/1', domain: 'iam', project_path: '/project', metrics: ['ok'], code,
+        allowed_algorithms: ['allowed.algo'], allowed_direct_functions: ['iam_algorithms.geometry.allowed_fn'],
+      }),
+    })
+    assert.equal(result.status, 0, result.stderr)
+    assert.deepEqual(JSON.parse(result.stdout), { schema: 'iax.program-run/1', metrics: { ok: true } })
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
 /** A fake domain package: four entries covering direct, invoke and legacy routes. */
 function fakePackage() {
@@ -187,6 +580,8 @@ function fakePackage() {
     "                {'id': 'iac.sample.legacy', 'inputs': []},",
     "                {'id': 'iac.sample.refuse', 'call_kind': 'direct',",
     "                 'python_direct': 'iac_algorithms.direct.iac__sample__refuse', 'inputs': []},",
+    "                {'id': 'iac.sample.measure', 'operation': 'measure', 'call_kind': 'invoke',",
+    "                 'inputs': [{'name': 'project_path', 'required': True}]},",
     '            ],',
     '        }',
     '',
@@ -201,6 +596,8 @@ function fakePackage() {
     "        raise IacError('unknown id')",
     '',
     '    def invoke(self, algorithm_id, arguments=None, **kwargs):',
+    "        if algorithm_id == 'iac.sample.measure':",
+    "            return {'length_m': 12.5, 'vertices': [[1, 2, 3]], 'grid': {'area_m2': 3, 'raw': [[4, 5]]}, 'project_path': arguments['project_path']}",
     "        return {'route': 'invoke', 'algorithm': algorithm_id, 'arguments': arguments}",
     '',
     'class CivilProject:',
@@ -243,6 +640,65 @@ function runBridge(root, id, arguments_) {
   assert.equal(result.status, 0, result.stderr)
   return JSON.parse(result.stdout)
 }
+
+test('agent discovery and dispatch respect a restriction on the resolved operation', { skip: skipBridge }, async () => {
+  const root = fakePackage()
+  const session = createAlgorithmSession({ domain: 'iac', packageDir: root, python })
+  try {
+    const localOnly = 'Use the local summary for the needed facts.'
+    const schemas = entry => entry.operation === 'inspect' ? { localOnly } : undefined
+    const id = 'iac.sample.run'
+    const tools = catalogTools(domain({
+      list: async () => ({ entries: [{ id, operation: 'inspect' }] }),
+      schemas,
+      run: (selectedId, args, exec) => runCatalogAlgorithm(session, selectedId, args, exec, schemas, 'iac_algorithm_search'),
+    }))
+    const search = byName(tools, 'iac_algorithm_search')
+    const describe = byName(tools, 'iac_algorithm_describe')
+    const run = byName(tools, 'iac_algorithm_run')
+    const exec = { signal, agent: {} }
+    const error = { name: 'HarnessError', code: 'IAX_MODEL_DATA_BLOCKED', message: localOnly }
+    assert.deepEqual(await search.execute({}, exec), { total: 0, entries: [] })
+    await assert.rejects(describe.execute({ id }, exec), error)
+    await assert.rejects(run.execute({ id }, exec), error)
+    await assert.rejects(run.execute({ id, arguments: { $handle: '1' } }, exec), error)
+    assert.equal((await run.execute({ id }, { signal })).route, 'direct')
+  } finally {
+    await session.dispose()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('shared measurement results contain only approved values from the Session project', { skip: skipBridge }, async () => {
+  const root = fakePackage()
+  const workspace = join(root, 'workspace')
+  mkdirSync(workspace)
+  writeFileSync(join(workspace, 'inside.iac'), '')
+  writeFileSync(join(root, 'outside.iac'), '')
+  const session = createAlgorithmSession({ domain: 'iac', packageDir: root, python })
+  try {
+    const provider = sharedCatalogProvider({ list: exec => readPythonCatalog(session, exec.signal) },
+      session, new Map([['measure', ['length_m', 'grid.area_m2']]]))
+    const exec = { signal, agent: { session: { header: { cwd: workspace } } } }
+    const id = 'iac.sample.measure'
+    const search = await provider.search({}, exec)
+    assert.deepEqual(search.entries.map(entry => entry.id), [id])
+    assert.equal(search.entries[0].execution, 'iax_algorithm_run')
+    const description = await provider.describe({ id }, exec)
+    assert.equal(description.id, id)
+    assert.match(description.result.description, /length_m, grid\.area_m2/u)
+    assert.deepEqual(await provider.run({ id, arguments: { project_path: 'inside.iac' } }, exec), {
+      ok: true,
+      corpus: { schema: 'iax.model-corpus/1', source: { kind: 'algorithm', id }, summary: 'Local measurement completed.', metrics: { length_m: 12.5, 'grid.area_m2': 3 } },
+    })
+    assert.equal((await provider.run({ id: 'iac.sample.run' }, exec)).ok, false)
+    await assert.rejects(provider.run({ id, arguments: { project_path: '../outside.iac' } }, exec), { code: 'INVALID_ARGS' })
+    await assert.rejects(provider.run({ id, arguments: { $handle: '1' } }, exec), { code: 'INVALID_ARGS' })
+  } finally {
+    await session.dispose()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
 test('the bridge runs a direct entry through its generated function', { skip: skipBridge }, () => {
   const root = fakePackage()

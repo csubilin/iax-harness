@@ -39,4 +39,6 @@ Providers are package configuration, never model input: `IAA_ALGORITHM_PROVIDERS
 
 - **The Python package and a matching interpreter are required.** An unbuilt or mismatched package fails the catalog read with a clear message; the fixed `iaa_*` tools still work.
 - **Discovery and invocation only.** Architecture has no generated-program or `.iax` workflow runner, so this bridge does not expose `program_run`, `workflow_*` or capability freezing.
+- **Local project documents.** The bridge applies the [local-only operation rules](../../algorithm-catalog/README.md#known-limitations-and-deferred-work) to complete project reads and handle documents.
+- **Shared measurements.** With the IAX catalog mounted, the bridge offers resource measurements through `iax_algorithm_run` with `domain: iaa` and through `iax_geometry_measure` with `resource-quantities`.
 - **The catalog is read per call.** A provider or build change is visible on the next call at the cost of one Python start.

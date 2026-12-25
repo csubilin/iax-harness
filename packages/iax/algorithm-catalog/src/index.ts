@@ -6,6 +6,7 @@
  * @module
  */
 
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import {
   ToolArgsError,
   validateJsonSchemaValue,
@@ -24,9 +25,15 @@ import {
   type PythonBridgeConfig,
   type PythonCatalog,
 } from './python.js'
+import type { IaxAlgorithmProvider } from './router.js'
 
 export { createAlgorithmSession, readPythonCatalog, runCatalogAlgorithm, runPythonAlgorithm }
 export type { AlgorithmSession, CatalogEntry, CatalogSchemas, PythonBridgeConfig, PythonCatalog }
+export { apply, Config, inject, name } from './router.js'
+export { ANALYSIS_DISCOVER, ANALYSIS_RUN, analysisTools, projectTypeOf, projectTypesOf } from './analysis.js'
+export type { IaxAnalysisBaseAlgorithm, IaxAnalysisCapability } from './router.js'
+export type { IaxAlgorithmDomain, IaxAlgorithmProvider } from './router.js'
+export type { IaxGeometryMeasure } from './geometry.js'
 
 /** One domain's catalog and dispatch behavior. */
 export interface CatalogDomain {
@@ -40,6 +47,44 @@ export interface CatalogDomain {
   run(id: string, args: Record<string, unknown>, exec: ToolRunContext): Promise<unknown>
   /** Open, close or read a native project handle when the domain has them. */
   handle?(action: 'open' | 'close' | 'document', payload: Record<string, unknown>, exec: ToolRunContext): Promise<unknown>
+}
+
+/**
+ * Expose native catalog operations that have a scalar result projection.
+ * @param domain - The domain catalog and native operation schemas.
+ * @param session - The domain's Python process, shared with its compatibility tools.
+ * @param metrics - Approved numeric result paths keyed by native operation.
+ * @returns Operations for the shared IAX dispatch service.
+ */
+export function sharedCatalogProvider(
+  domain: Pick<CatalogDomain, 'list' | 'schemas'>,
+  session: AlgorithmSession,
+  metrics: ReadonlyMap<string, readonly string[]>,
+): IaxAlgorithmProvider {
+  const [search, describe, run] = catalogTools({
+    prefix: 'iax',
+    async list(exec) {
+      const catalog = await domain.list(exec)
+      return { ...catalog, entries: catalog.entries.filter(entry => entry.operation !== undefined && metrics.has(entry.operation)) }
+    },
+    schemas(entry) {
+      const native = domain.schemas?.(entry)
+      const fields = entry.operation === undefined ? undefined : metrics.get(entry.operation)
+      if (fields === undefined) return native
+      return {
+        ...native,
+        result: { type: 'object', description: `The successful corpus can contain these numeric metrics: ${fields.join(', ')}.` },
+      }
+    },
+    run: (id, args, exec) => runCatalogAlgorithm(
+      session, id, args, exec, entry => domain.schemas?.(entry), 'iax_algorithm_search', metrics,
+    ),
+  })
+  return {
+    search: (args, exec) => search.execute(args, exec),
+    describe: (args, exec) => describe.execute(args, exec),
+    run: (args, exec) => run.execute(args, exec),
+  }
 }
 
 /** Names the tools one domain receives. */
@@ -124,7 +169,7 @@ function commonPrefix(left: string, right: string): number {
  * @returns the search, describe and run definitions, then handle when the
  * domain supplies one.
  */
-export function catalogTools(domain: CatalogDomain): ToolDefinition[] {
+export function catalogTools(domain: CatalogDomain): [ToolDefinition, ToolDefinition, ToolDefinition, ...ToolDefinition[]] {
   const { search, describe, run, handle } = catalogToolNames(domain.prefix)
   const handleHint = domain.handle === undefined
     ? ''
@@ -178,6 +223,7 @@ export function catalogTools(domain: CatalogDomain): ToolDefinition[] {
       const query = call.query ?? ''
       const words = query.toLowerCase().split(/\s+/u).filter(Boolean)
       const entries = (await domain.list(exec)).entries
+        .filter(entry => exec.agent === undefined || domain.schemas?.(entry)?.localOnly === undefined)
         .filter(entry => call.operation === undefined
           || entry.operation?.toLowerCase() === call.operation.toLowerCase())
         .filter(entry => matches(entry, words))
@@ -238,6 +284,9 @@ export function catalogTools(domain: CatalogDomain): ToolDefinition[] {
         }
       }
       const schemas = domain.schemas?.(entry)
+      if (exec.agent !== undefined && schemas?.localOnly !== undefined) {
+        throw new HarnessError(schemas.localOnly, 'IAX_MODEL_DATA_BLOCKED')
+      }
       return {
         ...entry,
         ...(catalog.catalogVersion === undefined ? {} : { catalog_version: catalog.catalogVersion }),
@@ -295,11 +344,11 @@ export function catalogTools(domain: CatalogDomain): ToolDefinition[] {
   const handleTool: ToolDefinition = {
     name: handle,
     description:
-      'Open, close or read a native project handle. A handle owns one validated project snapshot and stays ' +
+      'Open or close a native project handle. A handle owns one validated project snapshot and stays ' +
       'alive between calls: open it once, then put its id at the top level of a ' + run + ' `arguments` object ' +
       'as `$handle` to run project operations against it without passing `project_path`. `open` takes a project ' +
-      'file `path`; Architecture also accepts a project `document`. `close` and `document` take the `handle` ' +
-      'id. Only project operations run on a handle; alignment algorithms and project create/update/get do not.',
+      'file `path`; Architecture also accepts a project `document`. `close` takes the `handle` id. ' +
+      'The `document` action is reserved for local callers. Only project operations run on a handle.',
     parameters: {
       type: 'object',
       properties: {
@@ -329,6 +378,9 @@ export function catalogTools(domain: CatalogDomain): ToolDefinition[] {
       const action = call.action
       if (action !== 'open' && action !== 'close' && action !== 'document') {
         throw new ToolArgsError([`Unknown handle action ${JSON.stringify(action)}.`])
+      }
+      if (action === 'document' && exec.agent !== undefined) {
+        throw new HarnessError('The project document stays local. Use the handle with a local analysis algorithm for the needed facts.', 'IAX_MODEL_DATA_BLOCKED')
       }
       const payload: Record<string, unknown> = {}
       if (action === 'open') {

@@ -7,10 +7,12 @@
 
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path'
+import { realpath, stat } from 'node:fs/promises'
+import { delimiter, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { HarnessError } from '@deepseek-ai/dsh-error'
-import { ToolArgsError, validateJsonSchemaValue, type JsonSchemaNode } from '@deepseek-ai/dsh-tools'
+import { ToolArgsError, validateJsonSchemaValue, type JsonSchemaNode, type ToolRunContext } from '@deepseek-ai/dsh-tools'
+import type { IaxAlgorithmDomain } from './router.js'
 
 const here = dirname(fileURLToPath(import.meta.url))
 /** This package's own directory; the Python bridge sits beside lib/. */
@@ -78,6 +80,8 @@ export interface PythonCatalog {
 export interface CatalogSchemas {
   arguments?: JsonSchemaNode
   result?: JsonSchemaNode
+  /** Refusal with a local analysis alternative for a result reserved for local callers. */
+  localOnly?: string
 }
 
 /** The package-dir variable each domain reads. */
@@ -507,19 +511,22 @@ export async function runPythonAlgorithm(
  * @param session - the live domain process.
  * @param id - the stable catalog id.
  * @param args - the operation argument object.
- * @param signal - caller cancellation.
+ * @param exec - caller cancellation and Agent context for local-only operations.
  * @param schemasOf - the fixed operation's schema lookup.
  * @param searchTool - the search tool name, for an unknown-id message.
+ * @param sharedMetrics - when supplied, only operations in this map run and only these metrics leave the process.
  * @returns the package's result object.
  */
 export async function runCatalogAlgorithm(
   session: AlgorithmSession,
   id: string,
   args: Record<string, unknown>,
-  signal: AbortSignal,
+  exec: Pick<ToolRunContext, 'signal' | 'agent'>,
   schemasOf: (entry: CatalogEntry) => CatalogSchemas | undefined,
   searchTool: string,
+  sharedMetrics?: ReadonlyMap<string, readonly string[]>,
 ): Promise<unknown> {
+  const { agent, signal } = exec
   const catalog = await readPythonCatalog(session, signal)
   const entry = catalog.entries.find(candidate => candidate.id === id)
   if (entry === undefined) {
@@ -530,7 +537,15 @@ export async function runCatalogAlgorithm(
     }
   }
   const schemas = schemasOf(entry)
+  if (agent !== undefined && schemas?.localOnly !== undefined) {
+    throw new HarnessError(schemas.localOnly, 'IAX_MODEL_DATA_BLOCKED')
+  }
+  const fields = entry.operation === undefined ? undefined : sharedMetrics?.get(entry.operation)
+  if (sharedMetrics !== undefined && fields === undefined) {
+    return { ok: false, refused: 'Use iax_algorithm_search for operations with a model-visible measurement summary.' }
+  }
   if (Object.hasOwn(args, '$handle')) {
+    if (fields !== undefined) throw new ToolArgsError(['Pass project_path for a shared algorithm.'])
     if (typeof args.$handle !== 'string' || args.$handle.length === 0) {
       throw new ToolArgsError(['$handle must be a handle id returned by the handle tool.'])
     }
@@ -550,7 +565,66 @@ export async function runCatalogAlgorithm(
       if (violations.length > 0) throw new ToolArgsError(violations.slice(0, 8))
     }
   }
-  return runPythonAlgorithm(session, id, args, signal, schemas?.result)
+  if (fields === undefined) return runPythonAlgorithm(session, id, args, signal, schemas?.result)
+  const project = await resolveSessionProject(agent?.session.header.cwd, args.project_path)
+  const value = await runPythonAlgorithm(session, id, { ...args, project_path: project }, signal, schemas?.result)
+  return sharedMeasurement(id, fields, value)
+}
+
+/**
+ * Resolve an existing project file within the Session's canonical workspace.
+ * @param workspace - The Session workspace recorded in its header.
+ * @param path - The caller's project path, relative to the workspace or absolute.
+ * @returns The canonical project path inside the canonical workspace.
+ */
+export async function resolveSessionProject(workspace: string | undefined, path: unknown): Promise<string> {
+  const refusal = 'Choose a local project file inside this Session workspace.'
+  if (typeof path !== 'string' || workspace === undefined) throw new ToolArgsError([refusal])
+  try {
+    const root = await realpath(workspace)
+    const file = await realpath(resolve(root, path))
+    const inside = relative(root, file)
+    if (inside !== '' && inside !== '..' && !inside.startsWith(`..${sep}`) && !isAbsolute(inside) && (await stat(file)).isFile()) return file
+  } catch (error) {
+    if (!(error instanceof Error) || !('code' in error)) throw error
+  }
+  throw new ToolArgsError([refusal])
+}
+
+const projectExtensions = new Map<string, IaxAlgorithmDomain>([
+  ['.iam', 'iam'], ['.iamh', 'iam'], ['.iac', 'iac'], ['.iach', 'iac'], ['.iaa', 'iaa'], ['.iaah', 'iaa'],
+])
+
+/**
+ * Identify the platform that opens a canonical project file.
+ * @param project - Canonical project path.
+ * @returns Its domain, or undefined for an unsupported extension.
+ */
+export function projectDomain(project: string): IaxAlgorithmDomain | undefined {
+  return projectExtensions.get(extname(project).toLowerCase())
+}
+
+function sharedMeasurement(id: string, fields: readonly string[], value: unknown): object {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    throw new HarnessError('The local algorithm returned no measurement object.', 'ALGORITHM_BRIDGE_INVALID_RESPONSE')
+  }
+  const result = value as Record<string, unknown>
+  if (result.ok === false) return { ok: false, refused: 'The local algorithm refused the request. Check the project and the described inputs.' }
+  const metrics: Record<string, number> = {}
+  for (const path of fields) {
+    const item = path.split('.').reduce<unknown>((parent, key) => {
+      if (parent === null || typeof parent !== 'object' || Array.isArray(parent) || !Object.hasOwn(parent, key)) return undefined
+      return (parent as Record<string, unknown>)[key]
+    }, result)
+    if (typeof item === 'number' && Number.isFinite(item)) metrics[path] = item
+  }
+  if (Object.keys(metrics).length === 0) {
+    throw new HarnessError('The local algorithm returned none of its approved measurements.', 'ALGORITHM_BRIDGE_INVALID_RESPONSE')
+  }
+  return {
+    ok: true,
+    corpus: { schema: 'iax.model-corpus/1', source: { kind: 'algorithm', id }, summary: 'Local measurement completed.', metrics },
+  }
 }
 
 /** Required catalog inputs absent from the supplied argument object. */

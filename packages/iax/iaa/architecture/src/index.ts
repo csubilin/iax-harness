@@ -130,6 +130,7 @@ interface ArchitectureQuery {
   description: string
   parameters: JsonSchemaNode
   response: JsonSchemaNode
+  localOnly?: true
   /** The destination path the harness may create or overwrite. */
   file?: { field: 'output_path'; extensions: readonly string[]; create?: boolean }
 }
@@ -180,7 +181,8 @@ const architectureTools: readonly ArchitectureQuery[] = [
   },
   {
     name: 'iaa_get_project', operation: 'get_project',
-    description: 'Read the complete Architecture project document as JSON. Edit the returned project and pass it to iaa_update_project; fields match the .fbs schema and the IAA README.',
+    description: 'The complete Architecture project stays local. Use iaa_measure or iaa_takeoff for quantities.',
+    localOnly: true,
     parameters: object(projectFile), response: projectResponse,
   },
   {
@@ -228,13 +230,18 @@ const architectureTools: readonly ArchitectureQuery[] = [
 export interface ArchitectureOperationSchema {
   arguments: JsonSchemaNode
   result: JsonSchemaNode
+  /** Refusal with a local analysis alternative for a result reserved for local callers. */
+  localOnly?: string
 }
 
-/** Every fixed operation's schemas, keyed by the native `operation` name. */
+/**
+ * Every fixed operation's schemas and local-only rules.
+ * @returns The operation metadata keyed by native operation name.
+ */
 export function architectureOperationSchemas(): ReadonlyMap<string, ArchitectureOperationSchema> {
   return new Map(architectureTools.map(query => [
     query.operation,
-    { arguments: query.parameters, result: query.response },
+    { arguments: query.parameters, result: query.response, ...(query.localOnly ? { localOnly: query.description } : {}) },
   ]))
 }
 
@@ -251,8 +258,11 @@ function architectureTool(executable: string | undefined, query: ArchitectureQue
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
     },
     isConcurrencySafe: () => !query.file?.create,
-    async execute(args, { signal }) {
+    async execute(args, { signal, agent }) {
       signal.throwIfAborted()
+      if (agent !== undefined && query.localOnly) {
+        throw new HarnessError(query.description, 'IAX_MODEL_DATA_BLOCKED')
+      }
       if (args === null || typeof args !== 'object') throw new ToolArgsError(['Expected an argument object.'])
       const violations = validateJsonSchemaValue(query.parameters, args, 'arguments')
       if (violations.length > 0) throw new ToolArgsError(violations.slice(0, 8))

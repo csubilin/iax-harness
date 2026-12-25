@@ -200,12 +200,11 @@ test('the P2 host tool registers and forwards acceptance parameters', async () =
   const ctx = {
     tools,
     effect: fn => fn(),
-    inject: (_deps, fn) => fn({}),
     get: name => name === 'modelDataPolicy'
       ? { level: 'standard', resolveFile: async (_id, path) => join(workspace, path) }
       : undefined,
   }
-  bridgeHost.index.apply(ctx, { bridge: fake, workspace, allowUnsafeExecution: true })
+  bridgeHost.index.apply(ctx, { bridge: fake, workspace, allowUnsafeExecution: true, legacyTools: true })
   const tool = tools.registered.get('iam_acceptance_check')
   assert.ok(tool)
   assert.ok(tool.parameters.properties.operation === undefined)

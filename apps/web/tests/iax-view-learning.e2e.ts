@@ -409,7 +409,9 @@ it.skipIf(MODE === 'record')('resumes a long conversation and reads a workspace 
       expect(await settled).toBe(sessionId)
       const events = await reopened.agent.session.readEvents()
       expect(requests, JSON.stringify(events.slice(-4))).toHaveLength(3)
-      expect(requests[1]?.tools?.map(tool => tool.name)).toContain('read')
+      expect(requests[1]?.tools?.map(tool => tool.name)).toEqual(expect.arrayContaining([
+        'read', 'iax_algorithm_search', 'iax_algorithm_describe', 'iax_algorithm_run', 'iax_geometry_measure', 'iax_program_run',
+      ]))
       expect(requests[1]?.messages.some(message => message.content.some(block =>
         block.type === 'text' && block.text === history))).toBe(true)
       const result = requests[2]?.messages.findLast(message => message.role === 'tool')

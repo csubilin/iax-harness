@@ -18,6 +18,10 @@
 [`iam-algorithm-runtime`](../algorithm-runtime/README.md) 注册；本文后半描述共享
 Python half 的执行能力，那些工具属于 runtime 包。
 
+挂载 [IAX 共享算法目录](../../algorithm-catalog/README.zh.md)后，`domain: iam` 可在共享工具中检索、描述和运行内置算法，并返回有界摘要。工作区算法继续由 IAM 自己的运行入口提供。
+
+`iax_geometry_measure` 提供 IAM 对象间最小距离和两张地表的挖填方量。共享入口返回量测值与方法，详细工作区结果仍可通过领域量测入口生成。
+
 <a id="protected-mode"></a>
 
 ## 受保护模式

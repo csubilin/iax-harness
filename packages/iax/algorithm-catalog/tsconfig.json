@@ -6,7 +6,11 @@
   },
   "include": ["src"],
   "references": [
+    { "path": "../../../vendor/cordis" },
+    { "path": "../../../vendor/schemastery" },
     { "path": "../../core/tools" },
+    { "path": "../../subprocess/subprocess" },
+    { "path": "../../util/brand" },
     { "path": "../../util/error" }
   ]
 }

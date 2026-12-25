@@ -106,9 +106,10 @@ export interface ViewPluginConfig {
 }
 
 const GEOMETRY_RESULT_TOOLS = new Set([
-  'iam_algorithm_run', 'iam_workflow_run', 'iam_program_run', 'iam_mine_describe', 'describe_drawing',
-  'iam_project_query', 'iam_geometry_measure', 'iam_result_query',
+  'iax_algorithm_run', 'iax_program_run', 'iam_algorithm_run', 'iam_workflow_run', 'iam_program_run', 'iam_mine_describe', 'describe_drawing',
+  'iam_project_query', 'iax_geometry_measure', 'iam_geometry_measure', 'iam_result_query',
   'iam_block_model_query', 'iam_drillhole_query', 'iam_drawing_stats', 'iam_acceptance_check',
+  'iax_analysis_run',
 ])
 const GEOMETRY_RESULT_KEYS = new Set([
   'ok', 'corpus', 'algorithm', 'algorithm_source', 'workflow', 'needs_input',
@@ -139,7 +140,12 @@ function geometryResultGate(
   if (decision.kind !== 'accept') return undefined
   if (result.isError) return {
     kind: 'accept',
-    content: [{ type: 'text', text: 'The local geometry tool failed. Check the local operation or workspace before retrying.' }],
+    content: [{
+      type: 'text',
+      text: exec.name === 'iax_program_run' && result.error.info?.code === 'IAX_PROGRAM_TERMINATION_UNCONFIRMED'
+        ? 'The isolation runner did not confirm termination. Check its local state before retrying.'
+        : 'The local geometry tool failed. Check the local operation or workspace before retrying.',
+    }],
   }
   const content = decision.content ?? result.content
   const block = content[0]

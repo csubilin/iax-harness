@@ -27,7 +27,7 @@ The IAX umbrella. Its platform-wide packages live directly under `iax/`; the thr
 | [`CapabilityForge`](capability-forge/README.md) | Candidate discovery, scaffolding, material distillation, validation, capability packaging and auditing for workflow capabilities. |
 | [`AppPublisher`](app-publisher/README.md) | Publishes a selection of functions beside a domain native executable as a portable desktop app, and serves the sidebar publish-app dialog. |
 | [`FrozenFunctions`](frozen-functions/README.md) | Publishes capability packages as public or workspace-private Harness functions, lists and runs them offline, shows them above the composer, and opens the publish-app dialog. |
-| [`AlgorithmCatalog`](algorithm-catalog/README.md) | Builds search, describe and run tools over a domain's Python algorithms. |
+| [Algorithm catalog](algorithm-catalog/README.md) | Searches, describes, and runs local algorithms across the three domains. |
 
 <a id="related-documentation"></a>
 ## Related documentation
@@ -42,4 +42,4 @@ The IAX umbrella. Its platform-wide packages live directly under `iax/`; the thr
 
 The shared 2D domain reads `nativeBinDir`/`fontsDir` from the `views` row; the Mining, Civil and Architecture packages read their own rows. A profile can configure each view row, or set `IAM_NATIVE_DIR`/`IAM_FONTS_DIR` once.
 
-`algorithm-catalog` also has no row: the IAC and IAA bridge packages depend on it and pass their interpreter, package directory and schema join, so the catalog adds no second schema and no second registration point.
+The platform bundle mounts `iax-algorithm-catalog` once. Each domain bridge registers the operations it exposes through the shared tools.

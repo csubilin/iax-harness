@@ -19,7 +19,8 @@
     "@deepseek-ai/iax-app-publisher": "workspace:*",
     "@deepseek-ai/iax-frozen-functions": "workspace:*",
     "@deepseek-ai/dsh-algorithm-insights": "workspace:*",
-    "@deepseek-ai/dsh-client-ui-algorithm-insights": "workspace:*"
+    "@deepseek-ai/dsh-client-ui-algorithm-insights": "workspace:*",
+    "@deepseek-ai/iax-algorithm-catalog": "workspace:*"
   },
   "dsh": {
     "bundle": {

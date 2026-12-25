@@ -20,6 +20,16 @@
   },
   "packages": [
     {
+      "name": "@deepseek-ai/iax-algorithm-catalog",
+      "directory": "algorithm-catalog",
+      "kind": "service",
+      "package_source": "builtin",
+      "status": "active",
+      "answersFor": ["iax_algorithm_search", "iax_algorithm_describe", "iax_algorithm_run", "iax_geometry_measure", "iax_program_run"],
+      "profiles": ["web", "desktop", "headless", "sdk", "acp"],
+      "note": "Registers shared local algorithm tools and accepts domain providers from IAM, IAC, and IAA. The domain bridges own built-in execution and model-visible measurement fields. Generated Python requires a configured local isolation runner and returns requested scalar measurements."
+    },
+    {
       "name": "@deepseek-ai/iax-views",
       "directory": "views",
       "kind": "view",

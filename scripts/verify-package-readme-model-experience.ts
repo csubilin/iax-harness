@@ -30,7 +30,6 @@ interface SentenceContract {
  * so an absent section cannot be mistaken for forgotten documentation.
  */
 const NO_MODEL_EXPERIENCE_SECTION: Readonly<Record<string, string>> = {
-  'packages/iax/algorithm-catalog': 'The package only builds tool definitions from caller-supplied catalogs; the domain bridges own every model-facing schema and description.',
   'packages/iax/brand': 'The package only occupies the sidebar brand slots; it registers no tool, prompt section, or model input.',
   'packages/insights/protocol': 'The package only defines wire and storage records; the reporter, server, and console own every model-facing use.',
   'packages/insights/server': 'The Host plugin ingests and aggregates operator data; it registers no tool or prompt text.',

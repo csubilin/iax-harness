@@ -53,6 +53,8 @@
     # of it loads into a profile, so there is nothing for a row to name.
     - id: iam-algorithm-bridge
       name: '@deepseek-ai/iam-algorithm-bridge'
+      config:
+        legacyTools: false
 
     # The execution tools beside the catalog: generated programs and workflows.
     # Kept separate so a profile can mount discovery without a code-execution
