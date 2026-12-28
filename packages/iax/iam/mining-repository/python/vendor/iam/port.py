@@ -299,8 +299,11 @@ class Port:
             rows, count, ctypes.byref(required)), "reading block leaf volumes")
         return list(rows[:required.value])
 
-    def block_leaf_bounds(self, model_id, offset, count):
-        """Read up to 4096 leaf boxes in model U/V/W source units and attribute row order."""
+    def block_leaf_bounds(self, model_id, offset, count, *, as_buffer=False):
+        """Read up to 4096 leaf boxes in model U/V/W source units and attribute row order.
+
+        With as_buffer, return a flat float64 memoryview with six values per leaf.
+        """
         if isinstance(offset, bool) or not isinstance(offset, int) or not 0 <= offset < 2**64:
             raise ValueError("offset must be a nonnegative uint64")
         if isinstance(count, bool) or not isinstance(count, int) or not 0 <= count <= 4096:
@@ -314,6 +317,9 @@ class Port:
         self._library.check(self._lib.iamBlockLeafBounds(
             self._project, model_id.encode("utf-8"), offset, count,
             values, count, ctypes.byref(required)), "reading model-local block leaf bounds")
+        if as_buffer:
+            byte_count = required.value * 6 * ctypes.sizeof(c_double)
+            return memoryview(values).cast("B")[:byte_count].cast("d").toreadonly()
         return [tuple(values[i:i + 6]) for i in range(0, 6 * required.value, 6)]
 
     def block_model_analysis(self, request, other=None):
