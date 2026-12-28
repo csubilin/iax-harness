@@ -38,11 +38,7 @@ Question-composer resize assertions wait for overflow, the clipping mask, and to
 
 [The same-origin terminal case](sidebar-terminal.e2e.ts) waits for the UI-triggered Host close operation before checking process termination. It also checks the first window's process, saved bindings and layout after reload.
 
-## IAX model usage measurement
-
-With built artifacts, set `DSH_SNAPSHOT=replay` and `DSH_IAX_USAGE_PERF=1`, then run `pnpm exec vitest run --config vitest.web.perf.config.ts apps/web/tests/iax-model-usage.perf.ts`. The test reports all synthetic learning samples and nearest-rank P95. The full-evidence control substitutes the locally saved evidence into the same requests. The estimate includes system and user messages, tool schemas, the second request with the tool result, and scripted output. Use provider-reported usage to evaluate billed tokens.
-
-Set `DSH_IAX_NATIVE_GEOMETRY=1` to include contour and mesh jobs. This also requires a working IAM installation and `python` able to import `iam_algorithms`, including its native libraries. Each sample checks matching local outcomes and counts the model requests made during direct and assisted execution.
+The fullscreen terminal case waits for `terminalController.watch()` to report more columns for the same terminal ID. It compares the published rows and columns with the output of `stty size` in that shell.
 
 ## These are Host-face tests
 

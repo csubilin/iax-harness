@@ -7,6 +7,8 @@
  */
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { WorkingDirectoryHost } from '@deepseek-ai/dsh-working-directory/types'
+import { resolveWorkingDirectory } from '@deepseek-ai/dsh-util-workspace-path'
+import type { ISession, SessionFace } from '../contract/session.ts'
 import type { ISessions } from '../contract/sessions.ts'
 import type { SessionListState } from './service.ts'
 
@@ -25,6 +27,16 @@ function isWorkingDirectoryHost(value: unknown): value is WorkingDirectoryHost {
   const id: unknown = Reflect.get(value, 'id')
   const cwd: unknown = Reflect.get(value, 'cwd')
   return typeof id === 'string' && id.length > 0 && typeof cwd === 'string'
+}
+
+/**
+ * Read the effective execution directory of one open Session.
+ * @param session - Open Session face.
+ * @returns selected host cwd, or the Session's local working directory.
+ */
+export function executionDirectory(session: ISession): string | undefined {
+  const host = session.projections.faceOf('workingDirectoryHost').getSnapshot()
+  return isWorkingDirectoryHost(host) ? host.cwd : session.workingDirectory()
 }
 
 /**
@@ -47,9 +59,16 @@ export function selectSessionDirectory(state: SessionListState, sessionId: Sessi
  * @param sessionId - the Session whose local directory is read.
  * @returns the local directory, or undefined when unknown.
  */
-export function sessionDirectory(sessions: ISessions, sessionId: SessionId): string | undefined {
-  const live: unknown = sessions.binding(sessionId)?.session.projections.faceOf('workingDirectory').getSnapshot()
-  return (typeof live === 'string' ? live : undefined) ?? selectSessionDirectory(sessions.list.getSnapshot(), sessionId)
+export function sessionDirectory(session: SessionFace): string | undefined
+export function sessionDirectory(sessions: ISessions, sessionId: SessionId): string | undefined
+export function sessionDirectory(sessions: ISessions | SessionFace, sessionId?: SessionId): string | undefined {
+  if (sessionId === undefined) {
+    const face = sessions as SessionFace
+    return resolveWorkingDirectory(face.projections.faceOf('workingDirectory').getSnapshot(), face.getSnapshot().cwd)
+  }
+  const service = sessions as ISessions
+  const live: unknown = service.binding(sessionId)?.session.projections.faceOf('workingDirectory').getSnapshot()
+  return (typeof live === 'string' ? live : undefined) ?? selectSessionDirectory(service.list.getSnapshot(), sessionId)
 }
 
 /**

@@ -1,6 +1,7 @@
 """Execute fixed IAM geometry jobs from workspace-local manifests."""
 
 import json
+import math
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -8,6 +9,7 @@ from uuid import UUID
 
 MAX_MANIFEST_BYTES = 2 * 1024 * 1024
 MAX_MESHES = 128
+OPERATIONS = ("contour-reconstruction", "mesh-check", "surface-change-check")
 
 
 def local_file(root, name):
@@ -71,6 +73,54 @@ def mesh_paths(root, manifest):
     return [local_file(root, name) for name in names]
 
 
+def surface_change_arguments(root, manifest):
+    required = {"input_path", "project_revision", "from_id", "to_id", "max_cut_m3", "max_fill_m3",
+                "minimum_coverage_ratio"}
+    if not required <= set(manifest) or set(manifest) - required - {"resolution"}:
+        raise ValueError("Provide the project, revision, both surface IDs, volume limits and minimum sample coverage.")
+    project = local_file(root, manifest["input_path"])
+    if project.suffix.lower() not in (".iam", ".iamh"):
+        raise ValueError("Surface change checks need an IAM or IAMH project.")
+    revision = manifest["project_revision"]
+    if type(revision) is not int or revision < 0:
+        raise ValueError("Use a non-negative project revision.")
+    surface_ids = (manifest["from_id"], manifest["to_id"])
+    if any(not isinstance(item, str) or not item.strip() for item in surface_ids):
+        raise ValueError("Both surface IDs must be non-empty strings.")
+    if surface_ids[0].strip() == surface_ids[1].strip():
+        raise ValueError("Select two distinct surfaces.")
+    for key in ("max_cut_m3", "max_fill_m3", "minimum_coverage_ratio"):
+        value = manifest[key]
+        if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+            raise ValueError(f"{key} must be a finite, non-negative number.")
+    if not 0 < manifest["minimum_coverage_ratio"] <= 1:
+        raise ValueError("Minimum sample coverage must be in (0, 1].")
+    resolution = manifest.get("resolution", 64)
+    if type(resolution) is not int or not 8 <= resolution <= 128:
+        raise ValueError("Resolution must be an integer between 8 and 128.")
+    return project, {**manifest, "resolution": resolution}
+
+
+def surface_change_report(corpus, inputs):
+    metrics = corpus["metrics"]
+    cut, fill, coverage = (metrics[key] for key in ("cut_volume", "fill_volume", "coverage_ratio"))
+    if not all(math.isfinite(value) and value >= 0 for value in (cut, fill, coverage)) or coverage > 1:
+        raise ValueError("The surface measurement returned invalid metrics.")
+    if coverage < inputs["minimum_coverage_ratio"]:
+        decision = {"status": "partial", "surface_change": "insufficient_coverage"}
+    else:
+        cut_exceeds = cut > inputs["max_cut_m3"]
+        fill_exceeds = fill > inputs["max_fill_m3"]
+        decision = {
+            "status": "findings" if cut_exceeds or fill_exceeds else "complete",
+            "surface_change": {
+                (False, False): "within_limits", (True, False): "cut_exceeds_limit",
+                (False, True): "fill_exceeds_limit", (True, True): "both_exceed_limits",
+            }[cut_exceeds, fill_exceeds],
+        }
+    return decision, {**decision, "request": inputs, "measurement": corpus}
+
+
 def write_report(output, report):
     temporary = output / ".report.tmp"
     with temporary.open("x", encoding="utf-8") as stream:
@@ -79,20 +129,20 @@ def write_report(output, report):
     os.replace(temporary, output / "report.json")
 
 
-def run_job(workspace, operation, run_id, library_factory):
+def run_job(workspace, operation, run_id, library_factory, surface_measure=None):
     """Publish a completed report and its artifacts together, then return the status."""
-    if str(UUID(run_id)) != run_id or operation not in ("contour-reconstruction", "mesh-check"):
+    if str(UUID(run_id)) != run_id or operation not in OPERATIONS:
         raise ValueError("Invalid local geometry job.")
     root = Path(workspace).resolve(strict=True)
     results = local_directory(root, ".iax", "geometry-results")
     with TemporaryDirectory(prefix=f".{run_id}-", dir=results) as staging:
         output = Path(staging)
-        result = run_in_directory(root, output, operation, library_factory)
+        result = run_in_directory(root, output, operation, library_factory, surface_measure)
         output.rename(results / run_id)
     return result
 
 
-def run_in_directory(root, output, operation, library_factory):
+def run_in_directory(root, output, operation, library_factory, surface_measure):
     try:
         manifest = local_file(root, f".iax/geometry-jobs/{operation}.json")
         with manifest.open("rb") as stream:
@@ -102,12 +152,27 @@ def run_in_directory(root, output, operation, library_factory):
         request = json.loads(raw)
         if not isinstance(request, dict):
             raise ValueError("The geometry job manifest must be an object.")
-        inputs = contour_arguments(root, request) if operation == "contour-reconstruction" else mesh_paths(root, request)
-    except (OSError, ValueError, TypeError, KeyError, RecursionError) as error:
+        if operation == "contour-reconstruction":
+            inputs = contour_arguments(root, request)
+        elif operation == "surface-change-check":
+            inputs = surface_change_arguments(root, request)
+        else:
+            inputs = mesh_paths(root, request)
+    except (OSError, ValueError, TypeError, KeyError, RecursionError, OverflowError) as error:
         write_report(output, {"status": "needs_input", "message": str(error)})
         return {"status": "needs_input"}
 
     try:
+        if operation == "surface-change-check":
+            project, arguments = inputs
+            result = surface_measure(project, arguments)
+            if not result["ok"]:
+                write_report(output, {"status": "needs_input", "request": arguments, "message": result["refused"]})
+                return {"status": "needs_input"}
+            decision, report = surface_change_report(result["corpus"], arguments)
+            write_report(output, report)
+            return decision
+
         engine = library_factory()
         if operation == "contour-reconstruction":
             model_path = output / "model.iam"

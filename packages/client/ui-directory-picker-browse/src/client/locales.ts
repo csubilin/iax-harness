@@ -1,19 +1,18 @@
-/** Copy of the Select Workspace Directory dialog. */
+/** Copy of the Select folder dialog. */
 
 /** Dictionary namespace owned by this plugin. */
 export const NS = 'directory-browser'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
-    /** Select Workspace Directory dialog copy. */
+    /** Select folder dialog copy. */
     'directory-browser': DirectoryBrowserLocaleKey
   }
 }
 
 /** Simplified Chinese dictionary and key source of truth. */
 export const zh = {
-  'browser.initializeInstructions': '创建项目指令文件（AGENTS.md）',
-  'browser.title': '选择工作区目录',
+  'browser.title': '选择文件夹',
   'browser.home': '主目录',
   'browser.newFolder': '新建文件夹',
   'browser.folderName': '文件夹名称',
@@ -26,6 +25,7 @@ export const zh = {
   'browser.loading': '加载中…',
   'browser.truncated': '文件夹过多，仅显示开头部分。',
   'browser.showHidden': '显示隐藏文件',
+  'browser.initializeInstructions': '创建项目说明（AGENTS.md）',
 }
 
 /** Every key the dialog translates. */
@@ -33,8 +33,7 @@ export type DirectoryBrowserLocaleKey = keyof typeof zh
 
 /** English dictionary. */
 export const en: Record<DirectoryBrowserLocaleKey, string> = {
-  'browser.initializeInstructions': 'Create project instructions (AGENTS.md)',
-  'browser.title': 'Select Workspace Directory',
+  'browser.title': 'Select folder',
   'browser.home': 'Home',
   'browser.newFolder': 'New folder',
   'browser.folderName': 'Folder name',
@@ -47,12 +46,12 @@ export const en: Record<DirectoryBrowserLocaleKey, string> = {
   'browser.loading': 'Loading…',
   'browser.truncated': 'Too many folders to list; only the beginning is shown.',
   'browser.showHidden': 'Show hidden files',
+  'browser.initializeInstructions': 'Create project instructions (AGENTS.md)',
 }
 
 /** Japanese dictionary. */
 export const ja: Record<DirectoryBrowserLocaleKey, string> = {
-  'browser.initializeInstructions': 'プロジェクト指示ファイルを作成（AGENTS.md）',
-  'browser.title': 'ワークスペースディレクトリを選択',
+  'browser.title': 'フォルダーを選択',
   'browser.home': 'ホーム',
   'browser.newFolder': '新しいフォルダ',
   'browser.folderName': 'フォルダ名',
@@ -65,12 +64,12 @@ export const ja: Record<DirectoryBrowserLocaleKey, string> = {
   'browser.loading': '読み込み中…',
   'browser.truncated': 'フォルダが多すぎて一覧表示できません。先頭のみ表示しています。',
   'browser.showHidden': '隠しファイルを表示',
+  'browser.initializeInstructions': 'プロジェクト説明を作成（AGENTS.md）',
 }
 
 /** Spanish dictionary. */
 export const es: Record<DirectoryBrowserLocaleKey, string> = {
-  'browser.initializeInstructions': 'Crear instrucciones del proyecto (AGENTS.md)',
-  'browser.title': 'Seleccionar carpeta de trabajo',
+  'browser.title': 'Seleccionar carpeta',
   'browser.home': 'Inicio',
   'browser.newFolder': 'Nueva carpeta',
   'browser.folderName': 'Nombre de la carpeta',
@@ -83,12 +82,12 @@ export const es: Record<DirectoryBrowserLocaleKey, string> = {
   'browser.loading': 'Cargando…',
   'browser.truncated': 'Hay demasiadas carpetas; solo se muestra el principio.',
   'browser.showHidden': 'Mostrar archivos ocultos',
+  'browser.initializeInstructions': 'Crear instrucciones del proyecto (AGENTS.md)',
 }
 
 /** French dictionary. */
 export const fr: Record<DirectoryBrowserLocaleKey, string> = {
-  'browser.initializeInstructions': 'Créer les instructions du projet (AGENTS.md)',
-  'browser.title': 'Choisir le dossier de travail',
+  'browser.title': 'Choisir un dossier',
   'browser.home': 'Dossier personnel',
   'browser.newFolder': 'Nouveau dossier',
   'browser.folderName': 'Nom du dossier',
@@ -101,12 +100,12 @@ export const fr: Record<DirectoryBrowserLocaleKey, string> = {
   'browser.loading': 'Chargement…',
   'browser.truncated': 'Trop de dossiers à afficher ; seul le début est affiché.',
   'browser.showHidden': 'Afficher les fichiers cachés',
+  'browser.initializeInstructions': 'Créer les instructions du projet (AGENTS.md)',
 }
 
 /** German dictionary. */
 export const de: Record<DirectoryBrowserLocaleKey, string> = {
-  'browser.initializeInstructions': 'Projektanweisungen erstellen (AGENTS.md)',
-  'browser.title': 'Arbeitsverzeichnis auswählen',
+  'browser.title': 'Ordner auswählen',
   'browser.home': 'Persönlicher Ordner',
   'browser.newFolder': 'Neuer Ordner',
   'browser.folderName': 'Ordnername',
@@ -119,16 +118,16 @@ export const de: Record<DirectoryBrowserLocaleKey, string> = {
   'browser.loading': 'Laden…',
   'browser.truncated': 'Zu viele Ordner; nur der Anfang wird angezeigt.',
   'browser.showHidden': 'Versteckte Dateien anzeigen',
+  'browser.initializeInstructions': 'Projektanweisungen erstellen (AGENTS.md)',
 }
 
 /** Russian dictionary. */
 export const ru: Record<DirectoryBrowserLocaleKey, string> = {
-  'browser.initializeInstructions': 'Создать инструкции проекта (AGENTS.md)',
-  'browser.title': 'Выбрать рабочую папку',
+  'browser.title': 'Выбор папки',
   'browser.home': 'Домашняя папка',
   'browser.newFolder': 'Новая папка',
   'browser.folderName': 'Имя папки',
-  'browser.createIn': 'Новая папка в «{name}»',
+  'browser.createIn': 'Расположение новой папки: «{name}»',
   'browser.untitledFolder': 'Папка без названия',
   'browser.create': 'Создать',
   'browser.cancel': 'Отмена',
@@ -136,13 +135,13 @@ export const ru: Record<DirectoryBrowserLocaleKey, string> = {
   'browser.editPath': 'Изменить путь',
   'browser.loading': 'Загрузка…',
   'browser.truncated': 'Папок слишком много; показана только начальная часть списка.',
-  'browser.showHidden': 'Показать скрытые файлы',
+  'browser.showHidden': 'Показывать скрытые файлы',
+  'browser.initializeInstructions': 'Создать инструкции проекта (AGENTS.md)',
 }
 
 /** Portuguese dictionary. */
 export const pt: Record<DirectoryBrowserLocaleKey, string> = {
-  'browser.initializeInstructions': 'Criar instruções do projeto (AGENTS.md)',
-  'browser.title': 'Selecionar pasta de trabalho',
+  'browser.title': 'Selecionar pasta',
   'browser.home': 'Pasta pessoal',
   'browser.newFolder': 'Nova pasta',
   'browser.folderName': 'Nome da pasta',
@@ -155,4 +154,5 @@ export const pt: Record<DirectoryBrowserLocaleKey, string> = {
   'browser.loading': 'Carregando…',
   'browser.truncated': 'Há pastas demais; apenas o início é exibido.',
   'browser.showHidden': 'Mostrar arquivos ocultos',
+  'browser.initializeInstructions': 'Criar instruções do projeto (AGENTS.md)',
 }

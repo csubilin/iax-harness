@@ -2571,7 +2571,7 @@ def _z_at(index, x, y, i, j):
     return best
 
 
-def _measure_surface_difference(view, workspace, args):
+def _measure_surface_difference(view, workspace, args, *, round_metrics=True):
     from_id = args.get("from_id")
     to_id = args.get("to_id")
     if not isinstance(from_id, str) or not from_id.strip():
@@ -2583,6 +2583,7 @@ def _measure_surface_difference(view, workspace, args):
                              integer=True, minimum=8, maximum=128)
     except ValueError as error:
         return {"ok": False, "refused": str(error)}
+    metric = _round if round_metrics else float
     try:
         first = _load_object(view, from_id.strip())
         second = _load_object(view, to_id.strip())
@@ -2607,19 +2608,19 @@ def _measure_surface_difference(view, workspace, args):
         fill_volume = float(native["fill_volume"])
         ignored = int(native.get("vertical_triangles_ignored", 0))
         metrics = {
-            "cut_volume": _round(cut_volume),
-            "fill_volume": _round(fill_volume),
-            "net_volume": _round(float(native["net_volume"])),
-            "overlap_area": _round(float(native["overlap_area"])),
-            "thickness_min": _round(float(native["thickness_min"])),
-            "thickness_max": _round(float(native["thickness_max"])),
-            "thickness_mean": _round(float(native["thickness_mean"])),
-            "thickness_p05": _round(float(native["thickness_p05"])),
-            "thickness_p50": _round(float(native["thickness_p50"])),
-            "thickness_p95": _round(float(native["thickness_p95"])),
+            "cut_volume": metric(cut_volume),
+            "fill_volume": metric(fill_volume),
+            "net_volume": metric(native["net_volume"]),
+            "overlap_area": metric(native["overlap_area"]),
+            "thickness_min": metric(native["thickness_min"]),
+            "thickness_max": metric(native["thickness_max"]),
+            "thickness_mean": metric(native["thickness_mean"]),
+            "thickness_p05": metric(native["thickness_p05"]),
+            "thickness_p50": metric(native["thickness_p50"]),
+            "thickness_p95": metric(native["thickness_p95"]),
             "matched_samples": matched,
             "total_samples": total,
-            "coverage_ratio": _round(coverage),
+            "coverage_ratio": metric(coverage),
         }
     else:
         index_bounds = (overlap[0], overlap[1], 0.0, overlap[2], overlap[3], 0.0)
@@ -2656,19 +2657,19 @@ def _measure_surface_difference(view, workspace, args):
         thickness.sort()
         coverage = matched / float(total)
         metrics = {
-            "cut_volume": _round(cut_volume),
-            "fill_volume": _round(fill_volume),
-            "net_volume": _round(cut_volume - fill_volume),
-            "overlap_area": _round(matched * cell_area),
-            "thickness_min": _round(thickness[0]),
-            "thickness_max": _round(thickness[-1]),
-            "thickness_mean": _round(sum(thickness) / matched),
-            "thickness_p05": _round(_quantile(thickness, 0.05)),
-            "thickness_p50": _round(_quantile(thickness, 0.50)),
-            "thickness_p95": _round(_quantile(thickness, 0.95)),
+            "cut_volume": metric(cut_volume),
+            "fill_volume": metric(fill_volume),
+            "net_volume": metric(cut_volume - fill_volume),
+            "overlap_area": metric(matched * cell_area),
+            "thickness_min": metric(thickness[0]),
+            "thickness_max": metric(thickness[-1]),
+            "thickness_mean": metric(sum(thickness) / matched),
+            "thickness_p05": metric(_quantile(thickness, 0.05)),
+            "thickness_p50": metric(_quantile(thickness, 0.50)),
+            "thickness_p95": metric(_quantile(thickness, 0.95)),
             "matched_samples": matched,
             "total_samples": total,
-            "coverage_ratio": _round(coverage),
+            "coverage_ratio": metric(coverage),
         }
     cell_area = ((overlap[2] - overlap[0]) / resolution) * ((overlap[3] - overlap[1]) / resolution)
     warnings = []
@@ -2702,6 +2703,20 @@ def _measure_surface_difference(view, workspace, args):
         corpus["warnings"] = warnings
     _store_local_result(workspace, corpus)
     return {"ok": True, "corpus": corpus}
+
+
+def _measure_prepared_surface_change(project, args):
+    with _open_project(str(project)) as port:
+        if port.revision != args["project_revision"]:
+            return {"ok": False, "refused": "The saved project revision differs from the job manifest."}
+        if not port.coordinate_frame_info().located:
+            return {"ok": False, "refused": "The project needs a located coordinate frame."}
+        view = _ProjectView(port, __import__("iam"))
+        for key in ("from_id", "to_id"):
+            ref = view.resolve_ref(args[key].strip())
+            if ref is None or ref["kind"] not in ("surface", "grid_surface"):
+                return {"ok": False, "refused": f"{key} must identify a surface or grid surface."}
+        return _measure_surface_difference(view, None, args, round_metrics=False)
 
 
 def verb_geometry_measure(options):
@@ -8091,7 +8106,7 @@ def verb_workflow_run(options):
 def verb_geometry_job(options):
     from geometry_jobs import run_job
 
-    return run_job(options.workspace, options.operation, options.run_id, library)
+    return run_job(options.workspace, options.operation, options.run_id, library, _measure_prepared_surface_change)
 
 
 def main(argv=None):
