@@ -20,6 +20,11 @@ const ALLOWED = new Set<string>(PROTECTED_TOOLS)
 const ID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/
 const RESULT_STATUS = new Set(['complete', 'findings', 'partial', 'needs_input', 'failed', 'unavailable'])
 const MESH_ISSUES = new Set(['inspection_failed', 'non_manifold', 'empty_mesh', 'degenerate_triangles'])
+const SURFACE_CHANGE_STATUSES: ReadonlyMap<unknown, string> = new Map([
+  ['within_limits', 'complete'], ['insufficient_coverage', 'partial'], ['cut_exceeds_limit', 'findings'],
+  ['fill_exceeds_limit', 'findings'], ['both_exceed_limits', 'findings'],
+])
+const LOCAL_COMPUTE_TOOLS = new Set(['iax_drawing_query', 'iax_geometry_run', 'iam_algorithm_search', 'iam_algorithm_describe'])
 const ALGORITHM_RESULT_LIMITS: ReadonlyMap<string, number> = new Map([
   ['iam_algorithm_search', 1536],
   ['iam_algorithm_describe', 3072],
@@ -59,6 +64,11 @@ function resultAllowed(name: string, text: string): boolean {
   if (value === undefined) return false
   const keys = Object.keys(value)
   if (name === 'iax_geometry_run') {
+    if ('surface_change' in value) {
+      const status = SURFACE_CHANGE_STATUSES.get(value.surface_change)
+      return status !== undefined && status === value.status && isId(value.run_id)
+        && keys.every(key => key === 'status' || key === 'run_id' || key === 'surface_change')
+    }
     return typeof value.status === 'string' && RESULT_STATUS.has(value.status)
       && keys.every(key => key === 'status' || key === 'run_id' || key === 'issues')
       && (!('run_id' in value) || isId(value.run_id))
@@ -340,7 +350,7 @@ export function applyModelProtection(
       if (exec.agent === undefined) return undefined
       if (ALLOWED.has(exec.name)) {
         const turn = turns.get(exec.agent.id)
-        if (turn === undefined || (exec.name !== 'iax_drawing_query' && exec.name !== 'iax_geometry_run')) return undefined
+        if (turn === undefined || !LOCAL_COMPUTE_TOOLS.has(exec.name)) return undefined
         if (turn.geometryCalls < turnLimits.requests) {
           turn.geometryCalls++
           return undefined

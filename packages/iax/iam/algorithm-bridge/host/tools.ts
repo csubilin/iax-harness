@@ -130,22 +130,44 @@ interface GeometryJobResult {
   status: 'complete' | 'findings' | 'partial' | 'needs_input' | 'failed' | 'unavailable'
   run_id?: string
   issues?: string[]
+  surface_change?: 'within_limits' | 'cut_exceeds_limit' | 'fill_exceeds_limit' | 'both_exceed_limits' | 'insufficient_coverage'
 }
 
+/** Prepared operations accepted by the local command and model tool. */
+export const GEOMETRY_JOB_OPERATIONS = ['contour-reconstruction', 'mesh-check', 'surface-change-check'] as const
+type GeometryJobOperation = typeof GEOMETRY_JOB_OPERATIONS[number]
+const geometryJobOperations = new Set<unknown>(GEOMETRY_JOB_OPERATIONS)
 const MESH_ISSUES = new Set(['inspection_failed', 'non_manifold', 'empty_mesh', 'degenerate_triangles'])
+
+/**
+ * Check an operation selected by a caller against the prepared job names.
+ * @param value - Requested operation.
+ * @returns Whether the operation is supported.
+ */
+export function isGeometryJobOperation(value: unknown): value is GeometryJobOperation {
+  return geometryJobOperations.has(value)
+}
+
+function surfaceChangeDecision(status: string, value: unknown): GeometryJobResult['surface_change'] {
+  if (status === 'complete' && value === 'within_limits') return value
+  if (status === 'partial' && value === 'insufficient_coverage') return value
+  if (status === 'findings' && (value === 'cut_exceeds_limit' || value === 'fill_exceeds_limit' || value === 'both_exceed_limits')) return value
+  return undefined
+}
 
 /**
  * One local job runner for model calls and direct user commands.
  * @param config - Bridge deployment configuration.
  * @param probe - Resolve the invoking Session's workspace.
- * @returns A runner that returns the status, opaque run ID and fixed mesh issue categories.
+ * @param protectedModel - Whether workspace access must be bound to the calling Session.
+ * @returns A runner that returns the status, opaque run ID and approved findings.
  */
-export function createGeometryJobRunner(config: BridgePluginConfig, probe: WorkspaceProbe) {
+export function createGeometryJobRunner(config: BridgePluginConfig, probe: WorkspaceProbe, protectedModel?: () => boolean) {
   return async (operation: unknown, exec: ToolExec): Promise<GeometryJobResult> => {
-    if (operation !== 'contour-reconstruction' && operation !== 'mesh-check') return { status: 'needs_input' }
+    if (!isGeometryJobOperation(operation)) return { status: 'needs_input' }
     const runId = randomUUID()
     try {
-      const workspace = (await probe(exec)) ?? config.workspace
+      const workspace = (await probe(exec)) ?? (protectedModel?.() === true ? undefined : config.workspace)
       if (workspace === undefined) return { status: 'unavailable' }
       exec.signal.throwIfAborted()
       const { providers: _providers, userImplementations: _implementations, ...localConfig } = config
@@ -158,6 +180,11 @@ export function createGeometryJobRunner(config: BridgePluginConfig, probe: Works
       exec.signal.throwIfAborted()
       const status = result.value?.status
       if (status === 'complete' || status === 'findings' || status === 'partial' || status === 'needs_input' || status === 'failed') {
+        if (operation === 'surface-change-check' && status !== 'needs_input' && status !== 'failed') {
+          const decision = surfaceChangeDecision(status, result.value?.surface_change)
+          if (decision === undefined) return { status: 'unavailable' }
+          return { status, run_id: runId, surface_change: decision }
+        }
         const rawIssues = result.value?.issues
         const issues = operation === 'mesh-check' && Array.isArray(rawIssues)
           ? rawIssues.filter((issue): issue is string => typeof issue === 'string' && MESH_ISSUES.has(issue))
@@ -180,10 +207,10 @@ export function createGeometryJobRunner(config: BridgePluginConfig, probe: Works
 export function geometryJobTool(runJob: ReturnType<typeof createGeometryJobRunner>): RawToolDefinition {
   return {
     name: 'iax_geometry_run',
-    description: 'Run a user-prepared local mesh check or contour reconstruction. Returns the status, a local run reference, and mesh issue categories. If input is needed, ask the user to prepare the local job.',
+    description: 'Run a user-prepared local mesh check, contour reconstruction, or surface-change check. Surface change screens sampled cut and fill against local limits and reports insufficient coverage. Results include status and a local run reference. If input is needed, ask the user to prepare the local job.',
     parameters: {
       type: 'object', additionalProperties: false,
-      properties: { operation: { type: 'string', enum: ['contour-reconstruction', 'mesh-check'] } },
+      properties: { operation: { type: 'string', enum: GEOMETRY_JOB_OPERATIONS } },
       required: ['operation'],
     },
     output: { schema: objectSchema, render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },

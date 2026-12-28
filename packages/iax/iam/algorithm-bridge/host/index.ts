@@ -9,6 +9,8 @@ import {
   drillholeQueryTool,
   geometryJobTool,
   geometryMeasureTool,
+  GEOMETRY_JOB_OPERATIONS,
+  isGeometryJobOperation,
   mineDescribeTool,
   projectQueryTool,
   resultQueryTool,
@@ -47,10 +49,10 @@ export const inject = ['tools']
  */
 export function apply(ctx: Context, config: BridgePluginConfig = {}): void {
   const currentWorkspace = installWorkspaceProbe(ctx)
-  const runGeometry = createGeometryJobRunner(config, currentWorkspace)
   // Views publishes this marker in protected profiles; algorithm tools then
   // return compact, bounded catalog and result digests.
   const protectedModel = (): boolean => typeof ctx.get === 'function' && ctx.get('iaxModelProtection') !== undefined
+  const runGeometry = createGeometryJobRunner(config, currentWorkspace, protectedModel)
   // Views publishes the model data policy in every IAX profile; result tools
   // then return only the bounded model corpus instead of the raw payload.
   const corpusFirst = (): boolean => typeof ctx.get === 'function' && ctx.get('modelDataPolicy') !== undefined
@@ -98,11 +100,11 @@ export function apply(ctx: Context, config: BridgePluginConfig = {}): void {
     scope.effect(() => commands.register({
       name: 'iax-geometry',
       description: 'Run a local geometry job without calling a model',
-      input: { hint: '<contour-reconstruction | mesh-check>' },
+      input: { hint: `<${GEOMETRY_JOB_OPERATIONS.join(' | ')}>` },
       async handler({ agent, rawInput, signal }) {
         const operation = rawInput.trim()
-        if (operation !== 'contour-reconstruction' && operation !== 'mesh-check')
-          return { kind: 'error', text: 'Use /iax-geometry contour-reconstruction or /iax-geometry mesh-check.' }
+        if (!isGeometryJobOperation(operation))
+          return { kind: 'error', text: `Choose one operation for /iax-geometry (${GEOMETRY_JOB_OPERATIONS.join(', ')}).` }
         const result = await runGeometry(operation, { agent, signal })
         if (result.run_id === undefined)
           return { kind: 'error', text: 'The local geometry runner or workspace is unavailable.' }
