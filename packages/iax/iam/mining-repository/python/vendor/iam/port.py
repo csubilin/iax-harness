@@ -14,6 +14,7 @@ from ctypes import (c_char_p, c_double, c_float, c_int, c_int32, c_int64, c_size
 
 from . import _abi
 from ._abi import IamError
+from .block_spatial import BlockSpatialIndex
 
 
 class Port:
@@ -321,6 +322,10 @@ class Port:
             byte_count = required.value * 6 * ctypes.sizeof(c_double)
             return memoryview(values).cast("B")[:byte_count].cast("d").toreadonly()
         return [tuple(values[i:i + 6]) for i in range(0, 6 * required.value, 6)]
+
+    def build_block_spatial_index(self, model_id):
+        """Bind block point and box queries to this immutable snapshot revision."""
+        return BlockSpatialIndex(self._library, self._project, model_id)
 
     def block_model_analysis(self, request, other=None):
         """Return native leaf-cell metrics and findings, optionally comparing another Port.

@@ -429,6 +429,31 @@ class Library:
         if hasattr(lib, "iamBlockLeafBounds"):
             lib.iamBlockLeafBounds.argtypes = [
                 c_void_p, c_char_p, c_uint64, c_size_t, POINTER(c_double), c_size_t, POINTER(c_size_t)]
+        if hasattr(lib, "iamBlockSpatialCreate"):
+            lib.iamBlockSpatialCreate.argtypes = [
+                c_void_p, c_char_p, POINTER(c_void_p), POINTER(c_uint64), POINTER(c_uint64)]
+            lib.iamBlockSpatialRelease.argtypes = [c_void_p]
+            lib.iamBlockSpatialRelease.restype = None
+            lib.iamBlockSpatialLocate.argtypes = [
+                c_void_p, POINTER(c_double), c_size_t, c_int, POINTER(c_uint64)]
+            lib.iamBlockSpatialQueryBox.argtypes = [
+                c_void_p, POINTER(c_double), c_size_t, POINTER(c_uint64), POINTER(c_double),
+                POINTER(c_double), POINTER(c_double), POINTER(c_size_t)]
+        if hasattr(lib, "iamBlockSpatialTopology"):
+            lib.iamBlockSpatialTopology.argtypes = [
+                c_void_p, POINTER(c_uint64), c_size_t, c_int, c_size_t, POINTER(c_uint32),
+                POINTER(c_uint8), POINTER(c_double), POINTER(c_double), POINTER(c_double),
+                POINTER(c_uint32), POINTER(c_double), POINTER(c_size_t)]
+        if hasattr(lib, "iamBlockSpatialRowSet"):
+            lib.iamBlockSpatialRowSet.argtypes = [c_void_p, c_int, POINTER(c_uint64), c_size_t,
+                POINTER(c_uint64), c_size_t, POINTER(c_uint64), c_size_t, POINTER(c_size_t)]
+        if hasattr(lib, "iamBlockSpatialRemap"):
+            lib.iamBlockSpatialRemap.argtypes = [
+                c_void_p, POINTER(c_double), c_size_t, c_char_p, c_char_p, POINTER(c_double),
+                POINTER(c_double), POINTER(c_double), POINTER(c_double), POINTER(c_uint8)]
+        if hasattr(lib, "iamBlockSpatialStatistics"):
+            lib.iamBlockSpatialStatistics.argtypes = [c_void_p, POINTER(c_uint64), POINTER(c_double), c_size_t,
+                c_char_p, POINTER(c_uint64), POINTER(c_size_t), POINTER(c_void_p), c_char_p, c_size_t]
         if hasattr(lib, "iamBlockModelAnalysisJson"):
             lib.iamBlockModelAnalysisJson.argtypes = [
                 c_void_p, c_void_p, c_char_p, POINTER(c_void_p), c_char_p, c_size_t]
