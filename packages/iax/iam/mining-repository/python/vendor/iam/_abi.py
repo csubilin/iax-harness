@@ -426,6 +426,9 @@ class Library:
         lib.iamBlockModelCellCount.argtypes = [c_void_p, c_char_p, POINTER(c_uint64)]
         lib.iamBlockLeafVolumes.argtypes = [
             c_void_p, c_char_p, c_uint64, c_size_t, POINTER(c_double), c_size_t, POINTER(c_size_t)]
+        if hasattr(lib, "iamBlockLeafBounds"):
+            lib.iamBlockLeafBounds.argtypes = [
+                c_void_p, c_char_p, c_uint64, c_size_t, POINTER(c_double), c_size_t, POINTER(c_size_t)]
         if hasattr(lib, "iamBlockModelAnalysisJson"):
             lib.iamBlockModelAnalysisJson.argtypes = [
                 c_void_p, c_void_p, c_char_p, POINTER(c_void_p), c_char_p, c_size_t]

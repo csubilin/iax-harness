@@ -638,6 +638,7 @@ export class SystemPrompt extends Service {
    * Suppress optional dynamic runtime-context contributions in the calling
    * context's scope without changing the services that own or enforce those
    * facts. Multiple suppressors remain independently disposable.
+   * @param options - set `includeRequired` to suppress required contributions as well.
    * @returns the exact Cordis effect disposer.
    */
   suppressRuntimeContext(options?: { includeRequired?: boolean }): () => void {

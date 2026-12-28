@@ -168,9 +168,10 @@ getContextOrder(name: PromptContextOrderName): number
 context(context: PromptContext): () => void
 
 /**
- * Suppress dynamic runtime-context contributions in the calling scope without
- * changing the services that own or enforce those facts.
- * @param options - Include required contributions when explicitly requested. With no options, only optional contributions are suppressed.
+ * Suppress optional dynamic runtime-context contributions in the calling
+ * context's scope without changing the services that own or enforce those
+ * facts. Multiple suppressors remain independently disposable.
+ * @param options - set `includeRequired` to suppress required contributions as well.
  * @returns the exact Cordis effect disposer.
  */
 suppressRuntimeContext(options?: { includeRequired?: boolean }): () => void

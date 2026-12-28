@@ -30,6 +30,7 @@ interface SentenceContract {
  * so an absent section cannot be mistaken for forgotten documentation.
  */
 const NO_MODEL_EXPERIENCE_SECTION: Readonly<Record<string, string>> = {
+  'packages/insights/protocol': 'The library defines records and predicates; consumers own all model-facing use.',
   'packages/typert/api-extractor': 'Private build-time extraction for a human code-review preview; it registers no tools and constructs no model input.',
   'packages/fs/fs-patch': 'The pure library only parses caller-supplied patch text and applies hunks to text; consumers own tools, execution, capture, and model output.',
   'packages/util/file-drag': 'The package resolves export names and declares native file operations; it does not construct model input.',
@@ -54,6 +55,15 @@ const NO_MODEL_EXPERIENCE_SECTION: Readonly<Record<string, string>> = {
  * blocks. A package moves on or off this list with its context behavior.
  */
 const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
+  'packages/bundle/iaa': { kind: 'indirect', reason: 'The bundle mounts architecture and algorithm plugins that own their model-facing tools.' },
+  'packages/bundle/iac': { kind: 'indirect', reason: 'The bundle mounts alignment and algorithm plugins that own their model-facing tools.' },
+  'packages/bundle/iam': { kind: 'indirect', reason: 'The bundle mounts mining plugins that own their model-facing tools.' },
+  'packages/bundle/iax': { kind: 'indirect', reason: 'The bundle mounts IAX plugins that own their model-facing tools.' },
+  'packages/bundle/iax-platform-admin': { kind: 'none', reason: 'The bundle mounts the insights server and operator console, neither of which contributes model context.' },
+  'packages/client/ui-algorithm-insights': { kind: 'indirect', reason: 'The action reopens a reporter-owned question; the reporter owns its model-facing behavior.' },
+  'packages/client/ui-platform-insights': { kind: 'none', reason: 'The operator console reads the admin API and registers no model-facing content.' },
+  'packages/iax/brand': { kind: 'none', reason: 'The brand plugin renders sidebar identity and registers no model-facing content.' },
+  'packages/insights/server': { kind: 'none', reason: 'The server accepts and serves insights records without contributing model context.' },
   'packages/boot/remote-config': { kind: 'none', reason: 'Configuration retrieval contributes no model context or tools.' },
   'packages/experimental/im-bundle': { kind: 'indirect', reason: 'The application bundle delegates message context and tools to the IM packages.' },
   'packages/experimental/llm-mock': { kind: 'none', reason: 'The mock route answers every call with fixed text and sends no model request.' },

@@ -16,6 +16,7 @@ The server plugin owns the receiving side of algorithm insights. It registers `/
 
 - [Use this package](#use-this-package)
 - [Dev Note](#dev-note)
+- [Model Experience](#model-experience)
 - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
 
 <a id="use-this-package"></a>
@@ -58,6 +59,14 @@ Every ingest and admin request is counted in a per-process fixed one-minute wind
 ## Dev Note
 
 `apply` owns the database, every route, and both timers through `ctx.effect`, so disposing the row closes the listener and the database. `ingestEvent` and the service interface are exported for tests; production callers reach them only through the routes.
+
+## Model Experience
+
+None, as the server receives and serves insights records without contributing model input.
+
+#### KV Cache effect
+
+The server does not change model request prefixes.
 
 ## Known Limitations and Deferred Work
 

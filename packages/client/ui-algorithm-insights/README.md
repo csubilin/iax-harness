@@ -17,6 +17,7 @@ The action, "Report this problem", sits under a failed `iaa_algorithm_run`, `iac
 
 - [Use this package](#use-this-package)
 - [Dev Note](#dev-note)
+- [Model Experience](#model-experience)
 - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
 
 <a id="use-this-package"></a>
@@ -55,6 +56,14 @@ For a single-backend deployment, launch the `web-admin` profile (the user Web bu
 ## Dev Note
 
 The row uses `ctx.configForms.whileServed([...])` so it never registers against a form the Host has not mounted. A failed write leaves the accepted value visible; there is no optimistic state and no toast.
+
+## Model Experience
+
+Indirectly, through the reporter's question, which the tool-card action can reopen.
+
+#### KV Cache effect
+
+The action adds no model request prefix; the reporter owns its question and context.
 
 ## Known Limitations and Deferred Work
 

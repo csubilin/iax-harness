@@ -12,8 +12,8 @@
   en: dd6a313d3d0c7cd6
   zh: 9fe6ec402d8bd704
 /deepseek-ai-iax-platform-admin-workspace/table-of-contents:
-  en: bb634c60bea32b51
-  zh: d71f04cc5b2ecf8f
+  en: 29fd260d67958928
+  zh: b3c2adb1ea6301a6
 /deepseek-ai-iax-platform-admin-workspace/use-this-package:
   en: 565a7379bd76d64b
   zh: a9e490b44deaecda
@@ -31,7 +31,13 @@
   zh: 9570ef4c675cb85e
 /deepseek-ai-iax-platform-admin-workspace/dev-note:
   en: d7b700c3dab26b4d
-  zh: 1f01cc0d1d32e98b
+  zh: 56bb98cb09dffe87
+/deepseek-ai-iax-platform-admin-workspace/model-experience:
+  en: 8b0ff225dedde16d
+  zh: 773a091b1c14ec26
+/deepseek-ai-iax-platform-admin-workspace/model-experience/kv-cache-effect:
+  en: 22cf19da9833bd9e
+  zh: e93cbae49aa2888e
 /deepseek-ai-iax-platform-admin-workspace/known-limitations-and-deferred-work:
   en: 016a83d9828c13a4
   zh: 60c4125b28df8983

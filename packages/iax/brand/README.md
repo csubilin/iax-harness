@@ -11,8 +11,17 @@ Occupies the Harness sidebar's two single-occupancy brand slots: the platform ma
 
 ## Table of Contents
 
+- [Model Experience](#model-experience)
 - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
 - [Dev Note](#dev-note)
+
+## Model Experience
+
+None, as the package renders sidebar branding without contributing model input.
+
+#### KV Cache effect
+
+The package does not change model request prefixes.
 
 ## Known Limitations and Deferred Work
 

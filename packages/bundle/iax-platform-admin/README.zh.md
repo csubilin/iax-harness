@@ -15,6 +15,7 @@ kind: "package-bundle"
 
 - [使用本包](#use-this-package)
 - [开发备注](#dev-note)
+- [模型体验](#model-experience)
 - [已知限制与延期工作](#known-limitations-and-deferred-work)
 
 <a id="use-this-package"></a>
@@ -106,6 +107,15 @@ bundle 依赖两个包，因此 profile 安装会从工作区解析它们。服�
 ## 开发备注
 
 这些行由本 bundle 插入，而不是由共享平台 bundle 插入，因此默认用户 profile 永远不会挂载接收监听器或运营面板；可选的 `web-admin` profile 为单后端部署有意加入两者。
+
+<a id="model-experience"></a>
+## 模型体验
+
+无，因为该 bundle 中的服务端与管理台不提供模型输入。
+
+#### KV 缓存影响
+
+该 bundle 不改变模型请求前缀。
 
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与延期工作

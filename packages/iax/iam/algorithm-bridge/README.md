@@ -10,8 +10,22 @@
 |---|---|---|
 | `/iax-geometry contour-reconstruction` | `.iax/geometry-jobs/contour-reconstruction.json` | `input_path` 与 `section_groups` 描述 IAM 或 IAMH 文件及剖面。也可填写 `sections`、`coordinate_frame`、`length_unit`、`unit_to_meters`。可选 `method` 为 `ordinary` 或 `variational`，`quality_profile` 为 `balanced` 或 `strict`。 |
 | `/iax-geometry mesh-check` | `.iax/geometry-jobs/mesh-check.json` | `meshes` 为通过 IAM `Mesh.save()` 保存的文件路径列表，每批最多 128 个。 |
+| `/iax-geometry surface-change-check` | `.iax/geometry-jobs/surface-change-check.json` | 填写保存的 `input_path`、`project_id`、`project_revision`、两个地表 ID `from_id` 和 `to_id`、`max_cut_m3`、`max_fill_m3` 和 `minimum_coverage_ratio`（`(0, 1]`）。`method` 默认为 `sampled`，可设置 `resolution`（每轴 8 至 128 个样点，默认 64）。将 `method` 设为 `exact-tin` 时，两项 ID 须为三角网地表几何 ID，并省略 `resolution`。 |
+| `/iax-geometry spatial-collision-check` | `.iax/geometry-jobs/spatial-collision-check.json` | 填写保存的 `input_path`、`project_id`、`project_revision`，以及 `left` 和 `right` 两组地表 ID。两组共用 `geometry_kind`（`surface_mesh` 或 `solid_mesh`）、`space`（`xy` 或 `xyz`）和 `tolerance_m`（米）。 |
+| `/iax-geometry spatial-clearance-check` | `.iax/geometry-jobs/spatial-clearance-check.json` | 填写同一保存修订的 `input_path`、`project_id`、`project_revision`、开放三维折线 `centerline_id` 和点集 `obstacle_point_set_id`。填写 `clearance_m`、`tolerance_m`、正值 `station_error_m` 以及按折线顺序为每个线段设置的布尔 `coverage`。 |
+| `/iax-geometry regional-resource-check` | `.iax/geometry-jobs/regional-resource-check.json` | 填写保存的 `input_path`、`project_id`、`project_revision`、`block_model_id`、模型 U/V/W 原点相对偏移 `region_min` 和 `region_max`、`grade_column_id`、`density_column_id` 或 `density_t_m3`、递增的 `cutoffs`。用从零开始的 `decision_cutoff_index` 和正值 `minimum_tonnes` 设定本地判定。 |
 
-每次运行在工作区暂存结果，再发布 `.iax/geometry-results/<运行编号>/report.json`。轮廓重建成功时，报告与通过原生回读验证的 `model.iam`、保留运行诊断的 `native-report.json` 一同发布。主报告通过相对路径链接这两个文件。重建失败时，已发布的目录包含失败报告。网格检查逐个判断网格是否为闭合流形、是否包含三角形、是否存在退化三角形。`findings` 表示检查完成但发现问题，`partial` 表示部分网格未能检查。模型调用 `iax_geometry_run` 时获得状态、运行编号和固定的网格问题类别。通过命令打开报告所在目录即可查看对象级详情。
+每次运行在工作区暂存结果，再发布 `.iax/geometry-results/<运行编号>/report.json`。轮廓重建成功时，报告与通过原生回读验证的 `model.iam`、保留运行诊断的 `native-report.json` 一同发布。主报告通过相对路径链接这两个文件。重建失败时，已发布的目录包含失败报告。网格检查逐个判断网格是否为闭合流形、是否包含三角形、是否存在退化三角形。模型调用 `iax_geometry_run` 时获得状态、运行编号和固定的问题或判定类别。通过命令打开报告所在目录即可查看对象级详情。受保护配置要求能定位当前会话的工作区。
+
+地表变化检查在同一已定位工程坐标系中运行。`from_id` 的高程高于 `to_id` 时计入挖方。采样模式用两张地表在 XY 包围盒交集内共同命中的样点比例评估覆盖。精确模式调用 `mine.surface.tin_earthwork`，对无垂直面和内部投影重叠的 TIN 积分，以共同覆盖面积除以两张地表投影的并集面积。达到覆盖阈值后，模型收到 `within_limits`、`cut_exceeds_limit`、`fill_exceeds_limit` 或 `both_exceed_limits`。覆盖不足时返回 `insufficient_coverage`，项目 ID 或修订号不符时返回 `needs_input`。报告保存项目修订、阈值、方量、覆盖率、方法与诊断。
+
+空间碰撞检查使用 IAX 原生 `iam.spatial.collisions`，从同一已保存修订分批读取两组网格。项目须有已定位坐标系和已定义的垂直基准。两组共可选择 2 至 512 个地表，总顶点数和总三角形数分别最多 250,000。`xyz` 检查三维关系，`xy` 检查平面投影。两组可以重叠，同一对几何只检查一次。只有完成全部有效对象对检查且无问题时才返回 `no_issues`。无法判定或超过计算预算时返回 `undetermined`，完整诊断保留在本地报告。
+
+连续净空检查用 IAX 原生 `iam.spatial.clearance` 检查每条已声明覆盖的中心线线段与最多 511 个点障碍的距离，包含采样桩号之间的冲突。`coverage=true` 表示用户确认该线段具备相应障碍物调查覆盖。覆盖有缺口或计算未完成时返回 `undetermined`。完成时可得到 `meets_clearance`、`critical` 或 `conflict`。报告保留里程范围、距离界和点集 ID。证据中的 `obstacle:N` 对应点集中从零开始的第 N 行。该能力适用于中心线与点障碍；设备外形、实体障碍及实际通行包络需要单独验算。
+
+首次空间检查结果携带总体判定和 `run_id`。模型可调用 `iax_geometry_run`，使用 `operation=spatial-findings` 和该 `run_id` 获取每个问题类别的一条证据引用。下钻读取已生成的摘要，要求同一活动会话和工作区，最多可续查最近八次运行。引用对应 `report.json` 的 `evidence` 字段。对象 ID、项目修订、坐标、完整明细、精确几何和诊断留在报告中。
+
+区域资源检查调用 `mine.block_model.regional_resources` 量测模型轴对齐区域。若清单提供 `mined_regions`，填入 1–128 个包含 `min`、`max` 的模型轴坐标盒。Harness 通过同一个 Python 基础接口量测原始区域、与盒并集的交集、扣除盒并集后的差集，并在指定截点按剩余吨位判定。重叠盒只扣减一次。模型获得 `run_id`、状态及阈值结论。修订不符、缺少必需属性或检测到项目文件变化时返回 `needs_input`。三套曲线、坐标、版本和诊断留在本地报告。调整核定区域和比较条件须编辑本地预制清单。
 
 一个 host-only `tool` 插件。它把 `IAX/IAM/Algorithms` 的算法目录交给模型，并按 id
 运行内置或工作区算法。生成程序的执行、workflow 的 list/run/freeze 由同目录的
@@ -26,7 +40,7 @@ Python half 的执行能力，那些工具属于 runtime 包。
 
 ## 受保护模式
 
-受保护配置只通过 `iax_geometry_run` 执行固定的本地任务。`iam_algorithm_search` 和 `iam_algorithm_describe` 提供内置目录的有界说明。普通 IAX 会话可运行通用算法及工作流。其模型语料保留指定计数和集合总数，程序诊断细节保存在本地结果中。
+受保护配置只通过 `iax_geometry_run` 执行上表固定的本地任务。`iam_algorithm_search` 和 `iam_algorithm_describe` 提供内置目录的有界说明；目录覆盖范围和受保护配置可执行的任务范围不同。普通 IAX 会话可运行通用算法及工作流。其模型语料保留指定计数和集合总数，程序诊断细节保存在本地结果中。
 
 Harness 的[功能插件](../../frozen-functions/README.zh.md)共享本包的 Python 运行器和取消协议。`workflow-run --published-function --directory <store> --name <name>` 只读取该名称的发布目录，并执行源代码检查、输入验证和隔离运行。
 

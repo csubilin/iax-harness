@@ -15,10 +15,12 @@ const resolveFromViews = createRequire(join(sharedRoot, 'package.json')).resolve
 const { markAgentLoopRequest, markCompactionRequest } = await import(pathToFileURL(resolveFromViews('@deepseek-ai/dsh-llm')).href)
 
 const ID = '00000000-0000-4000-8000-000000000000'
+const EVIDENCE = '00000000000000000000000000000000'
 
 function host(maxBytes = 24 * 1024, limits) {
   const listeners = new Map()
   const sections = []
+  let guard
   const ctx = {
     on(name, listener, options) {
       const previous = listeners.get(name) ?? []
@@ -30,12 +32,13 @@ function host(maxBytes = 24 * 1024, limits) {
       section(section) { sections.push(section); return () => {} },
       suppressRuntimeContext() { return () => {} },
     },
-    tools: { guard() { return () => {} } },
+    tools: { guard(check) { guard = check; return () => {} } },
   }
   protection.applyModelProtection(ctx, maxBytes, undefined, undefined, limits)
   return {
     prompt: sections[0].text,
     listener: name => listeners.get(name)?.[0],
+    checkTool: name => guard({ name, agent: { id: 'session-1' } }),
   }
 }
 
@@ -97,6 +100,17 @@ test('tool results other than the protected digests stay blocked', async () => {
   await activate(h)
   const accepted = [
     ['iax_geometry_run', tool(JSON.stringify({ status: 'complete', run_id: ID }), false)],
+    ['iax_geometry_run', tool(JSON.stringify({ status: 'findings', run_id: ID, collision_check: 'issues_found' }), false)],
+    ['iax_geometry_run', tool(JSON.stringify({ status: 'partial', run_id: ID, spatial_findings: [] }), false)],
+    ['iax_geometry_run', tool(JSON.stringify({ status: 'findings', run_id: ID,
+      spatial_findings: [{ category: 'penetration', evidence_ref: EVIDENCE }] }), false)],
+    ['iax_geometry_run', tool(JSON.stringify({ status: 'findings', run_id: ID, clearance_check: 'critical' }), false)],
+    ['iax_geometry_run', tool(JSON.stringify({ status: 'findings', run_id: ID,
+      spatial_findings: [{ category: 'possible_interval', evidence_ref: EVIDENCE }] }), false)],
+    ['iax_geometry_run', tool(JSON.stringify({ status: 'findings', run_id: ID, surface_change: 'cut_exceeds_limit' }), false)],
+    ['iax_geometry_run', tool(JSON.stringify({ status: 'partial', run_id: ID, surface_change: 'insufficient_coverage' }), false)],
+    ['iax_geometry_run', tool(JSON.stringify({ status: 'complete', run_id: ID, resource_check: 'meets_minimum_tonnage' }), false)],
+    ['iax_geometry_run', tool(JSON.stringify({ status: 'findings', run_id: ID, resource_check: 'below_minimum_tonnage' }), false)],
     ['iax_geometry_run', tool(JSON.stringify({ status: 'needs_input' }), false)],
     ['iax_view_save_business_reference', tool(JSON.stringify({ id: ID, status: 'draft', path: `.iax/view-business-references/${ID}.json` }), false)],
     ['iax_view_find_business_references', tool(JSON.stringify({ matches: [ID] }), false)],
@@ -114,12 +128,31 @@ test('tool results other than the protected digests stay blocked', async () => {
     tool('Error: PRIVATE_LOCAL_PATH', true),
     tool('Error: unknown tool "read"', true),
     tool(JSON.stringify({ status: 'complete', extra: true }), false),
+    tool(JSON.stringify({ status: 'complete', run_id: ID, collision_check: 'undetermined' }), false),
+    tool(JSON.stringify({ status: 'findings', run_id: ID, collision_check: 'issues_found', counts: { penetration: 2 } }), false),
+    tool(JSON.stringify({ status: 'findings', run_id: ID,
+      spatial_findings: [{ category: 'penetration', evidence_ref: EVIDENCE, vertices: [[1, 2, 3]] }] }), false),
+    tool(JSON.stringify({ status: 'findings', run_id: ID,
+      spatial_findings: [{ category: 'private-pit.iam', evidence_ref: EVIDENCE }] }), false),
+    tool(JSON.stringify({ status: 'findings', run_id: ID, clearance_check: 'conflict', station_m: 2.5 }), false),
+    tool(JSON.stringify({ status: 'complete', run_id: ID, surface_change: 'insufficient_coverage' }), false),
+    tool(JSON.stringify({ status: 'findings', run_id: ID, surface_change: 'cut_exceeds_limit', cut_volume: 200 }), false),
+    tool(JSON.stringify({ status: 'findings', run_id: ID, surface_change: 'private-surface.iam' }), false),
+    tool(JSON.stringify({ status: 'findings', surface_change: 'cut_exceeds_limit' }), false),
     tool('Error: ' + 'x'.repeat(4096), true),
     { role: 'tool', source: { kind: 'tool' }, isError: true, content: [{ type: 'text', text: 'ok' }, { type: 'text', text: 'more' }] },
   ]
   for (const message of refused) {
     const chunks = await outcome(h, request(h.prompt, [message]))
     assert.equal(blocked(chunks), true, message.content[0].text.slice(0, 80))
+  }
+  for (const result of [
+    { status: 'complete', run_id: ID, resource_check: 'below_minimum_tonnage' },
+    { status: 'complete', run_id: ID, resource_check: 'meets_minimum_tonnage', tonnes: 12 },
+    { status: 'findings', run_id: ID, resource_check: 'below_minimum_tonnage', curve: [] },
+  ]) {
+    const call = { role: 'assistant', content: [{ type: 'tool-call', id: 'call', name: 'iax_geometry_run', arguments: '{}' }] }
+    assert.equal(blocked(await outcome(h, request(h.prompt, [call, tool(JSON.stringify(result), false)]))), true)
   }
   const call = { role: 'assistant', content: [{ type: 'tool-call', id: 'call', name: 'read', arguments: '{}' }] }
   assert.equal(blocked(await outcome(h, request(h.prompt, [
@@ -414,4 +447,17 @@ test('a protected turn charges reported input including cache reads and renews i
   assert.equal(blocked(await send()), false)
   assert.equal(blocked(await send()), false)
   assert.equal(blocked(await send()), true)
+})
+
+test('protected catalog lookups and prepared jobs share a per-turn compute budget', async () => {
+  const h = host(24 * 1024, { requests: 2, inputTokens: 1000 })
+  const session = { id: 'session-1' }
+  const event = h.listener('session/event')
+  event(session, { type: 'turn/start' })
+  assert.equal(h.checkTool('iam_algorithm_search'), undefined)
+  assert.equal(h.checkTool('iam_algorithm_describe'), undefined)
+  assert.equal(h.checkTool('iax_geometry_run').info.code, 'IAX_MODEL_DATA_BLOCKED')
+  event(session, { type: 'turn/end' })
+  event(session, { type: 'turn/start' })
+  assert.equal(h.checkTool('iax_geometry_run'), undefined)
 })

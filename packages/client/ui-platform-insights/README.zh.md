@@ -15,6 +15,7 @@ kind: "package-reference"
 
 - [使用本包](#use-this-package)
 - [开发备注](#dev-note)
+- [模型体验](#model-experience)
 - [已知限制与延期工作](#known-limitations-and-deferred-work)
 
 <a id="use-this-package"></a>
@@ -38,6 +39,15 @@ kind: "package-reference"
 ## 开发备注
 
 面板沿用插件管理器的 `main` keyed-slot 与 `sidebar.panellist` 注册模式。它刻意使用现有的受 token 保护 HTTP API，而不是 Typert Remote，使服务端包不携带生成的 Remote 产物。
+
+<a id="model-experience"></a>
+## 模型体验
+
+无，因为运营管理台读取管理 API 而不提供模型输入。
+
+#### KV 缓存影响
+
+管理台不改变模型请求前缀。
 
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与延期工作

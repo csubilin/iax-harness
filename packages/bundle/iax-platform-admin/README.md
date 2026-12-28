@@ -16,6 +16,7 @@ The bundle carries no runtime code of its own. Its `cordis.patch.yml` inserts `i
 
 - [Use this package](#use-this-package)
 - [Dev Note](#dev-note)
+- [Model Experience](#model-experience)
 - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
 
 <a id="use-this-package"></a>
@@ -106,6 +107,14 @@ The bundle depends on both packages, so the profile installation resolves them f
 ## Dev Note
 
 The rows are inserted by this bundle rather than by the shared platform bundle so the default user profile never mounts the ingest listener or the operator panel; the opt-in `web-admin` profile adds both deliberately for a single-backend deployment.
+
+## Model Experience
+
+None, as the bundled server and console do not contribute model input.
+
+#### KV Cache effect
+
+The bundle does not change model request prefixes.
 
 ## Known Limitations and Deferred Work
 

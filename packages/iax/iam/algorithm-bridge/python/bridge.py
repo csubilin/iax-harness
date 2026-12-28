@@ -2705,18 +2705,173 @@ def _measure_surface_difference(view, workspace, args, *, round_metrics=True):
     return {"ok": True, "corpus": corpus}
 
 
+def _prepared_project_issue(port, args):
+    if port.project_id != args["project_id"]:
+        return "The saved project ID differs from the job manifest."
+    if port.revision != args["project_revision"]:
+        return "The saved project revision differs from the job manifest."
+    if not port.coordinate_frame_info().located:
+        return "The project needs a located coordinate frame."
+    return None
+
+
 def _measure_prepared_surface_change(project, args):
+    if args.get("method") == "exact-tin":
+        algorithm = "mine.surface.tin_earthwork"
+        report = library().invoke(algorithm, input_path=str(project), project_id=args["project_id"],
+                                  project_revision=args["project_revision"], from_id=args["from_id"].strip(),
+                                  to_id=args["to_id"].strip())
+        if report["status"] != "computed":
+            return {"ok": False, "status": report["status"], "refused": report["reason"], "measurement": report}
+        return {"ok": True, "corpus": {
+            "schema": CORPUS_SCHEMA,
+            "source": {"kind": "algorithm", "id": algorithm},
+            "summary": "Cut and fill integrated across the common projected TIN area.",
+            "metrics": report["metrics"],
+            "context": {
+                "project_revision": report["project_revision"], "coordinate_frame": _clip(report["frame_id"], 200),
+                "units": {"area": "m2", "volume": "m3", "source_unit_to_metres": report["source_unit_to_metres"]},
+                "coverage": {"method": "common_over_union_xy", "ratio": report["metrics"]["coverage_ratio"]},
+                "quality": {"deterministic": True, "approximate": False, "method": report["method"]},
+            },
+        }}
     with _open_project(str(project)) as port:
-        if port.revision != args["project_revision"]:
-            return {"ok": False, "refused": "The saved project revision differs from the job manifest."}
-        if not port.coordinate_frame_info().located:
-            return {"ok": False, "refused": "The project needs a located coordinate frame."}
+        issue = _prepared_project_issue(port, args)
+        if issue is not None:
+            return {"ok": False, "refused": issue}
         view = _ProjectView(port, __import__("iam"))
         for key in ("from_id", "to_id"):
             ref = view.resolve_ref(args[key].strip())
             if ref is None or ref["kind"] not in ("surface", "grid_surface"):
                 return {"ok": False, "refused": f"{key} must identify a surface or grid surface."}
         return _measure_surface_difference(view, None, args, round_metrics=False)
+
+
+def _read_collision_mesh_rows(read_page, geometry_id, remaining):
+    if remaining < 1:
+        raise ValueError("The selection exceeds the spatial analysis mesh size limit.")
+    limit = min(remaining, 4096)
+    rows, total = read_page(geometry_id, 0, limit)
+    if not rows or total > remaining:
+        raise ValueError("The selected mesh is empty or the selection exceeds the spatial analysis mesh size limit.")
+    while len(rows) < total:
+        if cancellation_requested():
+            raise RuntimeError("The spatial analysis was cancelled.")
+        page, page_total = read_page(geometry_id, len(rows), min(limit, total - len(rows)))
+        if not page or page_total != total:
+            raise ValueError("The selected mesh changed while it was being read.")
+        rows.extend(page)
+    return rows
+
+
+def _collision_objects(port, args, frame):
+    objects = []
+    # The native binder caps aggregate input at 250,000 vertices and 250,000 faces.
+    vertices = faces = 250_000
+    for geometry_id in dict.fromkeys(args["left"] + args["right"]):
+        if cancellation_requested():
+            raise RuntimeError("The spatial analysis was cancelled.")
+        points = _read_collision_mesh_rows(port.surface_vertices_page, geometry_id, vertices)
+        triangles = _read_collision_mesh_rows(port.surface_triangles_page, geometry_id, faces)
+        vertices -= len(points)
+        faces -= len(triangles)
+        objects.append(dict(frame, id=geometry_id, kind=args["geometry_kind"], unit="m", points=points, triangles=triangles))
+    return objects, {key: args[key] for key in ("left", "right", "space", "tolerance_m")}
+
+
+def _clearance_objects(port, args, frame):
+    from iam import _abi
+
+    line_id = args["centerline_id"]
+    line = port.resource(_abi.RESOURCE_POLYLINE_3D, line_id)
+    if line.get("closed") is True:
+        raise ValueError("Select an open centerline with an ordered set of covered segments.")
+    line_count = len(line.get("vertices", []))
+    if line_count != len(args["coverage"]) + 1:
+        raise ValueError("The number of coverage flags must equal the number of centerline segments.")
+    inventory = port.resource(_abi.RESOURCE_POINT_SET, args["obstacle_point_set_id"])
+    count = len(inventory.get("points", []))
+    # The native binder counts the centerline as one of its 512 objects.
+    if not 1 <= count <= 511 or count + line_count > 250_000:
+        raise ValueError("Select 1 to 511 obstacle points and at most 250,000 total vertices.")
+    points = port.read_points(_abi.ELEMENT_POLYLINE_3D, line_id)
+    obstacles = port.read_points(_abi.ELEMENT_POINT_SET, args["obstacle_point_set_id"])
+    objects = [dict(frame, id="centerline", kind="polyline", unit="m", points=points, coverage=args["coverage"])]
+    objects.extend(dict(frame, id=f"obstacle:{index}", kind="point", unit="m", points=[point])
+                   for index, point in enumerate(obstacles))
+    query = {key: args[key] for key in ("clearance_m", "tolerance_m", "station_error_m")}
+    return objects, dict(query, centerline="centerline", obstacles=[obj["id"] for obj in objects[1:]])
+
+
+def _measure_prepared_spatial(project, args, run_id, operation):
+    import iam
+    import iam_algorithms
+    from iam_algorithms import spatial
+
+    def needs_input(issue):
+        return {"status": "needs_input"}, {"status": "needs_input", "request": args, "message": issue}
+
+    collision = operation == "spatial-collision-check"
+    try:
+        with _open_project(str(project)) as port:
+            issue = _prepared_project_issue(port, args)
+            if issue is not None:
+                return needs_input(issue)
+            datum = port.coordinate_frame_string(iam._abi.FRAME_VERTICAL_DATUM)
+            if not datum or datum == "Unknown":
+                return needs_input("The project needs a defined vertical datum.")
+            frame = {"frame": port.ids(iam._abi.ELEMENT_COORDINATE_FRAME)[0], "vertical_datum": datum}
+            if cancellation_requested():
+                raise RuntimeError("The spatial analysis was cancelled.")
+            objects, query = (_collision_objects if collision else _clearance_objects)(port, args, frame)
+    except (OSError, ValueError, iam.IamError) as error:
+        return needs_input(str(error))
+
+    scope = dict(project=args["project_id"], revision=str(args["project_revision"]), scope=run_id)
+    session = iam_algorithms.SpatialSession()
+    binding = session.bind_snapshot(dict(scope, **frame, objects=objects, selection=[item["id"] for item in objects]))
+    if binding["status"] != "bound":
+        return needs_input(binding)
+    token = iam_algorithms.SpatialCancellation()
+    done = threading.Event()
+
+    def watch_cancellation():
+        while not done.wait(0.05):
+            if cancellation_requested():
+                token.cancel()
+                return
+
+    monitor = threading.Thread(target=watch_cancellation, daemon=True)
+    monitor.start()
+    try:
+        assess = spatial.collisions if collision else spatial.clearance
+        summary = assess(session, {**scope, **query}, cancellation=token)
+    finally:
+        done.set()
+        monitor.join()
+    if cancellation_requested():
+        raise RuntimeError("The spatial analysis was cancelled.")
+    lookup = dict(scope, result_ref=summary["result_ref"])
+    local = session.local_evidence(lookup)
+    if summary["status"] in ("invalid_input", "needs_information"):
+        return needs_input(local)
+    findings = []
+    evidence = {}
+    measurements = {"pairs_requested", "pairs_checked", "separated", "segments_requested", "segments_checked"}
+    for category, count in sorted(summary["counts"].items()):
+        if category in measurements or count == 0:
+            continue
+        page = spatial.query(session, dict(lookup, category=category, limit=1))
+        if page["findings"]:
+            finding = page["findings"][0]
+            ref = finding["evidence_ref"]
+            evidence[ref] = session.local_evidence(dict(lookup, evidence_ref=ref))["evidence"]
+            findings.append(finding)
+    conclusion = summary["conclusion"] if summary["status"] == "complete" else "undetermined"
+    status = {"no_issues": "complete", "issues_found": "findings", "undetermined": "partial",
+              "meets_clearance": "complete", "conflict": "findings", "critical": "findings"}[conclusion]
+    return ({"status": status, "collision_check" if collision else "clearance_check": conclusion, "spatial_findings": findings},
+            {"status": status, "request": args, "analysis": local, "evidence": evidence})
 
 
 def verb_geometry_measure(options):
@@ -8106,7 +8261,8 @@ def verb_workflow_run(options):
 def verb_geometry_job(options):
     from geometry_jobs import run_job
 
-    return run_job(options.workspace, options.operation, options.run_id, library, _measure_prepared_surface_change)
+    return run_job(options.workspace, options.operation, options.run_id, library,
+                   _measure_prepared_surface_change, _measure_prepared_spatial)
 
 
 def main(argv=None):

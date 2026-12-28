@@ -16,6 +16,7 @@ The console is a Client plugin contributed to the harness shell. It registers on
 
 - [Use this package](#use-this-package)
 - [Dev Note](#dev-note)
+- [Model Experience](#model-experience)
 - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
 
 <a id="use-this-package"></a>
@@ -38,6 +39,14 @@ The page routes between these views:
 ## Dev Note
 
 The panel follows the plugin manager's `main` keyed-slot and `sidebar.panellist` registration pattern. It deliberately uses the existing token-protected HTTP API instead of a Typert Remote so the server package carries no generated Remote artifacts.
+
+## Model Experience
+
+None, as the operator console reads the admin API without contributing model input.
+
+#### KV Cache effect
+
+The console does not change model request prefixes.
 
 ## Known Limitations and Deferred Work
 

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 import { workspaceDisplayTitle } from '@deepseek-ai/dsh-api-workspace-controller/default-workspace'
-import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/src/client/sessions/directories.ts'
+import { listedWorkingDirectory, resolveWorkingDirectory } from '@deepseek-ai/dsh-util-workspace-path'
 import type { ConversationContentProps, ConversationViewsProps, InputZone } from '../contract/slots.ts'
 import { HeroShell, WorkspaceChip, workspaceLabel } from './EmptyHero.tsx'
 import css from './ConversationRoot.module.css'
@@ -34,7 +34,9 @@ export function ConversationContent(props: ConversationContentProps) {
     sessionId === undefined ? undefined : snapshot.get(sessionId)?.pendingInteraction)
   const inputState = useInput(s => s)
   const cwd = useSessions(s => sessionId === undefined ? undefined : s.byId[sessionId]?.cwd)
-  const workspaceDirectory = useSessions(s => sessionId === undefined ? undefined : selectSessionDirectory(s, sessionId))
+  const workspaceDirectory = useSessions(s => sessionId === undefined ? undefined : resolveWorkingDirectory(
+    s.projectionsBySession[sessionId]?.values.workingDirectory, listedWorkingDirectory(s, sessionId),
+  ))
   const workspaces = useWorkspaces(s => s)
   // A plugin this package cannot import (ui-model-selection) says this session cannot
   // send; its reason is already localized by whoever raised it.

@@ -46,6 +46,7 @@ export function findConcreteTermViolations(file: string, source: string): Concre
   if (isExcluded(file)) return []
   const violations: ConcreteTermViolation[] = []
   if (containsBlockedTerm(file)) violations.push({ file, line: null })
+  if (/^packages\/iax\/(?:iaa\/|iac\/|iam\/)?views\/vendor\/[^/]+\.wasm$/u.test(file)) return violations
   const lines = source.split(/\r?\n/u)
   const schemaRegion = historicalSchemaRegion(file, source)
   for (const [index, line] of lines.entries()) {

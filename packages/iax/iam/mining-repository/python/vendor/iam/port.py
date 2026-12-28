@@ -299,6 +299,23 @@ class Port:
             rows, count, ctypes.byref(required)), "reading block leaf volumes")
         return list(rows[:required.value])
 
+    def block_leaf_bounds(self, model_id, offset, count):
+        """Read up to 4096 leaf boxes in model U/V/W source units and attribute row order."""
+        if isinstance(offset, bool) or not isinstance(offset, int) or not 0 <= offset < 2**64:
+            raise ValueError("offset must be a nonnegative uint64")
+        if isinstance(count, bool) or not isinstance(count, int) or not 0 <= count <= 4096:
+            raise ValueError("count must be in 0..4096")
+        if not isinstance(model_id, str) or not model_id or "\x00" in model_id:
+            raise ValueError("model_id must be a nonempty string without NUL")
+        if not hasattr(self._lib, "iamBlockLeafBounds"):
+            raise IamError(_abi.UNSUPPORTED, "Block leaf bounds require an updated IamC library.")
+        values = (c_double * (6 * count))()
+        required = c_size_t()
+        self._library.check(self._lib.iamBlockLeafBounds(
+            self._project, model_id.encode("utf-8"), offset, count,
+            values, count, ctypes.byref(required)), "reading model-local block leaf bounds")
+        return [tuple(values[i:i + 6]) for i in range(0, 6 * required.value, 6)]
+
     def block_model_analysis(self, request, other=None):
         """Return native leaf-cell metrics and findings, optionally comparing another Port.
 

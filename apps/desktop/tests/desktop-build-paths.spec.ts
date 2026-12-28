@@ -27,6 +27,7 @@ describe('desktop build paths', () => {
       'dshPnpm',
       'electron',
       'packedDsh',
+      'packedIax',
       'packedVendor',
       'packedLandlock',
     ] as const
@@ -37,6 +38,7 @@ describe('desktop build paths', () => {
     expect(arm64.artifacts).toContain(join('targets', 'mac-arm64', 'artifacts'))
     expect(x64.dsh).toContain(join('targets', 'mac-x64', 'dsh'))
     expect(windows.runtime).toContain(join('targets', 'win-x64', 'runtime'))
+    expect(windows.packedIax).toContain(join('targets', 'win-x64', 'packed', 'iax'))
   })
 
   it('shares download and package caches outside target output directories', () => {
@@ -82,9 +84,19 @@ describe('desktop build paths', () => {
 
   it('locates the unpacked Windows ARM64 executable and resources', () => {
     expect(unpackedDesktopPaths('out', 'win-arm64')).toEqual({
-      executable: join('out', 'win-arm64-unpacked', 'DeepSeek Harness.exe'),
+      executable: join('out', 'win-arm64-unpacked', 'ModelGo.exe'),
       resources: join('out', 'win-arm64-unpacked', 'resources'),
     })
+  })
+
+  it('locates the unpacked Windows x64 and macOS executables', () => {
+    expect(unpackedDesktopPaths('out', 'win-x64').executable).toBe(join('out', 'win-unpacked', 'ModelGo.exe'))
+    for (const [target, directory] of [['mac-x64', 'mac'], ['mac-arm64', 'mac-arm64']] as const) {
+      expect(unpackedDesktopPaths('out', target)).toEqual({
+        executable: join('out', directory, 'ModelGo.app', 'Contents', 'MacOS', 'ModelGo'),
+        resources: join('out', directory, 'ModelGo.app', 'Contents', 'Resources'),
+      })
+    }
   })
 
   it('locates the extracted and assembled Linux executables and resources', () => {

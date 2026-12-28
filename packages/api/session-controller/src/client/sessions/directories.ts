@@ -55,11 +55,16 @@ export function selectSessionDirectory(state: SessionListState, sessionId: Sessi
 
 /**
  * Read a Session's local directory at gesture time: the connected Session's projection face first, then the list snapshot.
+ * @param session - the connected Session whose local directory is read.
+ * @returns the local directory, or undefined when unknown.
+ */
+export function sessionDirectory(session: SessionFace): string | undefined
+/**
+ * Read a Session's local directory at gesture time, using its list snapshot when it is not connected.
  * @param sessions - the sessions service.
  * @param sessionId - the Session whose local directory is read.
  * @returns the local directory, or undefined when unknown.
  */
-export function sessionDirectory(session: SessionFace): string | undefined
 export function sessionDirectory(sessions: ISessions, sessionId: SessionId): string | undefined
 export function sessionDirectory(sessions: ISessions | SessionFace, sessionId?: SessionId): string | undefined {
   if (sessionId === undefined) {

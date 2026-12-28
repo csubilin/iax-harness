@@ -15,6 +15,7 @@ kind: "package-reference"
 
 - [使用本包](#use-this-package)
 - [开发备注](#dev-note)
+- [模型体验](#model-experience)
 - [已知限制与延期工作](#known-limitations-and-deferred-work)
 
 <a id="use-this-package"></a>
@@ -58,6 +59,15 @@ kind: "package-reference"
 ## 开发备注
 
 `apply` 通过 `ctx.effect` 持有数据库、每条路由与两个定时器，因此销毁该行会关闭监听与数据库。`ingestEvent` 与服务接口为测试导出；生产调用只经过路由。
+
+<a id="model-experience"></a>
+## 模型体验
+
+无，因为服务端接收和提供洞察记录，而不提供模型输入。
+
+#### KV 缓存影响
+
+服务端不改变模型请求前缀。
 
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与延期工作

@@ -17,6 +17,7 @@ kind: "package-reference"
 
 - [使用本包](#use-this-package)
 - [开发备注](#dev-note)
+- [模型体验](#model-experience)
 - [已知限制与延期工作](#known-limitations-and-deferred-work)
 
 <a id="use-this-package"></a>
@@ -56,6 +57,15 @@ IAX_INSIGHTS_INGEST_TOKEN=... pnpm dsh web
 ## 开发备注
 
 该行使用 `ctx.configForms.whileServed([...])`，因此不会针对 Host 尚未挂载的表单注册。写入失败时，已接受的值保持可见；没有乐观状态，也没有 toast。
+
+<a id="model-experience"></a>
+## 模型体验
+
+间接影响：工具卡片操作可以重新打开报告器的问题，由报告器负责模型可见行为。
+
+#### KV 缓存影响
+
+该操作不添加模型请求前缀；报告器负责其问题和上下文。
 
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与延期工作

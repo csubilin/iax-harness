@@ -1,5 +1,6 @@
 /** View events feed a logged model turn and a workspace reference through the real Web composition. */
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -421,6 +422,94 @@ it.skipIf(MODE === 'record')('queries two drawing pages and compacts protected h
     expect(JSON.stringify(requests)).not.toMatch(/IAX_PRIVATE|private-drawing\.iaxp|123\.4506/u)
   } finally {
     await scaffold.close()
+  }
+}, 120_000)
+
+it.skipIf(MODE === 'record').each([
+  { operation: 'spatial-collision-check', field: 'collision_check', conclusion: 'issues_found', category: 'penetration' },
+  { operation: 'spatial-clearance-check', field: 'clearance_check', conclusion: 'conflict', category: 'conflict_interval' },
+  { operation: 'regional-resource-check', field: 'resource_check', conclusion: 'below_minimum_tonnage', category: undefined },
+  { operation: 'surface-change-check', field: 'surface_change', conclusion: 'cut_exceeds_limit', category: undefined },
+])('records approved results for a protected $operation through the Web Host', async (parameters) => {
+  const { operation, field, conclusion, category } = parameters
+  const dir = await mkdtemp(join(tmpdir(), 'iax-protected-spatial-'))
+  const bridge = join(dir, 'spatial.py')
+  const overlay = join(dir, 'spatial.patch.yml')
+  const evidence = 'ab'.repeat(16)
+  await writeFile(bridge, [
+    'import json, sys',
+    'from pathlib import Path',
+    `assert sys.argv[1:4] == ["geometry-job", "--operation", "${operation}"]`,
+    'root = Path(sys.argv[sys.argv.index("--workspace") + 1])',
+    'run_id = sys.argv[sys.argv.index("--run-id") + 1]',
+    'output = root / ".iax" / "geometry-results" / run_id',
+    'output.mkdir(parents=True)',
+    `private = {"object": "${LOCAL_VALUE}", "vertices": [[123.4506, 0, 0]]}`,
+    '(output / "report.json").write_text(json.dumps(private), encoding="utf-8")',
+    category === undefined
+      ? `print(json.dumps(dict(status="findings", ${field}="${conclusion}", tonnes=123.4506, cut_volume=123.4506, depletion={"remaining": private}, detail=private)))`
+      : `print(json.dumps(dict(status="findings", ${field}="${conclusion}", spatial_findings=[{"category": "${category}", "evidence_ref": "${evidence}", "detail": private}], detail=private)))`,
+  ].join('\n'))
+  await writeFile(overlay, JSON.stringify([{ id: 'iam-algorithm-bridge', config: { bridge } }]))
+  const sessionId = brandString<SessionId>(`iax-protected-${operation}`)
+  const model = { provider: PROVIDER, model: 'scripted' }
+  const name = 'iax_geometry_run'
+  const requests: GenerateOptions[] = []
+  const facts: object[] = []
+  let runId: string | undefined
+
+  class SpatialAdapter extends LlmAdapter {
+    override async *stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
+      requests.push(options)
+      const block = options.messages.findLast(message => message.role === 'tool')?.content[0]
+      if (block?.type === 'text') facts.push(JSON.parse(block.text) as object)
+      if (requests.length === 2 && block?.type === 'text') {
+        runId = (JSON.parse(block.text) as { run_id?: string }).run_id
+      }
+      if (requests.length === (category === undefined ? 2 : 3)) {
+        yield { type: 'finish', reason: { kind: 'stop' } }
+        return
+      }
+      const args = JSON.stringify(requests.length === 1 ? { operation } : { operation: 'spatial-findings', run_id: runId })
+      const id = brandString<ToolCallId>(`spatial-${requests.length}`)
+      yield { type: 'block-start', index: 0, blockType: 'tool-call' }
+      yield { type: 'tool-call-delta', index: 0, id, name, argumentsDelta: args }
+      yield { type: 'block-end', index: 0, block: { type: 'tool-call', id, name, arguments: args } }
+      yield { type: 'finish', reason: { kind: 'tool-calls' } }
+    }
+  }
+
+  try {
+    const scaffold = await launchWebScaffold({
+      profile: { hmr: false, packages: IAX_PACKAGES },
+      extraOverlayPath: [join(REPO_ROOT, 'packages/bundle/iax/model-protection.patch.yml'), overlay],
+    })
+    try {
+      scaffold.ctx.effect(() => scaffold.ctx.llm.registerAdapter([PROVIDER], new SpatialAdapter()))
+      const { agent } = await scaffold.ctx.agents.create({
+        sessionId, meta: { cwd: scaffold.workspaceCwd }, agentOptions: model,
+        setup: agentCtx => scaffold.ctx.agentPresets.mount(agentCtx, 'standard').then(() => undefined),
+      })
+      const settled = scaffold.whenTurnSettled()
+      agent.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'Run the prepared check for the mine design.' }] }))
+      expect(await settled).toBe(sessionId)
+      expect(requests).toHaveLength(category === undefined ? 2 : 3)
+      expect(runId).toMatch(/^[a-f0-9-]{36}$/u)
+      const expected: object[] = [{ status: 'findings', run_id: runId, [field]: conclusion }]
+      if (category !== undefined) expected.push({ status: 'findings', run_id: runId, spatial_findings: [{ category, evidence_ref: evidence }] })
+      expect(facts).toEqual(expected)
+      const logged = (await agent.session.readEvents()).flatMap(event => event.type === 'tool/result'
+        ? event.data.message.content.flatMap(block => block.type === 'text' ? [JSON.parse(block.text) as object] : []) : [])
+      expect(logged).toEqual(facts)
+      expect(JSON.stringify(requests)).not.toMatch(/IAX_PRIVATE|123\.4506/u)
+      const results = join(scaffold.workspaceCwd, '.iax', 'geometry-results')
+      expect(await readdir(results)).toEqual([runId])
+      expect(await readFile(join(results, runId!, 'report.json'), 'utf8')).toContain(LOCAL_VALUE)
+    } finally {
+      await scaffold.close()
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true })
   }
 }, 120_000)
 

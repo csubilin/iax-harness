@@ -24,6 +24,17 @@ const SURFACE_CHANGE_STATUSES: ReadonlyMap<unknown, string> = new Map([
   ['within_limits', 'complete'], ['insufficient_coverage', 'partial'], ['cut_exceeds_limit', 'findings'],
   ['fill_exceeds_limit', 'findings'], ['both_exceed_limits', 'findings'],
 ])
+const COLLISION_STATUSES: ReadonlyMap<unknown, string> = new Map([
+  ['no_issues', 'complete'], ['issues_found', 'findings'], ['undetermined', 'partial'],
+])
+const CLEARANCE_STATUSES: ReadonlyMap<unknown, string> = new Map([
+  ['meets_clearance', 'complete'], ['conflict', 'findings'], ['critical', 'findings'], ['undetermined', 'partial'],
+])
+const SPATIAL_CATEGORIES = new Set<unknown>([
+  'coincident', 'contains', 'edge_contact', 'face_contact', 'near', 'penetration', 'point_contact', 'undetermined',
+  'conflict_interval', 'possible_interval',
+])
+const EVIDENCE_ID = /^[\da-f]{32}$/u
 const LOCAL_COMPUTE_TOOLS = new Set(['iax_drawing_query', 'iax_geometry_run', 'iam_algorithm_search', 'iam_algorithm_describe'])
 const ALGORITHM_RESULT_LIMITS: ReadonlyMap<string, number> = new Map([
   ['iam_algorithm_search', 1536],
@@ -52,6 +63,20 @@ function isId(value: unknown): value is string {
   return typeof value === 'string' && ID.test(value)
 }
 
+function spatialFindingsAllowed(value: unknown, status: unknown): boolean {
+  if (!Array.isArray(value) || value.length > SPATIAL_CATEGORIES.size) return false
+  if (status === 'complete' && value.length !== 0) return false
+  if (status === 'findings' && value.length === 0) return false
+  const categories = new Set<unknown>()
+  for (const row of value) {
+    const item = record(row)
+    if (item === undefined || Object.keys(item).length !== 2 || !SPATIAL_CATEGORIES.has(item.category)
+      || categories.has(item.category) || typeof item.evidence_ref !== 'string' || !EVIDENCE_ID.test(item.evidence_ref)) return false
+    categories.add(item.category)
+  }
+  return true
+}
+
 function resultAllowed(name: string, text: string): boolean {
   if (Buffer.byteLength(text) > 2048) return false
   let value: Record<string, unknown> | undefined
@@ -64,6 +89,23 @@ function resultAllowed(name: string, text: string): boolean {
   if (value === undefined) return false
   const keys = Object.keys(value)
   if (name === 'iax_geometry_run') {
+    if ('resource_check' in value) {
+      return keys.length === 3 && isId(value.run_id)
+        && ((value.status === 'complete' && value.resource_check === 'meets_minimum_tonnage')
+          || (value.status === 'findings' && value.resource_check === 'below_minimum_tonnage'))
+    }
+    if ('collision_check' in value) {
+      const status = COLLISION_STATUSES.get(value.collision_check)
+      return status !== undefined && status === value.status && isId(value.run_id) && keys.length === 3
+    }
+    if ('clearance_check' in value) {
+      const status = CLEARANCE_STATUSES.get(value.clearance_check)
+      return status !== undefined && status === value.status && isId(value.run_id) && keys.length === 3
+    }
+    if ('spatial_findings' in value) {
+      return (value.status === 'complete' || value.status === 'findings' || value.status === 'partial')
+        && isId(value.run_id) && keys.length === 3 && spatialFindingsAllowed(value.spatial_findings, value.status)
+    }
     if ('surface_change' in value) {
       const status = SURFACE_CHANGE_STATUSES.get(value.surface_change)
       return status !== undefined && status === value.status && isId(value.run_id)
@@ -279,10 +321,10 @@ export function applyModelProtection(
     throw new HarnessError('Set positive integer limits for protected turn requests and input tokens.', 'IAX_MODEL_CONTEXT_CONFIG_INVALID')
   }
   const sessions = new Set<string>()
-  const turns = new Map<string, { requests: number; inputTokens: number; geometryCalls: number }>()
+  const turns = new Map<string, { requests: number; inputTokens: number; localComputeCalls: number }>()
   const reservations = new WeakMap<GenerateOptions, { turn: NonNullable<ReturnType<typeof turns.get>>; estimated: number }>()
   ctx.on('session/event', (session, event) => {
-    if (event.type === 'turn/start') turns.set(session.id, { requests: 0, inputTokens: 0, geometryCalls: 0 })
+    if (event.type === 'turn/start') turns.set(session.id, { requests: 0, inputTokens: 0, localComputeCalls: 0 })
     if (event.type === 'turn/end') turns.delete(session.id)
   })
   ctx.effect(() => ctx.systemPrompt.section({
@@ -351,8 +393,8 @@ export function applyModelProtection(
       if (ALLOWED.has(exec.name)) {
         const turn = turns.get(exec.agent.id)
         if (turn === undefined || !LOCAL_COMPUTE_TOOLS.has(exec.name)) return undefined
-        if (turn.geometryCalls < turnLimits.requests) {
-          turn.geometryCalls++
+        if (turn.localComputeCalls < turnLimits.requests) {
+          turn.localComputeCalls++
           return undefined
         }
         return { reason: 'This task reached its local geometry query budget.', info: { name: 'HarnessError', code: 'IAX_MODEL_DATA_BLOCKED' } }

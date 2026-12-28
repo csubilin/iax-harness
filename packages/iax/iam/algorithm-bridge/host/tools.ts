@@ -131,13 +131,39 @@ interface GeometryJobResult {
   run_id?: string
   issues?: string[]
   surface_change?: 'within_limits' | 'cut_exceeds_limit' | 'fill_exceeds_limit' | 'both_exceed_limits' | 'insufficient_coverage'
+  collision_check?: 'no_issues' | 'issues_found' | 'undetermined'
+  clearance_check?: 'meets_clearance' | 'conflict' | 'critical' | 'undetermined'
+  resource_check?: 'meets_minimum_tonnage' | 'below_minimum_tonnage'
+  spatial_findings?: SpatialFinding[]
+}
+
+interface SpatialFinding {
+  category: string
+  evidence_ref: string
+}
+
+interface SpatialRun {
+  workspace: string
+  status: 'complete' | 'findings' | 'partial'
+  findings: SpatialFinding[]
 }
 
 /** Prepared operations accepted by the local command and model tool. */
-export const GEOMETRY_JOB_OPERATIONS = ['contour-reconstruction', 'mesh-check', 'surface-change-check'] as const
+export const GEOMETRY_JOB_OPERATIONS = [
+  'contour-reconstruction', 'mesh-check', 'surface-change-check', 'spatial-collision-check', 'spatial-clearance-check',
+  'regional-resource-check',
+] as const
 type GeometryJobOperation = typeof GEOMETRY_JOB_OPERATIONS[number]
 const geometryJobOperations = new Set<unknown>(GEOMETRY_JOB_OPERATIONS)
 const MESH_ISSUES = new Set(['inspection_failed', 'non_manifold', 'empty_mesh', 'degenerate_triangles'])
+const COLLISION_CATEGORIES = new Set([
+  'coincident', 'contains', 'edge_contact', 'face_contact', 'near', 'penetration', 'point_contact', 'undetermined',
+])
+const CLEARANCE_CATEGORIES = new Set(['conflict_interval', 'possible_interval'])
+const SPATIAL_FINDINGS = 'spatial-findings'
+const SPATIAL_HISTORY_LIMIT = 8
+const RUN_ID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/u
+const EVIDENCE_ID = /^[\da-f]{32}$/u
 
 /**
  * Check an operation selected by a caller against the prepared job names.
@@ -155,6 +181,36 @@ function surfaceChangeDecision(status: string, value: unknown): GeometryJobResul
   return undefined
 }
 
+function collisionDecision(status: string, value: unknown): GeometryJobResult['collision_check'] {
+  if (status === 'complete' && value === 'no_issues') return value
+  if (status === 'findings' && value === 'issues_found') return value
+  if (status === 'partial' && value === 'undetermined') return value
+  return undefined
+}
+
+function clearanceDecision(status: string, value: unknown): GeometryJobResult['clearance_check'] {
+  if (status === 'complete' && value === 'meets_clearance') return value
+  if (status === 'findings' && (value === 'critical' || value === 'conflict')) return value
+  if (status === 'partial' && value === 'undetermined') return value
+  return undefined
+}
+
+function spatialFindings(value: unknown, categories: ReadonlySet<string>): SpatialFinding[] | undefined {
+  if (!Array.isArray(value) || value.length > categories.size) return undefined
+  const findings: SpatialFinding[] = []
+  const seen = new Set<string>()
+  for (const entry of value) {
+    const report = asRecord(entry)
+    const category = report?.category
+    const evidence = report?.evidence_ref
+    if (typeof category !== 'string' || !categories.has(category) || seen.has(category)
+      || typeof evidence !== 'string' || !EVIDENCE_ID.test(evidence)) return undefined
+    seen.add(category)
+    findings.push({ category, evidence_ref: evidence })
+  }
+  return findings
+}
+
 /**
  * One local job runner for model calls and direct user commands.
  * @param config - Bridge deployment configuration.
@@ -163,16 +219,28 @@ function surfaceChangeDecision(status: string, value: unknown): GeometryJobResul
  * @returns A runner that returns the status, opaque run ID and approved findings.
  */
 export function createGeometryJobRunner(config: BridgePluginConfig, probe: WorkspaceProbe, protectedModel?: () => boolean) {
-  return async (operation: unknown, exec: ToolExec): Promise<GeometryJobResult> => {
-    if (!isGeometryJobOperation(operation)) return { status: 'needs_input' }
-    const runId = randomUUID()
+  const spatialRuns = new WeakMap<object, Map<string, SpatialRun>>()
+  return async (operation: unknown, exec: ToolExec, priorRunId?: unknown): Promise<GeometryJobResult> => {
+    if (operation !== SPATIAL_FINDINGS && (!isGeometryJobOperation(operation) || priorRunId !== undefined)) {
+      return { status: 'needs_input' }
+    }
     try {
       const workspace = (await probe(exec)) ?? (protectedModel?.() === true ? undefined : config.workspace)
       if (workspace === undefined) return { status: 'unavailable' }
       exec.signal.throwIfAborted()
+      const owner = exec.agent !== null && typeof exec.agent === 'object' ? exec.agent : undefined
+      if (operation === SPATIAL_FINDINGS) {
+        if (typeof priorRunId !== 'string' || !RUN_ID.test(priorRunId) || owner === undefined) return { status: 'needs_input' }
+        const run = spatialRuns.get(owner)?.get(priorRunId)
+        if (run === undefined || run.workspace !== realpathSync(workspace)) return { status: 'unavailable' }
+        return { status: run.status, run_id: priorRunId, spatial_findings: run.findings }
+      }
+      const collision = operation === 'spatial-collision-check'
+      const spatialWorkspace = collision || operation === 'spatial-clearance-check' ? realpathSync(workspace) : undefined
+      const runId = randomUUID()
       const { providers: _providers, userImplementations: _implementations, ...localConfig } = config
       const result = await callBridge('geometry-job', [
-        '--operation', operation, '--workspace', workspace, '--run-id', runId,
+        '--operation', operation, '--workspace', spatialWorkspace ?? workspace, '--run-id', runId,
       ], {
         ...localConfig, allowUnsafeExecution: false, signal: exec.signal,
         timeoutMs: (config.timeoutSeconds ?? 3600) * 1000,
@@ -180,10 +248,40 @@ export function createGeometryJobRunner(config: BridgePluginConfig, probe: Works
       exec.signal.throwIfAborted()
       const status = result.value?.status
       if (status === 'complete' || status === 'findings' || status === 'partial' || status === 'needs_input' || status === 'failed') {
+        if (spatialWorkspace !== undefined && status !== 'needs_input' && status !== 'failed') {
+          const collisionCheck = collision ? collisionDecision(status, result.value?.collision_check) : undefined
+          const clearanceCheck = collision ? undefined : clearanceDecision(status, result.value?.clearance_check)
+          const findings = spatialFindings(result.value?.spatial_findings, collision ? COLLISION_CATEGORIES : CLEARANCE_CATEGORIES)
+          if ((collisionCheck === undefined && clearanceCheck === undefined) || findings === undefined) return { status: 'unavailable' }
+          if ((status === 'complete' && findings.length !== 0) || (status === 'findings' && findings.length === 0)) {
+            return { status: 'unavailable' }
+          }
+          if (owner !== undefined) {
+            const runs = spatialRuns.get(owner) ?? new Map<string, SpatialRun>()
+            runs.set(runId, { workspace: spatialWorkspace, status, findings })
+            if (runs.size > SPATIAL_HISTORY_LIMIT) {
+              const oldest = runs.keys().next()
+              if (!oldest.done) runs.delete(oldest.value)
+            }
+            spatialRuns.set(owner, runs)
+          }
+          return {
+            status, run_id: runId,
+            ...(collisionCheck === undefined ? { clearance_check: clearanceCheck } : { collision_check: collisionCheck }),
+          }
+        }
         if (operation === 'surface-change-check' && status !== 'needs_input' && status !== 'failed') {
           const decision = surfaceChangeDecision(status, result.value?.surface_change)
           if (decision === undefined) return { status: 'unavailable' }
           return { status, run_id: runId, surface_change: decision }
+        }
+        if (operation === 'regional-resource-check' && status !== 'needs_input' && status !== 'failed') {
+          const decision = result.value?.resource_check
+          if ((status === 'complete' && decision === 'meets_minimum_tonnage')
+              || (status === 'findings' && decision === 'below_minimum_tonnage')) {
+            return { status, run_id: runId, resource_check: decision }
+          }
+          return { status: 'unavailable' }
         }
         const rawIssues = result.value?.issues
         const issues = operation === 'mesh-check' && Array.isArray(rawIssues)
@@ -207,14 +305,23 @@ export function createGeometryJobRunner(config: BridgePluginConfig, probe: Works
 export function geometryJobTool(runJob: ReturnType<typeof createGeometryJobRunner>): RawToolDefinition {
   return {
     name: 'iax_geometry_run',
-    description: 'Run a user-prepared local mesh check, contour reconstruction, or surface-change check. Surface change screens sampled cut and fill against local limits and reports insufficient coverage. Results include status and a local run reference. If input is needed, ask the user to prepare the local job.',
+    description: 'Run a prepared local mesh or contour job, check cut and fill using the prepared surface method, check spatial collisions or continuous clearance, or compare regional or remaining resource tonnage with the locally approved minimum at a prepared grade cutoff. Use spatial-findings with the spatial check run_id to retrieve issue categories and local evidence references. If input is needed, ask the user to prepare the local job.',
     parameters: {
       type: 'object', additionalProperties: false,
-      properties: { operation: { type: 'string', enum: GEOMETRY_JOB_OPERATIONS } },
+      properties: {
+        operation: { type: 'string', enum: [...GEOMETRY_JOB_OPERATIONS, SPATIAL_FINDINGS] },
+        run_id: { type: 'string', description: 'Run reference required for spatial-findings only.' },
+      },
       required: ['operation'],
     },
     output: { schema: objectSchema, render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
-    execute: (args, exec) => runJob((args as { operation?: unknown } | null)?.operation, exec),
+    execute: async (args, exec) => {
+      const request = asRecord(args)
+      if (request === undefined || Object.keys(request).some(key => key !== 'operation' && key !== 'run_id')) {
+        return { status: 'needs_input' }
+      }
+      return runJob(request.operation, exec, request.run_id)
+    },
   }
 }
 
