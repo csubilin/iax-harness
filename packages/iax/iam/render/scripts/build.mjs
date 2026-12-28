@@ -65,7 +65,6 @@ const HOST_MODULES = [
   'host/render-document-tool.ts',
   'host/headless-render-process.ts',
   'host/headless-renderer-path.ts',
-  'host/ppm-to-png.ts',
 ]
 
 function buildHost() {

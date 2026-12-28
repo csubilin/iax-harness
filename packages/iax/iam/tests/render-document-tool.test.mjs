@@ -11,9 +11,8 @@ const {
   'render-document-tool': { planHeadlessRenderArguments },
   'headless-render-process': { readSupportedRendererOptions },
   'headless-renderer-path': { resolveHeadlessRendererExecutablePath },
-  'ppm-to-png': { convertP6PpmToPng },
 } = await loadToolHost('render', [
-  'render-document-tool', 'headless-render-process', 'headless-renderer-path', 'ppm-to-png',
+  'render-document-tool', 'headless-render-process', 'headless-renderer-path',
 ])
 
 function toolDefinition(config = {}) {
@@ -86,7 +85,8 @@ test('a real executable whose --help lacks --view has view skipped, not passed',
   // The options test executable is a real process that answers --help with its
   // own usage and knows nothing about the renderer's flags: exactly the old
   // build this rule exists for, without having to keep one around.
-  const optionsTestExecutablePath = join(repoRoot, 'build', 'exe', 'win-native', 'IamHeadlessOptionsTest.exe')
+  const platformRoot = process.env.IAX_PLATFORM_ROOT ?? repoRoot
+  const optionsTestExecutablePath = join(platformRoot, 'build', 'exe', 'win-native', 'IaxHeadlessOptionsTest.exe')
   if (!existsSync(optionsTestExecutablePath)) {
     t.skip('the options test executable has not been built')
     return
@@ -151,24 +151,6 @@ test('the render argument plan follows the framing precedence', () => {
   assert.deepEqual(section.commandArguments.slice(-2), ['--view', 'section:0'])
 })
 
-test('the PPM encoder converts a complete frame and refuses a truncated one', () => {
-  const pixels = Buffer.from([
-    255, 0, 0, 0, 255, 0,
-    0, 0, 255, 255, 255, 255,
-  ])
-  const ppm = Buffer.concat([Buffer.from('P6\n2 2\n255\n', 'ascii'), pixels])
-  const converted = convertP6PpmToPng(ppm)
-  assert.equal(converted.width, 2)
-  assert.equal(converted.height, 2)
-  assert.deepEqual(converted.pngBytes.subarray(0, 8), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
-
-  assert.throws(
-    () => convertP6PpmToPng(ppm.subarray(0, ppm.length - 5)),
-    /truncated/,
-    'a short frame is never decoded as a success',
-  )
-})
-
 test('a wrong IAM_NATIVE_HEADLESS_TOOL is an error naming that path', () => {
   const saved = process.env.IAM_NATIVE_HEADLESS_TOOL
   const wrong = join(repoRoot, 'no-such-dir', 'NoSuchRenderer.exe')
@@ -217,7 +199,7 @@ async function realRenderer() {
 
 test('a real render writes the requested PNG, deterministically', async (t) => {
   const tool = await realRenderer()
-  const document = join(repoRoot, 'mining-test-output', 'alpha.iamh')
+  const document = process.env.IAX_MINING_FIXTURE ?? join(repoRoot, 'mining-test-output', 'alpha.iamh')
   if (tool === undefined || !existsSync(document)) {
     t.skip('no renderer or fixture in this checkout')
     return
@@ -248,6 +230,7 @@ test('a real render writes the requested PNG, deterministically', async (t) => {
       'the same request produces the same PNG')
     assert.match(one.command, /IamNativeHeadlessMining/)
     assert.match(one.command, /--out/)
+    assert.ok(one.command.includes(first), 'the replay command writes the requested PNG')
 
     const supported = await readSupportedRendererOptions(tool, 20000)
     if (supported.has('--view')) {
@@ -283,7 +266,7 @@ test('a real render writes the requested PNG, deterministically', async (t) => {
 
 test('the tool works with no config at all', async (t) => {
   const tool = await realRenderer()
-  const document = join(repoRoot, 'mining-test-output', 'alpha.iamh')
+  const document = process.env.IAX_MINING_FIXTURE ?? join(repoRoot, 'mining-test-output', 'alpha.iamh')
   if (tool === undefined || !existsSync(document)) {
     t.skip('no renderer or fixture in this checkout')
     return

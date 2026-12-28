@@ -69,7 +69,7 @@ export interface Config {
   programTimeoutMs?: number | undefined
   /** Deadline for runner termination, in milliseconds. */
   programTerminationMs?: number | undefined
-  /** Require a discovery task before shared analysis tools execute. Defaults to true. */
+  /** Route model analysis through task discovery. Set false for compatibility profiles; defaults to true. */
   requireTaskGrant?: boolean | undefined
 }
 
@@ -169,44 +169,31 @@ export function apply(ctx: Context, config: Config = {}): void {
     }
     yield ctx.tools.register(geometryMeasureTool(providers))
     yield ctx.tools.register(programRunTool(ctx, runner))
-    const agentRunTools = new Map<object, () => void>()
-    let globalRunDisposer: (() => void) | undefined
-    const runToolRef: { current?: ToolDefinition } = {}
-    const ensureRunTool = (exec: ToolRunContext): void => {
-      const runTool = runToolRef.current
-      if (runTool === undefined) return
-      const agent = exec.agent as { ctx?: { tools?: { register?: (tool: ToolDefinition) => unknown } } } | undefined
-      const tools = agent?.ctx?.tools
-      if (agent !== undefined && tools !== undefined && typeof tools.register === 'function') {
-        if (agentRunTools.has(agent)) return
-        try {
-          const dispose = tools.register(runTool)
-          agentRunTools.set(agent, typeof dispose === 'function' ? dispose as () => void : () => {})
-          return
-        } catch {
-          return
-        }
-      }
-      if (globalRunDisposer === undefined) {
-        const dispose = ctx.tools.register(runTool)
-        globalRunDisposer = typeof dispose === 'function' ? dispose as () => void : () => {}
-      }
+    const agentRunTools = new Map<ToolRunContext['agent'], () => void>()
+    const ensureRunTool = ({ agent }: ToolRunContext): void => {
+      if (agentRunTools.has(agent)) return
+      const tools = agent === undefined ? ctx.tools : agent.ctx.tools
+      agentRunTools.set(agent, tools.register(executionTool))
     }
     const [discoverTool, executionTool, guard] = analysisTools(ctx, runner, providers, ensureRunTool, {
       requireTaskGrant: config.requireTaskGrant !== false,
     })
-    runToolRef.current = executionTool
     yield ctx.tools.register(discoverTool)
-    const guardRegistry = ctx.tools as unknown as { guard?: (check: typeof guard) => (() => void) | undefined }
-    if (typeof guardRegistry.guard === 'function') {
-      const disposeGuard = guardRegistry.guard(guard)
-      if (typeof disposeGuard === 'function') yield disposeGuard
-    }
+    yield ctx.tools.guard(guard)
+    yield ctx.on('agent/disposed', ({ agent }) => {
+      agentRunTools.get(agent)?.()
+      agentRunTools.delete(agent)
+    })
+    yield ctx.on('session/event', (session, event) => {
+      if (event.type !== 'turn/end') return
+      const agent = ctx.get('agents')?.get(session.id)
+      if (agent === undefined || agent.session !== session) return
+      agentRunTools.get(agent)?.()
+      agentRunTools.delete(agent)
+    })
     yield () => {
       for (const dispose of agentRunTools.values()) dispose()
       agentRunTools.clear()
-      globalRunDisposer?.()
-      globalRunDisposer = undefined
     }
     yield ctx.provide('iaxAlgorithms', registry)
   })

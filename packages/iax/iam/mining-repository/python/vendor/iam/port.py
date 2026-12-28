@@ -299,6 +299,22 @@ class Port:
             rows, count, ctypes.byref(required)), "reading block leaf volumes")
         return list(rows[:required.value])
 
+    def block_model_analysis(self, request, other=None):
+        """Return native leaf-cell metrics and findings, optionally comparing another Port.
+
+        The request uses model and column IDs as documented by iamBlockModelAnalysisJson.
+        """
+        if not hasattr(self._lib, "iamBlockModelAnalysisJson"):
+            raise IamError(_abi.UNSUPPORTED, "Block model analysis requires an updated IamC library.")
+        output = c_void_p()
+        self._library.call("iamBlockModelAnalysisJson", self._project,
+                           other._project if other is not None else None,
+                           json.dumps(request, allow_nan=False).encode("utf-8"), ctypes.byref(output))
+        try:
+            return json.loads(ctypes.string_at(output))
+        finally:
+            self._lib.iamBlockModelAnalysisFreeJson(output)
+
     def regular_subblock_range(self, model_id, offset, count):
         """Regular subblock parent and integer bounds in active leaf row order."""
         if isinstance(offset, bool) or not isinstance(offset, int) or not 0 <= offset < 2**64:

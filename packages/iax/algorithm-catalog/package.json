@@ -18,12 +18,13 @@
     "lib/index.js",
     "lib/types",
     "python/bridge.py",
+    "python/bubblewrap_runner.py",
     "python/program.py"
   ],
   "scripts": {
     "build": "tsc -b && tsdown --config tsdown.config.ts --no-clean -d lib lib/types/index.js",
     "prepack": "pnpm run build",
-    "test": "node --test tests/algorithm-catalog.test.mjs"
+    "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
     "@deepseek-ai/dsh-brand": "workspace:*",

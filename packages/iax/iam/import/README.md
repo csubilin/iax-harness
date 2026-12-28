@@ -2,6 +2,8 @@
 
 One Harness plugin bundle exposes native mining and drawing import, mining and drawing export, and native report PDF/DOCX export to agents, PTC scripts and headless runs.
 
+`iam_drawing_stats` calls `IaxDrawingQuery --stats` or `--diff` and returns the native drawing summary. Use a build that supports both options.
+
 | Tool | Reads | Writes |
 |---|---|---|
 | `import_mine` | Dimine, DataMine, MicroMine, Surpac, MineSight and 3DMine | `.iam`, `.iamh`, or `.iaxp` for the Dimine drawing part |

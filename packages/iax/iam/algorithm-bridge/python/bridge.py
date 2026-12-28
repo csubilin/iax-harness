@@ -3057,9 +3057,6 @@ def verb_result_query(options):
 # P1 analysis: block models, drillholes and section/corridor summaries.
 # --------------------------------------------------------------------------
 
-BLOCK_MODEL_MAX_CELLS = 2_500_000
-BLOCK_MODEL_SPATIAL_MAX_CELLS = 200_000
-MAX_BLOCK_GROUPS = 50
 MAX_DRILL_COMPOSITES = 5000
 
 
@@ -3109,71 +3106,23 @@ def _field_unit(field):
     return _clip(str(unit), 40) if isinstance(unit, str) and unit else ""
 
 
-def _cell_condition_matches(value, operation, expected):
-    if operation == "eq":
-        return _scalar_equal(value, expected)
-    if operation == "ne":
-        return not _scalar_equal(value, expected)
-    if operation == "contains":
-        if value is None or expected is None:
-            return False
-        return str(expected).casefold() in str(value).casefold()
-    if value is None:
-        return False
-    try:
-        left = float(value)
-        right = float(expected)
-    except (TypeError, ValueError):
-        left = str(value).casefold()
-        right = str(expected).casefold()
-    if operation == "gt":
-        return left > right
-    if operation == "gte":
-        return left >= right
-    if operation == "lt":
-        return left < right
-    if operation == "lte":
-        return left <= right
-    return False
-
-
 def _block_model_columns(view, model_id):
-    result = []
-    seen = set()
-    for column_id, field_id, element_id, geometry_id in view.attribute_columns():
-        if geometry_id == model_id or element_id == model_id:
-            if column_id not in seen:
-                seen.add(column_id)
-                result.append((column_id, field_id))
-                continue
-        try:
-            if element_id and model_id.split("-dimine-")[0] in column_id:
-                if column_id not in seen:
-                    seen.add(column_id)
-                    result.append((column_id, field_id))
-        except Exception:
-            pass
-    return result
+    return [(column_id, field_id)
+            for column_id, field_id, _element_id, geometry_id in view.attribute_columns()
+            if geometry_id == model_id and view.port.attribute_info(column_id).location in (view.a.LOCATION_CELL, view.a.LOCATION_SUBBLOCK)]
 
 
-def _read_leaf_volumes(port, model_id, cell_count):
-    values = []
-    offset = 0
-    while offset < cell_count:
-        page = port.block_leaf_volumes(model_id, offset, min(4096, cell_count - offset))
-        if not page:
-            break
-        values.extend(float(value) for value in page)
-        offset += len(page)
-    return values
-
-
-def _read_column_values(view, column_id):
-    try:
-        values = view.port.attribute_values(column_id)
-    except Exception:
-        return []
-    return list(values) if isinstance(values, (list, tuple)) else []
+def _block_analysis_response(analysis):
+    metrics = {key: _round(value) if isinstance(value, float) else value
+               for key, value in analysis["metrics"].items()}
+    findings = []
+    for item in analysis["findings"]:
+        row = {key: _round(value) if isinstance(value, float) and key != "group" else value
+               for key, value in item.items() if value is not None}
+        if isinstance(row.get("group"), str):
+            row["group"] = _clip(row["group"], 120)
+        findings.append(row)
+    return metrics, findings
 
 
 def _block_model_field_columns(view, model_id):
@@ -3203,15 +3152,6 @@ def _block_model_aggregate(view, workspace, args):
     if model_id not in available:
         return {"ok": False, "refused": "no block model with id %r; available: %s"
                 % (model_id, ", ".join(available) or "none")}
-    try:
-        cell_count = int(view.port.block_model_cell_count(model_id))
-    except Exception as error:
-        return {"ok": False, "refused": "reading block model cells failed: %s" % error}
-    if cell_count <= 0:
-        return {"ok": False, "refused": "block model %r has no active cells" % model_id}
-    if cell_count > BLOCK_MODEL_MAX_CELLS:
-        return {"ok": False, "refused": "block model has %d cells, above the %d cell analysis limit"
-                % (cell_count, BLOCK_MODEL_MAX_CELLS)}
     columns, field_columns, fields = _block_model_field_columns(view, model_id)
     if not field_columns:
         return {"ok": False, "refused": "block model %r exposes no attribute columns" % model_id}
@@ -3219,9 +3159,6 @@ def _block_model_aggregate(view, workspace, args):
         bbox, sphere = _spatial_filters(args)
     except ValueError as error:
         return {"ok": False, "refused": str(error)}
-    if (bbox is not None or sphere is not None) and cell_count > BLOCK_MODEL_SPATIAL_MAX_CELLS:
-        return {"ok": False, "refused": "spatial cell filtering is limited to %d cells; this model has %d"
-                % (BLOCK_MODEL_SPATIAL_MAX_CELLS, cell_count)}
 
     try:
         group_field = None
@@ -3322,177 +3259,31 @@ def _block_model_aggregate(view, workspace, args):
             return {"ok": False, "refused": "filter value must be a scalar"}
         filter_specs.append((field_columns[str(field.get("id"))][0], operation, expected))
 
-    volumes = _read_leaf_volumes(view.port, model_id, cell_count)
-    if len(volumes) != cell_count:
-        return {"ok": False, "refused": "block model leaf volume count (%d) does not match cell count (%d)"
-                % (len(volumes), cell_count)}
-    mask = bytearray(b"\x01") * cell_count
-    for column_id, operation, expected in filter_specs:
-        values = _read_column_values(view, column_id)
-        for index in range(cell_count):
-            if not mask[index]:
-                continue
-            value = values[index] if index < len(values) else None
-            if not _cell_condition_matches(value, operation, expected):
-                mask[index] = 0
-    if bbox is not None or sphere is not None:
-        for index in range(cell_count):
-            if not mask[index]:
-                continue
-            try:
-                center = view.port.block_cell_center(model_id, index, True)
-            except Exception as error:
-                return {"ok": False, "refused": "reading cell center failed: %s" % error}
-            x, y, z = float(center[0]), float(center[1]), float(center[2])
-            if bbox is not None and not (bbox[0] <= x <= bbox[3] and bbox[1] <= y <= bbox[4]
-                                         and bbox[2] <= z <= bbox[5]):
-                mask[index] = 0
-                continue
-            if sphere is not None:
-                cx, cy, cz = sphere[0]
-                dx, dy, dz = x - cx, y - cy, z - cz
-                if dx * dx + dy * dy + dz * dz > sphere[1] * sphere[1]:
-                    mask[index] = 0
-
-    group_labels = []
-    group_ids = {}
-    cell_group = [-1] * cell_count
-    group_values = None
+    request = {
+        "model_id": model_id,
+        "fields": [{"column": field_columns[str(field.get("id"))][0], "name": _field_display(field)}
+                   for field in aggregate_fields],
+        "filters": [{"column": column, "op": op, "value": value} for column, op, value in filter_specs],
+        "top_k": top_k,
+        "histogram_bins": histogram_bins,
+    }
     if group_field is not None:
-        group_values = _read_column_values(view, field_columns[str(group_field.get("id"))][0])
-    for index in range(cell_count):
-        if not mask[index]:
-            continue
-        raw = group_values[index] if group_values is not None and index < len(group_values) else None
-        if group_values is None:
-            slot_key = "all"
-            label = "all"
-        elif raw is None:
-            slot_key = "null"
-            label = "null"
-        elif isinstance(raw, (str, int, float, bool)):
-            slot_key = repr(raw)
-            label = _clip(raw, 120) if isinstance(raw, str) else raw
-        else:
-            slot_key = repr(raw)
-            label = _clip(str(raw), 120)
-        if slot_key not in group_ids:
-            if len(group_labels) >= MAX_BLOCK_GROUPS:
-                return {"ok": False, "refused": "group_by produced more than %d groups; add filters or choose a lower-cardinality field"
-                        % MAX_BLOCK_GROUPS}
-            group_ids[slot_key] = len(group_labels)
-            group_labels.append(label)
-        cell_group[index] = group_ids[slot_key]
-    group_count = len(group_labels)
-    matched_cells = sum(1 for value in mask if value)
-    group_cell_counts = [0] * group_count
-    group_volumes = [0.0] * group_count
-    total_volume = 0.0
-    for index in range(cell_count):
-        group_index = cell_group[index]
-        if group_index < 0:
-            continue
-        group_cell_counts[group_index] += 1
-        group_volumes[group_index] += volumes[index]
-        total_volume += volumes[index]
-
-    records = []
-    for field in aggregate_fields:
-        field_id = str(field.get("id"))
-        column_id = field_columns[field_id][0]
-        values = _read_column_values(view, column_id)
-        buckets = [[] for _ in range(group_count)]
-        sums = [0.0] * group_count
-        squares = [0.0] * group_count
-        weighted_sums = [0.0] * group_count
-        weighted_volumes = [0.0] * group_count
-        nulls = [0] * group_count
-        for index in range(cell_count):
-            group_index = cell_group[index]
-            if group_index < 0:
-                continue
-            value = values[index] if index < len(values) else None
-            if value is None:
-                nulls[group_index] += 1
-                continue
-            if isinstance(value, bool) or not isinstance(value, (int, float)):
-                continue
-            number = float(value)
-            if not math.isfinite(number):
-                continue
-            buckets[group_index].append(number)
-            sums[group_index] += number
-            squares[group_index] += number * number
-            weighted_sums[group_index] += volumes[index] * number
-            weighted_volumes[group_index] += volumes[index]
-        field_name = _field_display(field)
-        for group_index, group_label in enumerate(group_labels):
-            numbers = buckets[group_index]
-            numbers.sort()
-            count = len(numbers)
-            record = {
-                "group": group_label,
-                "field": field_name,
-                "cells": group_cell_counts[group_index],
-                "volume": _round(group_volumes[group_index]),
-                "numeric_count": count,
-                "null_count": nulls[group_index],
-            }
-            if count > 0:
-                mean = sums[group_index] / count
-                record.update({
-                    "mean": _round(mean),
-                    "weighted_mean": _round(weighted_sums[group_index] / weighted_volumes[group_index])
-                    if weighted_volumes[group_index] > 0 else None,
-                    "min": _round(numbers[0]),
-                    "max": _round(numbers[-1]),
-                    "stddev": _round(math.sqrt(max(0.0, squares[group_index] / count - mean * mean))),
-                    "p05": _round(_quantile(numbers, 0.05)),
-                    "p50": _round(_quantile(numbers, 0.50)),
-                    "p95": _round(_quantile(numbers, 0.95)),
-                })
-            if density is not None:
-                record["tonnage"] = _round(group_volumes[group_index] * density)
-                record["metal"] = _round(weighted_sums[group_index] * density) if count > 0 else None
-            records.append({key: value for key, value in record.items() if value is not None})
-            if histogram_bins > 0 and count > 0:
-                low, high = numbers[0], numbers[-1]
-                if low == high:
-                    records.append({"kind": "histogram", "group": group_label, "field": field_name,
-                                    "low": _round(low), "high": _round(high), "count": count})
-                else:
-                    width = (high - low) / histogram_bins
-                    counts = [0] * histogram_bins
-                    for number in numbers:
-                        slot = int((number - low) / width)
-                        slot = histogram_bins - 1 if slot >= histogram_bins else max(0, slot)
-                        counts[slot] += 1
-                    for slot, amount in enumerate(counts):
-                        records.append({
-                            "kind": "histogram", "group": group_label, "field": field_name,
-                            "low": _round(low + width * slot),
-                            "high": _round(low + width * (slot + 1)),
-                            "count": amount,
-                        })
-        if top_k > 0 and str(top_field.get("id")) == field_id:
-            scored = []
-            for index in range(cell_count):
-                if cell_group[index] < 0:
-                    continue
-                value = values[index] if index < len(values) else None
-                if isinstance(value, bool) or not isinstance(value, (int, float)):
-                    continue
-                if math.isfinite(float(value)):
-                    scored.append((float(value), index))
-            scored.sort(key=lambda item: (-item[0], item[1]))
-            for value, index in scored[:top_k]:
-                group_index = cell_group[index]
-                records.append({
-                    "kind": "top_cell", "cell_index": index, "field": field_name,
-                    "value": _round(value), "volume": _round(volumes[index]),
-                    "group": group_labels[group_index],
-                })
-    all_findings = records
+        request["group_column"] = field_columns[str(group_field.get("id"))][0]
+    if density is not None:
+        request["density"] = density
+    if top_field is not None:
+        request["top_column"] = field_columns[str(top_field.get("id"))][0]
+    if bbox is not None:
+        request["bbox"] = bbox
+    if sphere is not None:
+        request["sphere"] = {"center": sphere[0], "radius": sphere[1]}
+    try:
+        analysis = view.port.block_model_analysis(request)
+    except view.iam.IamError as error:
+        return {"ok": False, "refused": str(error)}
+    metrics, all_findings = _block_analysis_response(analysis)
+    cell_count, matched_cells, group_count = metrics["cells"], metrics["matched_cells"], metrics["groups"]
+    total_volume = analysis["metrics"]["volume"]
     total_records = len(all_findings)
     findings = all_findings[offset:offset + limit][:CORPUS_ITEMS_MAX]
     warnings = []
@@ -3501,15 +3292,6 @@ def _block_model_aggregate(view, workspace, args):
                         % (CORPUS_ITEMS_MAX, total_records))
     if matched_cells == 0:
         warnings.append("No block model cells matched the filters.")
-    metrics = {
-        "cells": cell_count,
-        "matched_cells": matched_cells,
-        "groups": group_count,
-        "fields": len(aggregate_fields),
-        "volume": _round(total_volume),
-    }
-    if density is not None:
-        metrics["tonnage"] = _round(total_volume * density)
     if offset + len(findings) < total_records:
         metrics["next_offset"] = offset + len(findings)
     field_units = {}
@@ -3559,18 +3341,6 @@ def _block_model_aggregate(view, workspace, args):
     return {"ok": True, "corpus": corpus}
 
 
-def _block_model_layout(resource):
-    if not isinstance(resource, dict):
-        return None
-    keys = ("origin", "block_size", "count_x", "count_y", "count_z", "u_axis", "v_axis", "w_axis",
-            "u_cell_sizes", "v_cell_sizes", "w_cell_sizes")
-    value = {}
-    for key in keys:
-        if key in resource:
-            value[key] = resource[key]
-    return json.dumps(value, sort_keys=True, ensure_ascii=False)
-
-
 def _block_model_diff(view, workspace, args):
     model_id = args.get("block_model")
     other_path = args.get("other_project")
@@ -3593,25 +3363,8 @@ def _block_model_diff(view, workspace, args):
                 available = list(other_view.ids("block_model"))
                 return {"ok": False, "refused": "no block model with id %r in the second project; available: %s"
                         % (model_id, ", ".join(available) or "none")}
-            layout_a = _block_model_layout(view.port.resource(view.a.RESOURCE_BLOCK_MODEL, model_id))
-            layout_b = _block_model_layout(other_view.port.resource(view.a.RESOURCE_BLOCK_MODEL, model_id))
-            if layout_a != layout_b:
-                return {"ok": False, "refused": "the two block model layouts differ; diff requires aligned cells"}
-            cell_count = int(view.port.block_model_cell_count(model_id))
-            other_cells = int(other_view.port.block_model_cell_count(model_id))
-            if cell_count != other_cells:
-                return {"ok": False, "refused": "block model cell counts differ (%d vs %d)" % (cell_count, other_cells)}
-            if cell_count <= 0:
-                return {"ok": False, "refused": "block model has no active cells"}
-            if cell_count > BLOCK_MODEL_MAX_CELLS:
-                return {"ok": False, "refused": "block model has %d cells, above the %d cell analysis limit"
-                        % (cell_count, BLOCK_MODEL_MAX_CELLS)}
             _, mapping_a, fields_a = _block_model_field_columns(view, model_id)
             _, mapping_b, fields_b = _block_model_field_columns(other_view, model_id)
-            volumes_a = _read_leaf_volumes(view.port, model_id, cell_count)
-            volumes_b = _read_leaf_volumes(other_view.port, model_id, cell_count)
-            if len(volumes_a) != cell_count or len(volumes_b) != cell_count:
-                return {"ok": False, "refused": "leaf volume counts do not match cell count"}
             targets = args.get("fields")
             pairs = []
             warnings = []
@@ -3645,71 +3398,19 @@ def _block_model_diff(view, workspace, args):
                     pairs.append((field_a, field_b))
             if not pairs:
                 return {"ok": False, "refused": "no common numeric fields to compare"}
-            changed_any = bytearray(cell_count)
-            records = []
-            for field_a, field_b in pairs:
-                values_a = _read_column_values(view, mapping_a[str(field_a.get("id"))][0])
-                values_b = _read_column_values(other_view, mapping_b[str(field_b.get("id"))][0])
-                pairs_count = 0
-                changed = 0
-                missing_a = 0
-                missing_b = 0
-                delta_sum = 0.0
-                delta_min = None
-                delta_max = None
-                weighted_sum = 0.0
-                weighted_volume = 0.0
-                for index in range(cell_count):
-                    value_a = values_a[index] if index < len(values_a) else None
-                    value_b = values_b[index] if index < len(values_b) else None
-                    valid_a = isinstance(value_a, (int, float)) and not isinstance(value_a, bool)
-                    valid_b = isinstance(value_b, (int, float)) and not isinstance(value_b, bool)
-                    if not valid_a and not valid_b:
-                        continue
-                    if not valid_a:
-                        missing_a += 1
-                        continue
-                    if not valid_b:
-                        missing_b += 1
-                        continue
-                    number_a, number_b = float(value_a), float(value_b)
-                    if not (math.isfinite(number_a) and math.isfinite(number_b)):
-                        continue
-                    pairs_count += 1
-                    delta = number_b - number_a
-                    delta_sum += delta
-                    weighted_sum += volumes_b[index] * delta
-                    weighted_volume += volumes_b[index]
-                    delta_min = delta if delta_min is None else min(delta_min, delta)
-                    delta_max = delta if delta_max is None else max(delta_max, delta)
-                    if abs(delta) > tolerance:
-                        changed += 1
-                        changed_any[index] = 1
-                record = {
-                    "kind": "field_diff",
-                    "field": _field_display(field_a),
-                    "cells_compared": pairs_count,
-                    "changed": changed,
-                    "missing_in_first": missing_a,
-                    "missing_in_second": missing_b,
-                    "mean_delta": _round(delta_sum / pairs_count) if pairs_count else None,
-                    "weighted_mean_delta": _round(weighted_sum / weighted_volume) if weighted_volume > 0 else None,
-                    "min_delta": _round(delta_min),
-                    "max_delta": _round(delta_max),
-                }
-                records.append({key: value for key, value in record.items() if value is not None})
-            volume_current = sum(volumes_a)
-            volume_other = sum(volumes_b)
-            changed_cells = sum(1 for value in changed_any if value)
-            metrics = {
-                "cells_current": cell_count,
-                "cells_other": other_cells,
-                "changed_cells": changed_cells,
-                "fields_compared": len(pairs),
-                "volume_current": _round(volume_current),
-                "volume_other": _round(volume_other),
-                "volume_delta": _round(volume_other - volume_current),
+            request = {
+                "model_id": model_id,
+                "tolerance": tolerance,
+                "fields": [{"column": mapping_a[str(field_a.get("id"))][0],
+                            "other_column": mapping_b[str(field_b.get("id"))][0],
+                            "name": _field_display(field_a)} for field_a, field_b in pairs],
             }
+            try:
+                analysis = view.port.block_model_analysis(request, other=other_port)
+            except view.iam.IamError as error:
+                return {"ok": False, "refused": str(error)}
+            metrics, records = _block_analysis_response(analysis)
+            cell_count, changed_cells = metrics["cells_current"], metrics["changed_cells"]
             context = _project_envelope(
                 view.port, view.iam, "iam_block_model_query",
                 parameters={"mode": "diff", "block_model": _clip(model_id, 120),
@@ -3757,7 +3458,7 @@ def verb_block_model_query(options):
         with _open_project(options.project) as port:
             view = _ProjectView(port, __import__("iam"))
             extras = [args.get("other_project")] if isinstance(args.get("other_project"), str) else []
-            key = _cache_key(options.project, port, "block-model-query", args, extras)
+            key = _cache_key(options.project, port, "block-model-query-native", args, extras)
             cached = _cache_read(options.workspace, key)
             if cached is not None:
                 return cached

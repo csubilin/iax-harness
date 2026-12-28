@@ -1,7 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, fstatSync, mkdtempSync, openSync, readSync, renameSync, rmSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { convertP6PpmToPng, type EncodedPngFrame } from './ppm-to-png.js'
 
 /** How much of each stream is kept. The renderer prints two lines at most. */
 const RENDERER_LOG_TAIL_LENGTH_LIMIT = 16384
@@ -13,7 +12,7 @@ export interface HeadlessFrameRenderOptions {
   commandArguments: readonly string[]
   /** Where the PNG should be written. */
   pngOutputPath: string
-  /** Expected frame size, used to validate the PPM. */
+  /** Expected frame size, used to check the returned dimensions. */
   expectedWidth: number
   expectedHeight: number
   timeoutMs: number
@@ -21,7 +20,7 @@ export interface HeadlessFrameRenderOptions {
 }
 
 export interface HeadlessFrameRenderOutcome {
-  /** A frame was produced, converted and written. */
+  /** A frame was produced and published. */
   ok: boolean
   pngOutputPath: string
   width: number
@@ -32,10 +31,9 @@ export interface HeadlessFrameRenderOutcome {
   timedOut: boolean
   /** The caller cancelled the render. */
   cancelled: boolean
-  /** The temporary PPM that was rendered, and the command line that produced it. */
-  scratchPpmPath: string
+  /** Command line that reproduces the PNG. */
   replayCommandLine: string
-  /** Something the caller should read: a nonzero exit after a good frame, a short PPM. */
+  /** Something the caller should read: a nonzero exit after a good frame, an invalid frame. */
   note?: string
   stdout: string
   stderr: string
@@ -132,17 +130,23 @@ export async function readSupportedRendererOptions(executablePath: string, timeo
   return supportedOptions
 }
 
-/**
- * The PPM path the returned COMMAND names: beside the PNG, with the PNG's
- * extension replaced.
- *
- * The render itself writes into a scratch directory (see renderHeadlessFrameToPng), because a
- * random path cannot be mistaken for a pre-existing file.  The command cannot
- * use that path -- it is gone by the time the caller reads the result -- so it
- * names this stable one, and running it produces the same pixels.
- */
-export function replayPpmPath(pngOutputPath: string): string {
-  return pngOutputPath.replace(/\.png$/i, '') + '.ppm'
+function readPngFrame(path: string): { width: number; height: number; byteCount: number } {
+  const handle = openSync(path, 'r')
+  try {
+    const header = Buffer.alloc(24)
+    const footer = Buffer.alloc(12)
+    const byteCount = fstatSync(handle).size
+    if (byteCount < 57 || readSync(handle, header, 0, header.length, 0) !== header.length ||
+        header.readBigUInt64BE(0) !== 0x89504e470d0a1a0an ||
+        header.readUInt32BE(8) !== 13 || header.toString('ascii', 12, 16) !== 'IHDR' ||
+        readSync(handle, footer, 0, footer.length, byteCount - footer.length) !== footer.length ||
+        footer.readUInt32BE(0) !== 0 || footer.toString('ascii', 4, 8) !== 'IEND' ||
+        footer.readUInt32BE(8) !== 0xae426082)
+      throw new Error('expected PNG output from IAX HeadlessRun')
+    return { width: header.readUInt32BE(16), height: header.readUInt32BE(20), byteCount }
+  } finally {
+    closeSync(handle)
+  }
 }
 
 function quoteCommandArgument(value: string): string {
@@ -165,13 +169,9 @@ export function formatRendererCommandLine(executablePath: string, commandArgumen
 }
 
 /**
- * Render one frame: write a PPM in a scratch directory beside the target,
- * convert it, and remove the directory.
- *
- * The scratch path is random, so a failed render can never be mistaken for a
- * pre-existing file, and two renders to different PNGs cannot collide.  The
- * COMMAND the caller gets back names the stable `<out>.ppm` path instead: that
- * is what makes it reproducible, and running it produces the same pixels.
+ * Run the native renderer, then publish its complete PNG from a private directory.
+ * @param options - Rendering arguments, dimensions and destination.
+ * @returns Frame dimensions, diagnostics and the command that reproduces the PNG.
  */
 export async function renderHeadlessFrameToPng(options: HeadlessFrameRenderOptions): Promise<HeadlessFrameRenderOutcome> {
   let scratchDirectory: string
@@ -182,10 +182,10 @@ export async function renderHeadlessFrameToPng(options: HeadlessFrameRenderOptio
       `cannot create a work directory beside ${options.pngOutputPath}: ${(error as Error).message}`,
     )
   }
-  const scratchPpmPath = join(scratchDirectory, 'frame.ppm')
-  const captureArguments = [...options.commandArguments, '--out', scratchPpmPath]
+  const scratchPngPath = join(scratchDirectory, 'frame.png')
+  const captureArguments = [...options.commandArguments, '--out', scratchPngPath]
   const replayCommandLine = formatRendererCommandLine(
-    options.executablePath, [...options.commandArguments, '--out', replayPpmPath(options.pngOutputPath)],
+    options.executablePath, [...options.commandArguments, '--out', options.pngOutputPath],
   )
 
   const stdoutTail = new RendererLogTail()
@@ -234,7 +234,6 @@ export async function renderHeadlessFrameToPng(options: HeadlessFrameRenderOptio
           signal,
           timedOut,
           cancelled,
-          scratchPpmPath,
           replayCommandLine,
           stdout: stdoutTail.text,
           stderr: stderrTail.text,
@@ -243,14 +242,13 @@ export async function renderHeadlessFrameToPng(options: HeadlessFrameRenderOptio
           resolve({ ...processOutcome, ok: false, pngByteCount: 0, note: 'the render was cancelled' })
           return
         }
-        if (!existsSync(scratchPpmPath)) {
+        if (!existsSync(scratchPngPath)) {
           resolve({ ...processOutcome, ok: false, pngByteCount: 0, note: 'the renderer wrote no frame' })
           return
         }
-        const ppmBytes = readFileSync(scratchPpmPath)
-        let encodedFrame: EncodedPngFrame
+        let frame: ReturnType<typeof readPngFrame>
         try {
-          encodedFrame = convertP6PpmToPng(ppmBytes)
+          frame = readPngFrame(scratchPngPath)
         } catch (error) {
           resolve({
             ...processOutcome,
@@ -261,17 +259,17 @@ export async function renderHeadlessFrameToPng(options: HeadlessFrameRenderOptio
           return
         }
         try {
-          writeFileSync(options.pngOutputPath, encodedFrame.pngBytes)
+          renameSync(scratchPngPath, options.pngOutputPath)
         } catch (error) {
-          reject(new Error(`cannot write ${options.pngOutputPath}: ${(error as Error).message}`))
+          reject(new Error(`cannot publish ${options.pngOutputPath}: ${(error as Error).message}`))
           return
         }
         const notes: string[] = []
         if (!capturesLogs) notes.push('the renderer log could not be captured (piped stdio was refused)')
         if (timedOut) notes.push('the renderer timed out after writing the frame')
-        if (encodedFrame.width !== options.expectedWidth || encodedFrame.height !== options.expectedHeight) {
+        if (frame.width !== options.expectedWidth || frame.height !== options.expectedHeight) {
           notes.push(
-            `frame is ${encodedFrame.width}x${encodedFrame.height}, asked for ${options.expectedWidth}x${options.expectedHeight}`,
+            `frame is ${frame.width}x${frame.height}, asked for ${options.expectedWidth}x${options.expectedHeight}`,
           )
         }
         if (exitCode !== 0) {
@@ -283,9 +281,9 @@ export async function renderHeadlessFrameToPng(options: HeadlessFrameRenderOptio
         resolve({
           ...processOutcome,
           ok: true,
-          width: encodedFrame.width,
-          height: encodedFrame.height,
-          pngByteCount: encodedFrame.pngBytes.length,
+          width: frame.width,
+          height: frame.height,
+          pngByteCount: frame.byteCount,
           note: notes.length > 0 ? notes.join('; ') : undefined,
         })
       } finally {

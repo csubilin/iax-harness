@@ -22,9 +22,8 @@ iam_render_document(document, out?, width?, height?, view?, fitElements?,
                     fitBbox?, overlay?, imgui?, camera?, timeoutSeconds?)
 ```
 
-* runs `IamNativeHeadlessMining --width W --height H … document --out <scratch>/frame.ppm`
-* converts the `P6` PPM to PNG in-process (a 1600x1000 PPM is 4.8 MB; the PNG is a
-  few hundred KB) and deletes the scratch directory
+* runs `IamNativeHeadlessMining --width W --height H … document --out <scratch>/frame.png`
+* validates the native PNG header and publishes the frame from the scratch directory
 * returns the PNG path, its size, the command line that produced it, and any
   option that had to be skipped
 
@@ -47,11 +46,7 @@ it, and says so in `note`. That is a workaround for a defect in the tool, not a
 licence to ignore failures: a missing or truncated frame is an error, and the
 message carries the command line and the renderer's stderr tail.
 
-**The command is reproducible.** The render itself writes into a scratch
-directory beside the PNG, so a failed render can never be mistaken for a
-pre-existing file. The `command` field names `<out>.ppm` beside the PNG instead
-of that scratch path, so it can be pasted into a shell and produces the same
-frame. The scratch directory is removed after conversion.
+The `command` field names the requested PNG and can be run again to reproduce the frame. Use a renderer build with PNG output support.
 
 ## Where the renderer is found
 

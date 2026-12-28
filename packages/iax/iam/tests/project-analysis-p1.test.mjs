@@ -13,7 +13,7 @@ const available = spawnSync(python, ['-V'], { encoding: 'utf8' }).status === 0
 const skip = !available && `no Python interpreter (${python})`
 const bridge = join(pluginRoot, 'algorithm-bridge', 'python', 'bridge.py')
 
-test('block models, drillholes and P1 measurements stay corpus-first', { skip }, () => {
+test('drillholes and P1 measurements stay corpus-first', { skip }, () => {
   const workspace = mkdtemp('p1-project-analysis-')
   const script = [
     'import importlib.util, json, os, sys, types',
@@ -30,9 +30,6 @@ test('block models, drillholes and P1 measurements stay corpus-first', { skip },
     'SURFACE_VERTICES = [(0, 0, 10), (10, 0, 10), (10, 10, 10), (0, 10, 10)]',
     'SURFACE_TRIANGLES = [(0, 1, 2), (0, 2, 3)]',
     'FIELDS = {',
-    '    "grade": {"id": "grade", "name": "Grade", "unit": "%", "value_type": "float32", "numeric": True},',
-    '    "rock": {"id": "rock", "name": "Rock", "unit": "", "value_type": "text", "numeric": False},',
-    '    "level": {"id": "level", "name": "Level", "unit": "", "value_type": "integer", "numeric": True},',
     '    "interval.from": {"id": "interval.from", "name": "From", "unit": "m", "value_type": "number", "numeric": True},',
     '    "interval.to": {"id": "interval.to", "name": "To", "unit": "m", "value_type": "number", "numeric": True},',
     '    "interval.kind": {"id": "interval.kind", "name": "Kind", "unit": "1", "value_type": "integer", "numeric": True},',
@@ -58,7 +55,6 @@ test('block models, drillholes and P1 measurements stay corpus-first', { skip },
     '            abi.ELEMENT_SURFACE: ["s1"],',
     '            abi.ELEMENT_POLYLINE_3D: ["p1", "p2", "h1.trace", "h2.trace"],',
     '            abi.ELEMENT_LINE_SET: ["h1.samples", "h1.litho", "h2.samples"],',
-    '            abi.ELEMENT_BLOCK_MODEL: ["bm1"],',
     '            abi.ELEMENT_FIELD: list(FIELDS),',
     '            abi.ELEMENT_ATTRIBUTE: [row[0] for row in self.columns()],',
     '        }.get(element_type, [])',
@@ -68,7 +64,6 @@ test('block models, drillholes and P1 measurements stay corpus-first', { skip },
     '        if element_type == abi.ELEMENT_SURFACE: return ["Surface 1"]',
     '        if element_type == abi.ELEMENT_POLYLINE_3D: return ["Poly 1", "Poly 2", "H1 trace", "H2 trace"]',
     '        if element_type == abi.ELEMENT_LINE_SET: return ["H1 samples", "H1 litho", "H2 samples"]',
-    '        if element_type == abi.ELEMENT_BLOCK_MODEL: return ["Orebody"]',
     '        return [""] * len(self.ids(element_type))',
     '    def element_name(self, element_id):',
     '        return {"f1": "Road A", "f2": "Road B", "drill.H1": "H1", "drill.H2": "H2"}.get(element_id, element_id)',
@@ -87,11 +82,6 @@ test('block models, drillholes and P1 measurements stay corpus-first', { skip },
     '        if element_type == abi.ELEMENT_SURFACE: return SURFACE_VERTICES',
     '        return []',
     '    def resource(self, resource_type, resource_id):',
-    '        if resource_type == abi.RESOURCE_BLOCK_MODEL:',
-    '            return {"origin": {"x": 0, "y": 0, "z": 0}, "block_size": {"x": 2, "y": 2, "z": 2},',
-    '                    "count_x": 1, "count_y": 1, "count_z": 1,',
-    '                    "u_axis": {"x": 1, "y": 0, "z": 0}, "v_axis": {"x": 0, "y": 1, "z": 0},',
-    '                    "w_axis": {"x": 0, "y": 0, "z": 1}}',
     '        if resource_type == abi.RESOURCE_POLYLINE_3D:',
     '            return {"id": resource_id, "closed": False}',
     '        if resource_type == abi.RESOURCE_FIELD:',
@@ -104,7 +94,6 @@ test('block models, drillholes and P1 measurements stay corpus-first', { skip },
     '        return SURFACE_TRIANGLES[offset:offset + count], len(SURFACE_TRIANGLES)',
     '    def field(self, field_id): return dict(FIELDS[field_id])',
     '    def columns(self):',
-    '        grade = [1.0, 2.0, 3.0, 4.0] if self.path != "fake-b.iam" else [1.0, 2.0, 3.5, 5.0]',
     '        return [',
     '            ("h1.samples/from", "interval.from", "drill.H1", "h1.samples", [0.0, 2.0, 4.0, 8.0, 12.0]),',
     '            ("h1.samples/to", "interval.to", "drill.H1", "h1.samples", [2.0, 4.0, 6.0, 10.0, 11.0]),',
@@ -121,9 +110,6 @@ test('block models, drillholes and P1 measurements stay corpus-first', { skip },
     '            ("h2.samples/to", "interval.to", "drill.H2", "h2.samples", [6.0, 8.0, 12.0]),',
     '            ("h2.samples/kind", "interval.kind", "drill.H2", "h2.samples", [1, 1, 1]),',
     '            ("h2.samples/tfe", "component.TFe", "drill.H2", "h2.samples", [5.0, 5.0, 5.0]),',
-    '            ("bm-grade", "grade", "bm-el", "bm1", grade),',
-    '            ("bm-rock", "rock", "bm-el", "bm1", ["ore", "waste", "ore", "ore"]),',
-    '            ("bm-level", "level", "bm-el", "bm1", [100, 200, 200, 100]),',
     '        ]',
     '    def _column_values(self):',
     '        return {row[0]: list(row[4]) for row in self.columns()}',
@@ -137,11 +123,6 @@ test('block models, drillholes and P1 measurements stay corpus-first', { skip },
     '        return list(self._column_values()[column_id])',
     '    def attribute_info(self, column_id):',
     '        return SimpleNamespace(value_count=len(self._column_values()[column_id]), location=0)',
-    '    def block_model_cell_count(self, model_id): return 4',
-    '    def block_leaf_volumes(self, model_id, offset, count):',
-    '        return [10.0, 20.0, 30.0, 40.0][offset:offset + count]',
-    '    def block_cell_center(self, model_id, index, project_coordinates=True):',
-    '        return [(1.0, 1.0, 1.0), (1.0, 1.0, 2.0), (2.0, 2.0, 3.0), (3.0, 3.0, 4.0)][index]',
     '    def drill_hole_trace_deviation(self, trace_id): return 0.0',
     '    def drill_hole_intervals_deviation(self, line_set_id): return 0.0',
     'fake_iam = types.ModuleType("iam")',
@@ -154,33 +135,11 @@ test('block models, drillholes and P1 measurements stay corpus-first', { skip },
     'spec.loader.exec_module(module)',
     'workspace = os.environ["P1_WORKSPACE"]',
     'def call(handler, **options): return handler(SimpleNamespace(**options))',
-    'def block(request, project="fake-a.iam"):',
-    '    return call(module.verb_block_model_query, project=project, workspace=workspace, arguments=json.dumps(request))',
     'def drill(request):',
     '    return call(module.verb_drillhole_query, project="fake.iam", workspace=workspace, arguments=json.dumps(request))',
     'def measure(request):',
     '    return call(module.verb_geometry_measure, project="fake.iam", workspace=workspace, arguments=json.dumps(request))',
     'output = {}',
-    'aggregate = block({"operation": "aggregate", "block_model": "bm1", "fields": ["grade"], "group_by": "level", "density": 2.5})',
-    'assert aggregate["ok"] is True, aggregate',
-    'metrics = aggregate["corpus"]["metrics"]',
-    'assert metrics["cells"] == 4 and metrics["matched_cells"] == 4 and metrics["groups"] == 2, metrics',
-    'assert metrics["volume"] == 100.0 and metrics["tonnage"] == 250.0, metrics',
-    'assert any(row.get("group") == 200 and row.get("mean") == 2.5 and row.get("cells") == 2 for row in aggregate["corpus"]["findings"])',
-    'filtered = block({"operation": "aggregate", "block_model": "bm1", "fields": ["grade"],',
-    '                  "filters": [{"field": "rock", "op": "eq", "value": "ore"}], "top_k": 1, "histogram_bins": 2})',
-    'assert filtered["ok"] is True, filtered',
-    'assert filtered["corpus"]["metrics"]["matched_cells"] == 3, filtered',
-    'assert any(row.get("kind") == "top_cell" and row.get("value") == 4.0 for row in filtered["corpus"]["findings"])',
-    'assert any(row.get("kind") == "histogram" for row in filtered["corpus"]["findings"])',
-    'spatial = block({"operation": "aggregate", "block_model": "bm1", "fields": ["grade"],',
-    '                 "bbox": [0, 0, 0, 1.5, 1.5, 1.5]})',
-    'assert spatial["ok"] is True and spatial["corpus"]["metrics"]["matched_cells"] == 1, spatial',
-    'diff = block({"operation": "diff", "block_model": "bm1", "fields": ["grade"], "other_project": "fake-b.iam"})',
-    'assert diff["ok"] is True, diff',
-    'assert diff["corpus"]["metrics"]["changed_cells"] == 2, diff',
-    'assert diff["corpus"]["findings"][0]["changed"] == 2, diff',
-    'assert diff["corpus"]["findings"][0]["weighted_mean_delta"] == 0.55, diff',
     'summary = drill({"mode": "summary"})',
     'assert summary["ok"] is True, summary',
     'assert summary["corpus"]["metrics"]["holes"] == 2, summary',
@@ -220,8 +179,6 @@ test('block models, drillholes and P1 measurements stay corpus-first', { skip },
     'assert corridor["corpus"]["metrics"]["centerline_length"] == 10.0, corridor',
     'assert corridor["corpus"]["metrics"]["min_clearance"] == 5.0, corridor',
     'assert corridor["corpus"]["metrics"]["conflict_samples"] == 0, corridor',
-    'output["aggregate"] = aggregate["corpus"]',
-    'output["diff"] = diff["corpus"]',
     'output["qa"] = qa["corpus"]',
     'output["composite"] = composite["corpus"]',
     'output["section"] = section["corpus"]',
@@ -234,8 +191,6 @@ test('block models, drillholes and P1 measurements stay corpus-first', { skip },
   })
   assert.equal(result.status, 0, result.stderr)
   const value = JSON.parse(result.stdout)
-  assert.equal(value.aggregate.source.id, 'iam_block_model_query')
-  assert.equal(value.diff.metrics.changed_cells, 2)
   assert.equal(value.qa.source.id, 'iam_drillhole_query')
   assert.equal(value.composite.metrics.above_cutoff, 1)
   assert.equal(value.section.metrics.length, 10)
@@ -244,6 +199,60 @@ test('block models, drillholes and P1 measurements stay corpus-first', { skip },
 
 
 const platformRoot = process.env.IAX_PLATFORM_ROOT ?? resolve(pluginRoot, '..', '..', '..', '..', 'IAX')
+const pythonHost = resolve(platformRoot, 'IAX/IAM/Host/Python')
+const acceptanceFixture = join(pythonHost, 'tests', 'acceptance.py')
+const iamLibrary = process.env.IAM_C_LIBRARY ?? [
+  'build/exe/win-native/IamC.dll', 'build/lib/linux-native/libIamC.so', 'build/lib/macos-native/libIamC.dylib',
+].map(path => resolve(platformRoot, path)).find(existsSync)
+
+test('the block model tool analyzes portable and store-backed revisions through IamC', {
+  skip: skip || (!iamLibrary || !existsSync(acceptanceFixture) ? 'needs the native IamC build and platform fixture' : false),
+}, () => {
+  const workspace = mkdtemp('native-block-analysis-')
+  const fixture = [
+    'from acceptance import _model_payload',
+    'from pathlib import Path',
+    'import iam, json, sys',
+    'workspace = Path(sys.argv[1])',
+    'payload = _model_payload()',
+    'with iam.new(payload) as project:',
+    '    project.save(workspace / "first.iam")',
+    '    print(json.dumps(project.block_cell_center("acceptance-blocks", 0)))',
+    'payload["attribute_columns"][1]["payload"]["float64s"][0] = 3.5',
+    'with iam.new(payload) as project: project.save(workspace / "second.iamh")',
+  ].join('\n')
+  const env = { ...process.env, IAX_PLATFORM_ROOT: platformRoot, IAM_C_LIBRARY: iamLibrary,
+    PYTHONPATH: [pythonHost, join(pythonHost, 'tests')].join(process.platform === 'win32' ? ';' : ':') }
+  const setup = spawnSync(python, ['-X', 'utf8', '-c', fixture, workspace], { encoding: 'utf8', env })
+  assert.equal(setup.status, 0, setup.stderr)
+  const model = 'acceptance-blocks'
+  function query(args, path = 'first.iam') {
+    const result = spawnSync(python, ['-X', 'utf8', bridge, 'block-model-query', '--project', join(workspace, path),
+      '--workspace', workspace, '--arguments', JSON.stringify({ block_model: model, fields: ['density'], ...args })],
+    { encoding: 'utf8', env })
+    assert.equal(result.status, 0, result.stderr)
+    const parsed = JSON.parse(result.stdout)
+    assert.equal(parsed.ok, true, result.stdout)
+    return parsed.corpus
+  }
+  const aggregate = query({ operation: 'aggregate', group_by: 'status', density: 2.5, histogram_bins: 3, top_k: 2 })
+  assert.deepEqual(aggregate.metrics, { cells: 15, fields: 1, groups: 2, matched_cells: 15, tonnage: 20, volume: 8 })
+  assert.ok(aggregate.findings.some(row => row.group === 2 && row.cells === 8 && row.volume === 1))
+  assert.deepEqual(aggregate.findings.filter(row => row.kind === 'top_cell').map(row => row.cell_index), [0, 1])
+  assert.equal(aggregate.findings.filter(row => row.kind === 'histogram').length, 2)
+  const filtered = query({ operation: 'aggregate', filters: [{ field: 'status', op: 'eq', value: 2 }] }, 'second.iamh')
+  assert.equal(filtered.metrics.matched_cells, 8)
+  assert.equal(filtered.findings[0].weighted_mean, 2.625)
+  const center = JSON.parse(setup.stdout)
+  const spatial = query({ operation: 'aggregate', bbox: [...center, ...center], sphere: { center, radius: 0 } })
+  assert.equal(spatial.metrics.matched_cells, 1)
+  assert.equal(spatial.metrics.volume, 0.125)
+  const diff = query({ operation: 'diff', other_project: join(workspace, 'second.iamh'), tolerance: 0.5 })
+  assert.equal(diff.metrics.changed_cells, 1)
+  assert.equal(diff.metrics.volume_delta, 0)
+  assert.equal(diff.findings[0].weighted_mean_delta, 0.015625)
+})
+
 const drawingQuery = [
   process.platform === 'win32' ? 'build/exe/win-native/IaxDrawingQuery.exe' : 'build/exe/linux-native/IaxDrawingQuery',
   process.platform === 'darwin' ? 'build/exe/macos-native/IaxDrawingQuery' : '',

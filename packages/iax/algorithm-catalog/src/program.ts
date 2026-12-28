@@ -1,8 +1,6 @@
 /** Run generated Python through a configured local isolation runner. @module */
 
-import { existsSync } from 'node:fs'
-import { delimiter, dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { dirname } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import { scrubbedParentEnv, type SubprocessHandle } from '@deepseek-ai/dsh-subprocess'
@@ -67,77 +65,6 @@ function runnerEnvironment(): NodeJS.ProcessEnv {
   return Object.fromEntries(Object.keys(scrubbedParentEnv()).filter(key => !allowed.has(key.toUpperCase())).map(key => [key, undefined]))
 }
 
-function workerEnvironment(workspace: string | undefined): NodeJS.ProcessEnv {
-  const env = runnerEnvironment()
-  const keep = [
-    'PATH', 'SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'TMPDIR', 'HOME', 'USERPROFILE',
-    'LANG', 'LC_ALL', 'LD_LIBRARY_PATH', 'DYLD_LIBRARY_PATH', 'IAM_ALGORITHMS_LIBRARY',
-    'IAM_C_LIBRARY', 'IAX_DRAFT_C_LIBRARY', 'IAM_DRAFT_C_LIBRARY', 'IAX_PLATFORM_ROOT',
-    'IAM_BRIDGE_PYTHON', 'IAX_PYTHON', 'PYTHON', 'IAM_SANDBOX_RUNNER', 'ELECTRON_RUN_AS_NODE',
-    'IAM_PYTHON_PACKAGE_DIR', 'IAC_PYTHON_PACKAGE_DIR', 'IAA_PYTHON_PACKAGE_DIR', 'IAX_PYTHON_PACKAGE_DIR',
-  ]
-  for (const key of keep) {
-    const value = process.env[key]
-    if (value !== undefined) env[key] = value
-  }
-  const pythonPaths: string[] = []
-  const addPath = (value: string | undefined): void => {
-    if (value === undefined || value.length === 0) return
-    if (!pythonPaths.includes(value)) pythonPaths.push(value)
-  }
-  addPath(process.env.PYTHONPATH)
-  for (const key of ['IAM_PYTHON_PACKAGE_DIR', 'IAC_PYTHON_PACKAGE_DIR', 'IAA_PYTHON_PACKAGE_DIR', 'IAX_PYTHON_PACKAGE_DIR']) {
-    addPath(process.env[key])
-  }
-  const here = dirname(fileURLToPath(import.meta.url))
-  const sibling = join(here, '..', '..', '..', '..', '..', 'IAX')
-  const platformRoot = process.env.IAX_PLATFORM_ROOT ?? (existsSync(sibling) ? sibling : undefined)
-  if (platformRoot !== undefined) {
-    const platform = process.platform === 'win32' ? 'win-native'
-      : process.platform === 'linux' ? 'linux-native'
-        : process.platform === 'darwin' ? 'macos-native' : undefined
-    if (platform !== undefined) {
-      for (const domain of ['IAM', 'IAC', 'IAA']) {
-        const candidate = join(platformRoot, 'build', 'CMakePlatforms', platform, 'IAX', domain, 'Host', 'Python')
-        if (existsSync(candidate)) addPath(candidate)
-      }
-    }
-  }
-  env.PYTHONPATH = pythonPaths.join(delimiter)
-  env.PYTHONIOENCODING = 'utf-8'
-  env.PYTHONNOUSERSITE = '1'
-  if (workspace !== undefined) env.IAX_EXECUTION_WORKSPACE = workspace
-  return env
-}
-
-function localWorkerCommand(): { launcher: string; args: string[]; env: NodeJS.ProcessEnv } | undefined {
-  const encoded = process.env.IAX_PROGRAM_RUNNER_JSON
-  let prefix: string[] = []
-  if (encoded !== undefined && encoded.length > 0) {
-    try {
-      const parsed: unknown = JSON.parse(encoded)
-      if (!Array.isArray(parsed) || parsed.length === 0 || !parsed.every(item => typeof item === 'string' && item.length > 0)) {
-        throw new HarnessError('IAX_PROGRAM_RUNNER_JSON must be a non-empty string array.', 'IAX_PROGRAM_RUNNER_INVALID')
-      }
-      prefix = parsed
-    } catch (cause) {
-      if (cause instanceof HarnessError) throw cause
-      throw new HarnessError('IAX_PROGRAM_RUNNER_JSON must be a non-empty string array.', 'IAX_PROGRAM_RUNNER_INVALID', { cause })
-    }
-  } else if (process.env.IAX_ALLOW_UNSAFE_PROGRAMS !== '1') {
-    return undefined
-  }
-  const python = process.env.IAM_BRIDGE_PYTHON ?? process.env.IAX_PYTHON ?? process.env.PYTHON
-    ?? (process.platform === 'win32' ? 'python' : 'python3')
-  const worker = fileURLToPath(new URL('../python/program.py', import.meta.url))
-  const command = [python, '-B', worker]
-  return {
-    launcher: prefix[0] ?? python,
-    args: [...prefix.slice(1), ...command],
-    env: workerEnvironment(undefined),
-  }
-}
-
 async function stopRunner(handle: SubprocessHandle, terminationMs: number): Promise<void> {
   const message = 'The isolation runner did not confirm termination. Check its local state before retrying.'
   let exited: boolean
@@ -177,49 +104,25 @@ export async function runIsolatedProgram(
     throw new ToolArgsError(['Request 1 to 32 unique scalar metric names using lowercase letters, digits, dots or underscores.'])
   }
   const subprocess = ctx.get('subprocess')
-  if (subprocess === undefined) {
+  if (runner === undefined || subprocess === undefined) {
     return { ok: false, refused: 'The isolated local Python runner is unavailable. Use a described local algorithm or ask the profile administrator to configure the runner.' }
   }
+  const project = await resolveSessionProject(exec.agent?.session.header.cwd, path)
   const workspace = exec.agent?.session.header.cwd
-  const project = await resolveSessionProject(workspace, path)
   const domain = projectDomain(project)
   if (domain === undefined) throw new ToolArgsError(['Choose an IAM, IAC, or IAA project file.'])
-  let launcher: string
-  let args: string[]
-  let env: NodeJS.ProcessEnv
-  let cwd: string
-  let timeoutMs: number
-  let terminationMs: number
-  if (runner !== undefined) {
-    ;[launcher, ...args] = runner.command
-    env = runnerEnvironment()
-    cwd = dirname(launcher)
-    timeoutMs = runner.timeoutMs
-    terminationMs = runner.terminationMs
-  } else {
-    const local = localWorkerCommand()
-    if (local === undefined) {
-      return { ok: false, refused: 'The isolated local Python runner is unavailable. Use a described local algorithm or ask the profile administrator to configure the runner.' }
-    }
-    launcher = local.launcher
-    args = local.args
-    env = local.env
-    if (workspace !== undefined) env.IAX_EXECUTION_WORKSPACE = workspace
-    cwd = workspace ?? dirname(fileURLToPath(new URL('../python/program.py', import.meta.url)))
-    timeoutMs = 60_000
-    terminationMs = 3_000
-  }
-  const deadline = AbortSignal.timeout(timeoutMs)
+  const [launcher, ...args] = runner.command
+  const deadline = AbortSignal.timeout(runner.timeoutMs)
   const signal = AbortSignal.any([exec.signal, deadline])
   let stdout: string
   try {
     const executable = await subprocess.resolveExecutable(launcher, undefined, signal)
     const handle = subprocess.spawn({
-      argv: [executable, ...args], cwd: runner === undefined ? cwd : dirname(executable), env, signal, graceMs: terminationMs,
+      argv: [executable, ...args], cwd: dirname(executable), env: runnerEnvironment(), signal, graceMs: runner.terminationMs,
       stdio: {
         stdin: {
           data: JSON.stringify({
-            schema: protocol, domain, project_path: project, code, metrics: names,
+            schema: protocol, domain, project_path: project, workspace_path: workspace, code, metrics: names,
             ...(options.allowedAlgorithms === undefined ? {} : { allowed_algorithms: options.allowedAlgorithms }),
             ...(options.allowedDirectFunctions === undefined ? {} : { allowed_direct_functions: options.allowedDirectFunctions }),
           }),
@@ -231,7 +134,7 @@ export async function runIsolatedProgram(
     try {
       outcome = await handle.done
     } finally {
-      await stopRunner(handle, terminationMs)
+      await stopRunner(handle, runner.terminationMs)
     }
     signal.throwIfAborted()
     if (outcome.exitCode !== 0 || outcome.signal !== null) {

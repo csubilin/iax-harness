@@ -96,7 +96,7 @@ def main():
                 paths.add(item)
         algorithms = _RestrictedModule(algorithms, set(allowed or ()), paths)
     elif allowed is not None:
-        algorithms = _RestrictedAlgorithms(algorithms, set(allowed))
+        algorithms = _RestrictedModule(algorithms, set(allowed), set())
 
     with redirect_stdout(sys.stderr):
         namespace = {

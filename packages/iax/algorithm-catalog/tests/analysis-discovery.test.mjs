@@ -56,6 +56,8 @@ async function setup(t, { config, subprocess, providers } = {}) {
   const tools = new Map()
   const guards = []
   const ctx = new Context()
+  let turn = 1
+  ctx.provide('agents', { turnBoundaryOf: () => ({ openTurnStartSeq: turn }) })
   ctx.provide('tools', {
     register(tool) {
       tools.set(tool.name, tool)
@@ -79,7 +81,7 @@ async function setup(t, { config, subprocess, providers } = {}) {
     await ctx.fiber.dispose()
     rmSync(root, { recursive: true, force: true })
   })
-  return { ctx, tools, guards, workspace }
+  return { ctx, tools, guards, workspace, setTurn: value => { turn = value } }
 }
 
 test('analysis discovery registers only the discovery entry and gates matched interfaces', async t => {
@@ -95,15 +97,10 @@ test('analysis discovery registers only the discovery entry and gates matched in
   const discover = tools.get('iax_analysis_discover')
   const agent = agentWithTools('agent-1', workspace)
   const exec = { signal, agent }
-  assert.match(guards[0]({
-    name: 'iax_geometry_measure',
-    arguments: { project_path: 'mine.iam', measurement: { kind: 'surface-difference' } },
-    agent,
-  }), /Use iax_analysis_discover/u)
-  assert.match(guards[0]({
-    name: 'iax_program_run', arguments: {}, agent,
-  }), /iax_analysis_run/u)
-
+  const denialCode = name => guards[0]({ name, agent })?.info?.code
+  for (const name of ['iax_geometry_measure', 'iax_program_run', 'iam_program_run', 'iac_tin_earthwork', 'iaa_measure']) {
+    assert.equal(denialCode(name), 'IAX_ANALYSIS_DISCOVERY_REQUIRED')
+  }
   const found = await discover.execute({
     goal: '需要比较现状与设计地表，取得挖填量和共同覆盖面积',
     project_path: 'mine.iam',
@@ -116,31 +113,8 @@ test('analysis discovery registers only the discovery entry and gates matched in
   assert.equal(found.matches[0].parameters.properties.project_path !== undefined, true)
   assert.equal(agent.runTools.has('iax_analysis_run'), true)
   assert.deepEqual([...tools.keys()].sort(), sharedTools)
-  assert.equal(guards[0]({
-    name: 'iam_geometry_measure', arguments: { operation: 'surface-difference' }, agent,
-  }), undefined)
-  assert.match(guards[0]({
-    name: 'iam_geometry_measure', arguments: { operation: 'distance' }, agent,
-  }), /not matched/u)
-  assert.match(guards[0]({
-    name: 'iam_program_run', arguments: {}, agent,
-  }), /iax_analysis_run/u)
-  assert.match(guards[0]({
-    name: 'iam_geometry_measure', arguments: { operation: 'surface-difference' },
-  }), /not matched/u)
-  assert.equal(guards[0]({
-    name: 'iax_geometry_measure',
-    arguments: { project_path: 'mine.iam', measurement: { kind: 'surface-difference' } },
-    agent,
-  }), undefined)
-  assert.match(guards[0]({
-    name: 'iax_geometry_measure',
-    arguments: { project_path: 'mine.iam', measurement: { kind: 'distance' } },
-    agent,
-  }), /not matched/u)
-  assert.match(guards[0]({
-    name: 'iax_program_run', arguments: {}, agent,
-  }), /iax_analysis_run/u)
+  assert.equal(denialCode('iam_geometry_measure'), 'IAX_ANALYSIS_DISCOVERY_REQUIRED')
+  assert.equal(denialCode('iax_geometry_measure'), 'IAX_ANALYSIS_DISCOVERY_REQUIRED')
 
   const run = agent.runTools.get('iax_analysis_run')
   await assert.rejects(run.execute({
@@ -153,7 +127,7 @@ test('analysis discovery registers only the discovery entry and gates matched in
   assert.match(unmatched.refused, /not matched/u)
   const foreign = await run.execute({
     task_id: found.task_id, interface: 'iam.surface-difference', arguments: { existing_id: 's1', design_id: 's2' },
-  }, { signal, agent: agentWithTools('agent-2', workspace) })
+  }, { signal, agent: agentWithTools('agent-1', workspace) })
   assert.equal(foreign.ok, false)
   assert.match(foreign.refused, /Unknown, expired/u)
 
@@ -183,6 +157,25 @@ test('analysis discovery registers only the discovery entry and gates matched in
   }, exec)
   assert.equal(iacMeasured.ok, true, JSON.stringify(iacMeasured))
   assert.equal(iac.calls.length, 1)
+})
+
+test('a discovery expires at the next turn and a matched project cannot be replaced', async t => {
+  const iam = fakeProvider()
+  const iac = fakeProvider()
+  const { tools, workspace, setTurn } = await setup(t, { providers: { iam, iac } })
+  const agent = agentWithTools('session-turns', workspace)
+  const exec = { signal, agent }
+  const discover = tools.get('iax_analysis_discover')
+  const found = await discover.execute({ goal: 'surface cut fill', project_path: 'mine.iam' }, exec)
+  const run = agent.runTools.get('iax_analysis_run')
+  const args = { task_id: found.task_id, interface: 'iam.surface-difference',
+    arguments: { existing_id: 'old', design_id: 'new' } }
+  const otherProject = await run.execute({ ...args, arguments: { ...args.arguments, project_path: 'road.iach' } }, exec)
+  assert.equal(otherProject.ok, false)
+  setTurn(2)
+  assert.equal((await run.execute(args, exec)).ok, false)
+  assert.deepEqual(iam.calls, [])
+  assert.deepEqual(iac.calls, [])
 })
 
 test('analysis discovery binds project type and supports provider capabilities', async t => {
@@ -330,6 +323,19 @@ test('analysis discovery falls back to compose docs and scoped isolated program 
   }, exec)
   assert.equal(refused.ok, false)
   assert.match(refused.refused, /not matched/u)
+  const onlyMining = await discover.execute({ goal: '布尔求交组合分析', project_type: 'iam' }, exec)
+  const otherDomain = await run.execute({
+    task_id: onlyMining.task_id, interface: 'compose',
+    arguments: { project_path: 'road.iach', code: 'metrics = {"value": 3}', metrics: ['value'] },
+  }, exec)
+  assert.equal(otherDomain.ok, false)
+  assert.equal(request, undefined)
+  const direct = await run.execute({
+    task_id: found.task_id, interface: 'geometry.boolean.intersection',
+    arguments: { project_path: 'road.iach' },
+  }, exec)
+  assert.equal(direct.ok, false)
+  assert.deepEqual(iam.calls, [])
   const ran = await run.execute({
     task_id: found.task_id,
     interface: 'compose',

@@ -8,6 +8,8 @@
  * through the same checks.
  */
 import { createHash } from 'node:crypto'
+import { realpathSync, statSync } from 'node:fs'
+import { isAbsolute, relative, resolve, sep } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import type { GenerateOptions, StreamChunk, TokenUsage } from '@deepseek-ai/dsh-llm'
 import type { PostToolDecision, ToolExecution, ToolExecutionResult, ToolGuardDenial } from '@deepseek-ai/dsh-tools'
@@ -29,6 +31,48 @@ const FILE_TOOL_PATHS: Readonly<Record<string, readonly string[]>> = {
 }
 
 const DEFAULT_FILE_MESSAGE = 'Geometry and spatial documents stay local. Use a local analysis tool for a summary instead of reading the file or directory.'
+
+const GENERAL_EXECUTION_TOOLS = new Set([
+  'bash', 'pwsh', 'run_code', 'cua_run_code', 'job_output', 'plugin_manager',
+  'terminal_open', 'terminal_send', 'terminal_read',
+])
+
+/**
+ * Deny general execution and unscoped content reads by a standard IAX Agent.
+ * @param exec - The normalized tool execution about to dispatch.
+ * @param policy - File extensions and directories reserved for local analysis.
+ * @param workingDirectory - Current local directory used by the file tools, or the original workspace if unchanged.
+ * @returns A denial for an unrestricted execution or an unverified file, otherwise undefined.
+ */
+export function guardStandardModelTool(
+  exec: Readonly<ToolExecution>, policy: GeometryFilePolicy, workingDirectory?: string,
+): ToolGuardDenial | undefined {
+  if (exec.agent === undefined) return undefined
+  const info = { name: 'HarnessError', code: MODEL_DATA_BLOCKED }
+  if (GENERAL_EXECUTION_TOOLS.has(exec.name)) {
+    return { info, reason: 'General execution is unavailable to the model in IAX. Use task discovery and local analysis for geometry.' }
+  }
+  if (exec.name === 'apply_patch') return { info, reason: 'Use write or edit on one workspace text file at a time.' }
+  if (exec.name !== 'read' && exec.name !== 'read_image' && exec.name !== 'grep' && exec.name !== 'edit') return undefined
+  const denial = { info, reason: 'Choose a regular, non-geometry file in the session workspace. Use glob to find filenames and local analysis for geometry.' }
+  const args = exec.arguments as { file_path?: unknown; path?: unknown } | null
+  const path = exec.name === 'grep' ? args?.path : args?.file_path
+  const cwd = exec.agent.session.header.cwd
+  if (typeof path !== 'string' || path.length === 0 || cwd === undefined
+    || exec.target !== undefined || geometryPathDenied(path, policy)) return denial
+  try {
+    const workspace = realpathSync(cwd)
+    const candidate = resolve(workingDirectory ?? workspace, path)
+    const file = realpathSync(candidate)
+    const within = relative(workspace, file)
+    if (file !== candidate || within === '' || within === '..' || within.startsWith(`..${sep}`) || isAbsolute(within)) return denial
+    if (!statSync(file).isFile() || geometryPathDenied(file, policy)) return denial
+  } catch (error) {
+    if (!(error instanceof Error) || !('code' in error)) throw error
+    return denial
+  }
+  return undefined
+}
 
 /** Which paths ordinary file tools must not read. */
 export interface GeometryFilePolicy {

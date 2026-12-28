@@ -55,10 +55,10 @@ P1 追加能力同样以按需工具提供：
 
 | 工具 | 做什么 |
 |---|---|
-| `iam_block_model_query` | `operation=aggregate` 按字段过滤并分组块段单元，返回单元数、体积、可选密度吨位/金属量、字段均值/分位数、可选直方图与 top-K 单元（支持 bbox/sphere 过滤单元中心）；`operation=diff` 对比两个项目修订中布局一致的块的逐单元字段差量与变化单元数。 |
+| `iam_block_model_query` | IAX 的 `IamC` 在已打开的 `.iam` 或 `.iamh` 上计算。`aggregate` 按字段和空间条件过滤叶单元，返回分组体积（m³）、可选吨位与金属量、分位数、直方图和 top-K。`diff` 比对两个修订中布局对齐的叶单元。 |
 | `iam_drillhole_query` | `mode=summary` 汇总孔/样品/岩性区间；`mode=qa` 检查重叠、间隙、非法区间、超出轨迹、重复样号、缺失品位及轨迹/区间偏差；`mode=intervals` 按孔、类型、深度、品位区间或岩性过滤；`mode=composite` 按长度加权生成综合样并支持岩性域与截止品位。 |
 | `iam_geometry_measure` 新操作 | `clearance` 汇总目标对象与候选对象的最小间距/相交/最近距离；`section-summary` 求网格或表面与平面的交线长度、闭环数与面积；`corridor-summary` 汇总中心线长度、截面面积、估算体积及可选障碍物最小净空/冲突采样比例；均在 IAM Algorithms C++ 中计算，缺失原生实现时回退到等价的本地 Python 实现。 |
-| `iam_drawing_stats`（import 插件） | 通过原生 `IaxDrawingQuery` 分页扫描 `.iaxp`，按类别/图层/图块/文字统计数量与线长/闭合面积，或按实体句柄签名对两张图纸做新增/删除/修改差异摘要；结果均为有界语料。 |
+| `iam_drawing_stats`（import 插件） | 通过 `IaxDrawingQuery --stats` 或 `--diff` 在 IAX 内统计 `.iaxp` 图元和比较签名。每张图最多分析 100,000 个实体，返回有界摘要。 |
 
 P2 追加能力：
 

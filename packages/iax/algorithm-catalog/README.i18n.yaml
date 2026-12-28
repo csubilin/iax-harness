@@ -18,11 +18,14 @@
   en: 036ecd46415cfc60
   zh: 7fc5942e566f24c3
 /iax-algorithm-catalog/use-this-package/measure-project-geometry:
-  en: fa7941b276fc591b
-  zh: 76f3b6c858f3e5b0
+  en: fb4781a5b83d6390
+  zh: aa391befb713f515
 /iax-algorithm-catalog/use-this-package/compose-local-algorithms-in-python:
-  en: 314e2d216f4db8c5
-  zh: 84944524513a0cea
+  en: 7e59d36321172e8a
+  zh: df3c5c8dbd66f18d
+/iax-algorithm-catalog/use-this-package/linux-bubblewrap-launcher:
+  en: 43d12a4555e5e811
+  zh: e1ede5ce50789669
 /iax-algorithm-catalog/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -30,8 +33,8 @@
   en: e7dd3df3dab4c60f
   zh: fce694f69faccd86
 /iax-algorithm-catalog/model-experience/tool-declaration-and-result/what-the-model-sees:
-  en: 70448dd7232cfd55
-  zh: 47fc5ab590d5852d
+  en: bd3b1f7cc8f9d2f5
+  zh: f6d3f2d77640299f
 /iax-algorithm-catalog/model-experience/tool-declaration-and-result/token-effect:
   en: a5434d2e6570f97a
   zh: b78223c9e252c5bc
@@ -39,8 +42,8 @@
   en: 72ef5061490d50f1
   zh: 58620a5ca2a3a882
 /iax-algorithm-catalog/known-limitations-and-deferred-work:
-  en: c50ceb83fb2301d2
-  zh: 6f770103cee1cbd1
+  en: 5f457ab293f3baab
+  zh: 0f8e514ac630e7d4
 /iax-algorithm-catalog/known-limitations-and-deferred-work/dev-note:
   en: eb6f3fb3f569c7bd
   zh: 2095c53b2481e744

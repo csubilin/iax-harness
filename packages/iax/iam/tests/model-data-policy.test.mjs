@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -30,6 +30,7 @@ function host({ sessions } = {}) {
       register() { return () => {} },
     },
     provide(name, value) { services[name] = value },
+    get(name) { return services[name] },
     inject(deps, fn) {
       fn(deps.includes('sessions') ? { sessions } : {})
       return () => {}
@@ -196,6 +197,35 @@ test('the ordinary IAX profile selects a policy level, prompts the model, and pu
     () => views.apply(host().ctx, { shareViewNotices: false, modelDataPolicy: 'relaxed' }),
     { code: 'IAX_MODEL_CONTEXT_CONFIG_INVALID' },
   )
+})
+
+test('standard IAX model calls cannot execute a shell or search an entire directory', () => {
+  const root = mkdtempSync(join(tmpdir(), 'iax-standard-guard-'))
+  try {
+    const workspace = join(root, 'workspace')
+    mkdirSync(workspace)
+    const file = join(workspace, 'notes.txt')
+    writeFileSync(file, 'text')
+    writeFileSync(join(root, 'notes.txt'), 'outside this session')
+    const h = host()
+    views.apply(h.ctx, { shareViewNotices: false, modelDataAudit: false })
+    const agent = { id: 'standard', session: { header: { cwd: workspace } } }
+    for (const [name, args] of [
+      ['bash', { command: 'echo unavailable' }], ['pwsh', {}], ['run_code', {}], ['job_output', {}],
+      ['terminal_open', {}], ['terminal_send', {}], ['apply_patch', {}],
+      ['grep', { pattern: 'text' }], ['grep', { pattern: 'text', path: '.' }],
+      ['read', { file_path: '../notes.txt' }], ['read_image', { file_path: 'project.iaxp' }],
+    ]) {
+      assert.equal(h.guard({ ...call(name, args), agent })?.info?.code, 'IAX_MODEL_DATA_BLOCKED', name)
+    }
+    assert.equal(h.guard({ ...call('read', { file_path: 'notes.txt' }), agent }), undefined)
+    assert.equal(h.guard({ ...call('grep', { pattern: 'text', path: file }), agent }), undefined)
+    h.services.workingDirectory = { get: () => root }
+    assert.equal(h.guard({ ...call('read', { file_path: 'notes.txt' }), agent })?.info?.code, 'IAX_MODEL_DATA_BLOCKED')
+    assert.equal(h.guard(call('bash', { command: 'echo local' })), undefined)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 })
 
 test('the default audit sink writes a hashed JSONL record under the Session workspace', async () => {

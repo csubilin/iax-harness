@@ -13,7 +13,6 @@
     "lib/render-document-tool.js",
     "lib/headless-render-process.js",
     "lib/headless-renderer-path.js",
-    "lib/ppm-to-png.js",
     "cordis.patch.yml"
   ],
   "dsh": {

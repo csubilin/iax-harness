@@ -24,6 +24,81 @@ const IAX_PACKAGES = [
   { dir: join(REPO_ROOT, 'packages/iax/iam/algorithm-bridge'), enabled: true },
 ]
 
+it.skipIf(MODE === 'record')('offers matched local analysis execution only during its discovery turn', async () => {
+  const scaffold = await launchWebScaffold({ profile: { hmr: false, packages: IAX_PACKAGES } })
+  const sessionId = brandString<SessionId>('iax-analysis-turn')
+  const model = { provider: PROVIDER, model: 'scripted' }
+  const discovery = 'iax_analysis_discover'
+  const run = 'iax_analysis_run'
+  const requests: GenerateOptions[] = []
+  const taskIds: string[] = []
+  class AnalysisAdapter extends LlmAdapter {
+    override async *stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
+      requests.push(options)
+      const index = requests.length
+      if (index === 3 || index === 4) {
+        yield { type: 'finish', reason: { kind: 'stop' } }
+        return
+      }
+      let name = discovery
+      let args = JSON.stringify({ goal: 'pipe quantities', project_path: 'site.iac' })
+      if (index === 2) {
+        const result = options.messages.findLast(message => message.role === 'tool')?.content[0]
+        if (result?.type !== 'text') throw new Error('Discovery did not return its task ID.')
+        const { task_id } = JSON.parse(result.text) as { task_id: string }
+        taskIds.push(task_id)
+        name = run
+        args = JSON.stringify({ task_id, interface: 'iac.pipe-quantities', arguments: { network_id: 'network', pipe_id: 'pipe' } })
+      }
+      const id = brandString<ToolCallId>(`iax-analysis-${index}`)
+      yield { type: 'block-start', index: 0, blockType: 'tool-call' }
+      yield { type: 'tool-call-delta', index: 0, id, name, argumentsDelta: args }
+      yield { type: 'block-end', index: 0, block: { type: 'tool-call', id, name, arguments: args } }
+      yield { type: 'finish', reason: { kind: 'tool-calls' } }
+    }
+  }
+  try {
+    scaffold.ctx.effect(() => scaffold.ctx.llm.registerAdapter([PROVIDER], new AnalysisAdapter()))
+    const catalog = scaffold.ctx.get('iaxAlgorithms') as {
+      register(domain: 'iac', provider: {
+        search(): Promise<object>
+        describe(): Promise<object>
+        run(): Promise<object>
+        measure(): Promise<object>
+      }): () => void
+    } | undefined
+    if (catalog === undefined) throw new Error('The IAX catalog is not mounted.')
+    scaffold.ctx.effect(() => catalog.register('iac', {
+      search: async () => ({ entries: [] }), describe: async () => ({}), run: async () => ({}),
+      measure: async () => ({ ok: true, corpus: { metrics: { length_m: 7 } } }),
+    }))
+    await writeFile(join(scaffold.workspaceCwd, 'site.iac'), '')
+    const handle = await scaffold.ctx.agents.create({ sessionId, meta: { cwd: scaffold.workspaceCwd }, agentOptions: model })
+    try {
+      for (const text of ['Measure the pipe.', 'Continue with a new task.']) {
+        const settled = scaffold.whenTurnSettled()
+        handle.agent.followup(createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } }))
+        expect(await settled).toBe(sessionId)
+      }
+      expect(requests).toHaveLength(4)
+      const tools = requests.map(request => request.tools?.map(tool => tool.name))
+      expect(tools[0]).toContain(discovery)
+      expect(tools[0]).not.toContain(run)
+      expect(tools[1]).toContain(run)
+      expect(tools[3]).not.toContain(run)
+      expect(taskIds[0]).toBeTypeOf('string')
+      const result = requests[2]?.messages.findLast(message => message.role === 'tool')?.content[0]
+      expect(result?.type === 'text' ? JSON.parse(result.text) : result).toMatchObject({
+        ok: true, corpus: { schema: 'iax.model-corpus/1', metrics: { length_m: 7 } },
+      })
+    } finally {
+      await handle.dispose()
+    }
+  } finally {
+    await scaffold.close()
+  }
+}, 120_000)
+
 class DemonstrationAdapter extends LlmAdapter {
   readonly requests: GenerateOptions[] = []
 
@@ -409,14 +484,26 @@ it.skipIf(MODE === 'record')('resumes a long conversation and reads a workspace 
       expect(await settled).toBe(sessionId)
       const events = await reopened.agent.session.readEvents()
       expect(requests, JSON.stringify(events.slice(-4))).toHaveLength(3)
-      expect(requests[1]?.tools?.map(tool => tool.name)).toEqual(expect.arrayContaining([
-        'read', 'iax_algorithm_search', 'iax_algorithm_describe', 'iax_algorithm_run', 'iax_geometry_measure', 'iax_program_run',
-      ]))
+      const initialTools = requests[1]?.tools?.map(tool => tool.name)
+      expect(initialTools).toEqual(expect.arrayContaining(['read', 'iax_analysis_discover']))
+      for (const name of ['iax_analysis_run', 'iax_algorithm_run', 'iax_geometry_measure', 'iax_program_run']) {
+        expect(initialTools).not.toContain(name)
+      }
       expect(requests[1]?.messages.some(message => message.content.some(block =>
         block.type === 'text' && block.text === history))).toBe(true)
       const result = requests[2]?.messages.findLast(message => message.role === 'tool')
       expect(result).not.toMatchObject({ isError: true })
       expect(JSON.stringify(result)).toContain(fileBody)
+      const shell = scaffold.ctx.tools.getAll(reopened.agent).find(tool => tool.name === 'bash' || tool.name === 'pwsh')
+      if (shell === undefined) throw new Error('The standard preset did not mount a shell tool.')
+      const denied = await scaffold.ctx.tools.execute({
+        agent: reopened.agent, signal: AbortSignal.timeout(10_000),
+        calls: [{
+          type: 'tool-call', id: brandString<ToolCallId>('iac-shell-denied'), name: shell.name,
+          arguments: JSON.stringify({ command: 'echo SHOULD_NOT_RUN', description: 'Check shell admission' }),
+        }],
+      })
+      expect(denied.results[0]?.result).toMatchObject({ isError: true, error: { info: { code: 'IAX_MODEL_DATA_BLOCKED' } } })
       const command = await scaffold.ctx.commands.execute(reopened.agent, '/iax-geometry mesh-check', [], AbortSignal.timeout(10_000))
       expect(command?.result.kind).toBe('error')
       expect(command?.result.text).toMatch(/^needs_input\./)

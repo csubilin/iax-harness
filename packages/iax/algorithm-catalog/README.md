@@ -36,13 +36,21 @@ Task-scoped analysis starts with `iax_analysis_discover`, which matches a short 
 | `pipe-quantities` | `.iac`, `.iach` | Pipe network and pipe IDs. |
 | `resource-quantities` | `.iaa`, `.iaah` | Resource kind and ID. |
 
+<a id="compose-local-algorithms-in-python"></a>
 ### Compose local algorithms in Python
 
 Use `iax_program_run` when a single catalog operation cannot answer a local analysis task. Supply Python source, one existing project in the Session workspace and the names of the numeric or boolean measurements to return. The project extension selects the domain. The program receives `project_path`, `scratch_dir` and the domain module as `algorithms`. Assign the requested scalar values to `metrics`.
 
 To enable execution, set `isolatedProgramRunner` on the `iax-algorithm-catalog` row to an argv list starting with the absolute path of a trusted local launcher. Optional `programTimeoutMs` and `programTerminationMs` set the execution and termination deadlines. The launcher must enforce a read-only mount of the selected project and access to trusted interpreter and platform files, allow writes only to private scratch storage, disable network access and own teardown of the entire Python process range. The existing IAM ACL launcher supplies write restrictions only. A profile without a configured isolation launcher refuses to run Python.
 
-The launcher reads one `iax.program-run/1` JSON object from stdin containing `schema`, `domain`, `project_path`, `code` and `metrics`. Run the packaged [Python worker](python/program.py) inside the sandbox with the selected domain bindings installed. Pass it the same object with `project_path` set to the file's sandbox path and start it in the private scratch directory. A successful launcher exits zero with exactly one JSON object on stdout containing `schema` and `metrics`. Report failure with a nonzero exit code. The tool discards child diagnostics and accepts only the requested finite numbers and booleans.
+The launcher reads one `iax.program-run/1` JSON object from stdin containing `schema`, `domain`, `project_path`, `workspace_path`, `code` and `metrics`. Run the packaged [Python worker](python/program.py) inside the sandbox with the selected domain bindings installed. Replace `project_path` with the file's sandbox path, omit `workspace_path` and start the worker in private scratch storage. A successful launcher exits zero with one JSON object on stdout containing `schema` and `metrics`. Report failure with a nonzero exit code. The tool discards child diagnostics and accepts only the requested finite numbers and booleans.
+
+<a id="linux-bubblewrap"></a>
+### Linux Bubblewrap launcher
+
+The packaged [Bubblewrap launcher](python/bubblewrap_runner.py) uses a dedicated read-only runtime root, a read-only copy of one workspace project, private scratch storage, a separate network namespace and a system-call filter that blocks socket creation. Configure `isolatedProgramRunner` as `[/usr/bin/python3, /absolute/path/to/bubblewrap_runner.py, --bwrap, /usr/bin/bwrap, --runtime-root, /absolute/path/to/iax-runtime]`. Use an unprivileged account, a Bubblewrap build that supports `--disable-userns` and a Linux host with libseccomp and user namespaces enabled. The runtime root must contain `/usr/bin/python3`, its system libraries, the required IAM, IAC or IAA binding installed on Python's standard import path, and empty `dev`, `proc`, `input` and `scratch` directories. Keep host mounts, sockets and credentials out of the runtime root.
+
+The launcher defaults to 256 MiB per project and 64 MiB for scratch. Set `--project-bytes` or `--scratch-bytes` to tune these limits. Project companion files stay outside the sandbox. To verify a prepared runtime with all three bindings, run `IAX_BWRAP_TEST_RUNTIME=/absolute/path/to/iax-runtime python3 -B packages/iax/algorithm-catalog/tests/bubblewrap_runner_test.py` on Linux. Windows and macOS require a separately configured launcher.
 
 <a id="model-experience"></a>
 ## Model Experience
@@ -51,7 +59,7 @@ The launcher reads one `iax.program-run/1` JSON object from stdin containing `sc
 
 #### What the model sees
 
-Task analysis starts with `iax_analysis_discover` to obtain the interfaces, parameter schemas or base-algorithm documentation matched for this task, then executes a matched interface or restricted compose program through `iax_analysis_run`. The shared `iax_algorithm_search`, `iax_algorithm_describe`, `iax_algorithm_run`, `iax_geometry_measure` and `iax_program_run` tools let all three domains use one chain; by default those execution tools are also checked against the task match once the Agent has a discovery task. Successful execution returns an `iax.model-corpus/1` summary. A missing input in an algorithm run returns questions, and a refusal gives the next safe action.
+Task analysis starts with `iax_analysis_discover` to obtain matched interfaces, parameter schemas or base-algorithm documentation. Use `iax_analysis_run` in the same turn to execute a match or compose a Python program for the selected domain. Successful execution returns an `iax.model-corpus/1` summary. By default, model calls that select the older analysis execution tools are directed to task discovery. Trusted compatibility profiles can set `requireTaskGrant: false` to accept them directly.
 
 #### Token effect
 
@@ -67,6 +75,7 @@ Tool declarations are stable across calls. Their results depend on the selected 
 - **Protected profiles.** The dedicated model-protection overlay keeps its existing restricted tool set.
 - **The Python package owns the catalog.** The bridge does not discover operations or synthesize a fallback; an unbuilt or mismatched package fails the call instead of showing a stale list.
 - **Program results.** The shared program tool returns measurements only. Scratch files are temporary. IAM run records and workflow freezing belong to the IAM runtime.
+- **Python isolation.** The launcher owns file and network confinement. The compose worker provides a catalog-guided Python binding for the matched algorithms. Its Python wrappers do not enforce operating-system permissions. The public runner does not read IAM launcher or unsafe-execution environment settings.
 - **Raw project data stays local.** Agent searches omit fixed operations marked `localOnly`, and describe or run refuses those operations by their resolved catalog entry. The handle tool also refuses `document` in agent calls. Local host callers can still use these operations.
 - **Word matching is literal.** Every whitespace-separated query word must appear in the entry text; there is no stemming, synonym table or fuzzy match.
 - **The catalog is read per call.** There is no cache, so provider or build changes are visible on the next call; the read runs in the already-started process.

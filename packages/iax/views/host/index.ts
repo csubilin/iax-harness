@@ -6,6 +6,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import type {} from '@deepseek-ai/dsh-agent'
+import type {} from '@deepseek-ai/dsh-working-directory'
 import type { PostToolDecision, ToolExecution, ToolExecutionResult } from '@deepseek-ai/dsh-tools'
 
 import {
@@ -35,7 +36,7 @@ import { drawingDomain, pdfDomain, type ViewDomain } from './domains.js'
 import { BrowserDrawingEntityQueryQueue, parseDrawingEntityQueryParameters } from './drawing-entity-query.js'
 import { protectedDrawingQuery } from './protected-drawing.ts'
 import { VIEW_LEARNING_SOURCE, ViewBusinessReferences, workspaceHasReferences } from './business-references.ts'
-import { applyModelDataPolicy, geometryFilePolicy, MODEL_DATA_BLOCKED, type ModelDataAuditEvent } from './model-data-policy.ts'
+import { applyModelDataPolicy, geometryFilePolicy, guardStandardModelTool, MODEL_DATA_BLOCKED, type ModelDataAuditEvent } from './model-data-policy.ts'
 import { corpusAllowed, MODEL_CORPUS_SCHEMA } from './model-corpus.ts'
 import { applyModelProtection } from './model-protection.ts'
 
@@ -142,7 +143,8 @@ function geometryResultGate(
     kind: 'accept',
     content: [{
       type: 'text',
-      text: exec.name === 'iax_program_run' && result.error.info?.code === 'IAX_PROGRAM_TERMINATION_UNCONFIRMED'
+      text: (exec.name === 'iax_program_run' || exec.name === 'iax_analysis_run')
+        && result.error.info?.code === 'IAX_PROGRAM_TERMINATION_UNCONFIRMED'
         ? 'The isolation runner did not confirm termination. Check its local state before retrying.'
         : 'The local geometry tool failed. Check the local operation or workspace before retrying.',
     }],
@@ -287,6 +289,8 @@ export function apply(ctx: Pick<Context, 'on' | 'effect' | 'systemPrompt' | 'too
     applyModelDataPolicy(ctx, {
       name: level, code: MODEL_DATA_BLOCKED, files: filePolicy,
       audit: auditSink, admitResult: geometryResultGate,
+      admitTool: exec => guardStandardModelTool(exec, filePolicy,
+        exec.agent === undefined ? undefined : ctx.get('workingDirectory')?.get(exec.agent.session)),
     })
     ctx.effect(() => ctx.systemPrompt.section({
       name: 'iax:data-policy',

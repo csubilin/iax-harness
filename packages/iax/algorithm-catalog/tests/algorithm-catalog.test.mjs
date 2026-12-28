@@ -178,7 +178,7 @@ test('analysis discovery dispatches by engineering type and stops using an unloa
   for (const name of ['mine.iam', 'civil.iach', 'building.iaa']) writeFileSync(join(workspace, name), '')
   const ctx = new Context()
   const tools = new Map()
-  ctx.provide('tools', { register(tool) {
+  ctx.provide('tools', { guard: () => () => {}, register(tool) {
     tools.set(tool.name, tool)
     return () => tools.delete(tool.name)
   } })
@@ -204,7 +204,7 @@ test('analysis discovery dispatches by engineering type and stops using an unloa
     const iac = mount('iac')
     const iaa = mount('iaa')
     await Promise.all([iam, iac, iaa])
-    const exec = { signal, agent: { id: 'session-1', session: { header: { cwd: workspace } } } }
+    const exec = { signal, agent: { id: 'session-1', session: { header: { cwd: workspace } }, ctx } }
     const discover = tools.get('iax_analysis_discover')
     const found = await discover.execute({
       goal: '比较现状与设计地表，取得挖填量和共同覆盖面积', project_path: 'mine.iam',
@@ -234,6 +234,13 @@ test('analysis discovery dispatches by engineering type and stops using an unloa
     }, exec)
     assert.equal(unloaded.ok, false, JSON.stringify(unloaded))
     assert.match(unloaded.refused, /No iaa algorithm bridge/u)
+    await iac.dispose()
+    await mount('iac')
+    const changed = await run.execute({
+      task_id: civil.task_id, interface: 'iac.surface-difference', arguments: { existing_id: 'a', design_id: 'b' },
+    }, exec)
+    assert.equal(changed.ok, false)
+    assert.match(changed.refused, /interface changed/u)
   } finally {
     await ctx.fiber.dispose()
     rmSync(root, { recursive: true, force: true })
@@ -249,7 +256,7 @@ test('analysis discovery measures Session objects and emits scalar facts with th
   writeFileSync(join(root, 'outside.iam'), '')
   const tools = new Map()
   const ctx = new Context()
-  ctx.provide('tools', { register(tool) {
+  ctx.provide('tools', { guard: () => () => {}, register(tool) {
     tools.set(tool.name, tool)
     return () => tools.delete(tool.name)
   } })
@@ -274,7 +281,7 @@ test('analysis discovery measures Session objects and emits scalar facts with th
         },
       }))
     }
-    const exec = { signal, agent: { id: 'agent-measure', session: { header: { cwd: workspace } } } }
+    const exec = { signal, agent: { id: 'agent-measure', session: { header: { cwd: workspace } }, ctx } }
     const discover = byName([...tools.values()], 'iax_analysis_discover')
     let run
     const discoverAndRun = async (goal, project_path, args) => {
@@ -349,7 +356,7 @@ test('compose analysis runs only granted base algorithms and routes project doma
   writeFileSync(join(root, 'outside.iam'), '')
   const ctx = new Context()
   const tools = new Map()
-  ctx.provide('tools', { register(tool) {
+  ctx.provide('tools', { guard: () => () => {}, register(tool) {
     tools.set(tool.name, tool)
     return () => tools.delete(tool.name)
   } })
@@ -374,7 +381,7 @@ test('compose analysis runs only granted base algorithms and routes project doma
   const baseFor = domain => async () => [{
     id: `${domain}.base.algorithm`, title: 'Base', summary: 'Base algorithm', doc: 'Base documentation',
   }]
-  const exec = { signal, agent: { id: 'agent-compose', session: { header: { cwd: workspace } } } }
+  const exec = { signal, agent: { id: 'agent-compose', session: { header: { cwd: workspace } }, ctx } }
   const discoverCompose = async project_path => {
     const discover = tools.get('iax_analysis_discover')
     const found = await discover.execute({ goal: '组合基础算法完成目的', project_path }, exec)
@@ -451,14 +458,14 @@ test('the isolated Python worker selects the platform module and emits only scal
   }
 })
 
-test('the shared program tool can launch the packaged local Python worker', async () => {
+test('the shared program tool ignores legacy local execution settings', async () => {
   const root = mkdtempSync(join(tmpdir(), 'iax-program-local-'))
   const workspace = join(root, 'workspace')
   mkdirSync(workspace)
   writeFileSync(join(workspace, 'site.iam'), '')
   const ctx = new Context()
   const tools = new Map()
-  ctx.provide('tools', { register(tool) {
+  ctx.provide('tools', { guard: () => () => {}, register(tool) {
     tools.set(tool.name, tool)
     return () => tools.delete(tool.name)
   } })
@@ -478,22 +485,22 @@ test('the shared program tool can launch the packaged local Python worker', asyn
     },
   })
   const previous = process.env.IAX_ALLOW_UNSAFE_PROGRAMS
+  const previousRunner = process.env.IAX_PROGRAM_RUNNER_JSON
   process.env.IAX_ALLOW_UNSAFE_PROGRAMS = '1'
+  process.env.IAX_PROGRAM_RUNNER_JSON = JSON.stringify([process.execPath])
   try {
     await ctx.plugin({ inject, apply })
-    const exec = { signal, agent: { id: 'agent-local', session: { header: { cwd: workspace } } } }
+    const exec = { signal, agent: { id: 'agent-local', session: { header: { cwd: workspace } }, ctx } }
     const result = await tools.get('iax_program_run').execute({
       project_path: 'site.iam', code: 'metrics = {"ok": True}', metrics: ['ok'],
     }, exec)
-    assert.equal(result.ok, true, JSON.stringify(result))
-    assert.deepEqual(result.corpus.metrics, { ok: true })
-    assert.ok(spec.argv.some(item => item.endsWith('program.py')), String(spec.argv))
-    assert.equal(spec.cwd, workspace)
-    assert.equal(spec.env.IAX_EXECUTION_WORKSPACE, workspace)
-    assert.equal(typeof spec.env.PYTHONPATH, 'string')
+    assert.equal(result.ok, false, JSON.stringify(result))
+    assert.equal(spec, undefined)
   } finally {
     if (previous === undefined) delete process.env.IAX_ALLOW_UNSAFE_PROGRAMS
     else process.env.IAX_ALLOW_UNSAFE_PROGRAMS = previous
+    if (previousRunner === undefined) delete process.env.IAX_PROGRAM_RUNNER_JSON
+    else process.env.IAX_PROGRAM_RUNNER_JSON = previousRunner
     await ctx.fiber.dispose()
     rmSync(root, { recursive: true, force: true })
   }
@@ -561,7 +568,7 @@ function fakePackage() {
   const packageDir = join(root, 'iac_algorithms')
   mkdirSync(packageDir, { recursive: true })
   writeFileSync(join(packageDir, '__init__.py'), [
-    'import time',
+    'import os',
     '',
     'class IacError(Exception):',
     '    status = 1',
@@ -610,8 +617,8 @@ function fakePackage() {
     '        return CivilProject(path)',
     '',
     '    def inspect(self, **arguments):',
-    "        if arguments.get('slow'):",
-    '            time.sleep(1)',
+    "        if arguments.get('exit_worker'):",
+    '            os._exit(7)',
     "        return {'route': 'handle', 'path': self._path, 'arguments': arguments}",
     '',
     '    def close(self):',
@@ -768,15 +775,15 @@ test('serve keeps a project handle alive for a later invoke', { skip: skipBridge
   }
 })
 
-test('an open handle is replayed after the process restarts', { skip: skipBridge }, async () => {
+test('an open handle is replayed after the worker exits unexpectedly', { skip: skipBridge }, async () => {
   const root = fakePackage()
-  const session = createAlgorithmSession({ domain: 'iac', python, packageDir: root, timeoutMs: 150 })
+  const session = createAlgorithmSession({ domain: 'iac', python, packageDir: root })
   try {
     const opened = await session.handle('open', { path: 'road.iac' }, signal)
     assert.equal(opened.handle, 'h1')
     await assert.rejects(
-      session.invoke('iac.sample.run', { $handle: opened.handle, slow: true }, signal),
-      /did not finish/u,
+      session.invoke('iac.sample.run', { $handle: opened.handle, exit_worker: true }, signal),
+      { code: 'ALGORITHM_BRIDGE_FAILED' },
     )
     const value = await session.invoke('iac.sample.run', { $handle: opened.handle }, signal)
     assert.equal(value.route, 'handle')

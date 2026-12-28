@@ -7,6 +7,8 @@ import type { Context } from '@deepseek-ai/cordis'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import {
   ToolArgsError,
+  ToolContextUnavailableError,
+  type ToolGuard,
   validateJsonSchemaValue,
   type JsonSchemaNode,
   type ToolDefinition,
@@ -17,8 +19,9 @@ import { runIsolatedProgram, type IsolatedProgramRunner } from './program.js'
 import { projectDomain, resolveSessionProject } from './python.js'
 import type { IaxAlgorithmDomain, IaxAlgorithmProvider } from './router.js'
 
-/** Names of the two task-scoped analysis entry points. */
+/** Tool that discovers interfaces for the current analysis task. */
 export const ANALYSIS_DISCOVER = 'iax_analysis_discover'
+/** Tool that runs an interface matched for the current analysis task. */
 export const ANALYSIS_RUN = 'iax_analysis_run'
 
 /** One direct interface a domain bridge can publish for discovery. */
@@ -165,6 +168,7 @@ const MEASUREMENT_TEMPLATES: readonly MeasurementTemplate[] = [
 interface MatchedCapability {
   interface: string
   domain: IaxAlgorithmDomain
+  provider: IaxAlgorithmProvider
   title: string
   summary: string
   keywords: readonly string[]
@@ -175,15 +179,19 @@ interface MatchedCapability {
 }
 
 interface ProjectStamp {
+  device: number
+  inode: number
   size: number
   mtimeMs: number
+  ctimeMs: number
 }
 
 const TASK_TTL_MS = 60 * 60 * 1000
 
 interface AnalysisTask {
   id: string
-  agent: string
+  agent: ToolRunContext['agent']
+  turn: number | null | undefined
   mode: 'direct' | 'compose'
   domain?: IaxAlgorithmDomain
   project?: string
@@ -197,7 +205,7 @@ function projectStamp(path: string | undefined): ProjectStamp | undefined {
   if (path === undefined) return undefined
   try {
     const info = statSync(path)
-    return { size: info.size, mtimeMs: info.mtimeMs }
+    return { device: info.dev, inode: info.ino, size: info.size, mtimeMs: info.mtimeMs, ctimeMs: info.ctimeMs }
   } catch {
     return undefined
   }
@@ -205,7 +213,8 @@ function projectStamp(path: string | undefined): ProjectStamp | undefined {
 
 function stampMatches(left: ProjectStamp | undefined, right: ProjectStamp | undefined): boolean {
   if (left === undefined || right === undefined) return left === right
-  return left.size === right.size && left.mtimeMs === right.mtimeMs
+  return left.device === right.device && left.inode === right.inode && left.size === right.size
+    && left.mtimeMs === right.mtimeMs && left.ctimeMs === right.ctimeMs
 }
 
 function record(value: unknown): Record<string, unknown> | undefined {
@@ -219,15 +228,6 @@ function text(value: unknown): string | undefined {
 
 function clip(value: string, maximum: number): string {
   return value.length <= maximum ? value : `${value.slice(0, maximum - 1)}…`
-}
-
-function agentKeyOf(agent: unknown): string {
-  const target = agent as { id?: unknown } | undefined
-  return typeof target?.id === 'string' ? target.id : ''
-}
-
-function agentKey(exec: ToolRunContext): string {
-  return agentKeyOf(exec.agent)
 }
 
 function normalizeDomain(value: unknown): IaxAlgorithmDomain | undefined {
@@ -395,11 +395,12 @@ function staticCapabilities(
       if (!domains.includes(domain)) continue
       const provider = providers.get(domain)
       const measure = provider?.measure
-      if (measure === undefined) continue
+      if (provider === undefined || measure === undefined) continue
       const interfaceId = `${domain}.${template.kind}`
       capabilities.push({
         interface: interfaceId,
         domain,
+        provider,
         title: template.title,
         summary: template.summary,
         keywords: template.keywords,
@@ -448,6 +449,7 @@ async function providerCapabilities(
       capabilities.push({
         interface: interfaceId,
         domain,
+        provider,
         title: entry.title,
         summary: entry.summary,
         keywords: entry.keywords,
@@ -473,21 +475,21 @@ function responseValue(value: unknown): Record<string, unknown> {
  * @param runner - Program runner configuration, when compose execution is enabled.
  * @param providers - Live domain providers registered by the bridges.
  * @param onTaskCreated - Callback that exposes the execution entry after the first discovery.
- * @returns Discovery and execution tool definitions.
+ * @param options - Compatibility policy for calls through older tools.
+ * @returns Discovery, execution and the guard for alternate model-facing entry points.
  */
-export interface AnalysisLegacyGuard {
-  (execution: { name: string; arguments: unknown; agent?: unknown }): string | undefined
-}
-
 export function analysisTools(
   ctx: Context,
   runner: IsolatedProgramRunner | undefined,
   providers: ReadonlyMap<IaxAlgorithmDomain, IaxAlgorithmProvider>,
   onTaskCreated: (exec: ToolRunContext) => void,
   options: { requireTaskGrant?: boolean } = {},
-): [ToolDefinition, ToolDefinition, AnalysisLegacyGuard] {
+): [ToolDefinition, ToolDefinition, ToolGuard] {
   const requireTaskGrant = options.requireTaskGrant !== false
   const tasks = new Map<string, AnalysisTask>()
+  const turnOf = (exec: ToolRunContext): number | null | undefined => exec.agent === undefined
+    ? undefined
+    : ctx.get('agents')?.turnBoundaryOf(exec.agent.session).openTurnStartSeq
   const pruneTasks = (): void => {
     const now = Date.now()
     for (const task of tasks.values()) {
@@ -500,9 +502,8 @@ export function analysisTools(
   const taskOf = (id: string, exec: ToolRunContext): AnalysisTask | undefined => {
     pruneTasks()
     const task = tasks.get(id)
-    if (task === undefined || task.agent !== agentKey(exec)) return undefined
-    if (task.project !== undefined && task.projectStamp !== undefined
-      && !stampMatches(task.projectStamp, projectStamp(task.project))) {
+    if (task === undefined || task.agent !== exec.agent || task.turn !== turnOf(exec)) return undefined
+    if (task.project !== undefined && !stampMatches(task.projectStamp, projectStamp(task.project))) {
       tasks.delete(task.id)
       return undefined
     }
@@ -527,7 +528,7 @@ export function analysisTools(
     type: 'object',
     properties: {
       task_id: { type: 'string', description: 'Task id returned by iax_analysis_discover.' },
-      interface: { type: 'string', description: 'One interface id matched by that discovery call, or compose.' },
+      interface: { type: 'string', description: 'One interface or base algorithm ID matched by discovery, or compose.' },
       arguments: { type: 'object', additionalProperties: true, description: 'Arguments for the matched interface.' },
     },
     required: ['task_id', 'interface'],
@@ -540,7 +541,7 @@ export function analysisTools(
       'First step for every local analysis task. State what needs to be calculated; the local matcher returns only the matching interface ids and their argument schemas for this task, or composable base-algorithm documentation when no direct interface exists. Execution only accepts interfaces matched by this call.',
     parameters: { ...discoverParameters },
     output: { schema: { type: 'object', additionalProperties: true }, render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
-    presentCall: args => ({ card: 'generic', title: `Discover local analysis: ${(args as { goal?: string })?.goal ?? ''}` }),
+    presentCall: args => ({ card: 'generic', title: `Discover local analysis: ${text(record(args)?.goal) ?? ''}` }),
     async execute(input, exec) {
       exec.signal.throwIfAborted()
       const violations = validateJsonSchemaValue(discoverParameters, input, 'arguments')
@@ -548,6 +549,8 @@ export function analysisTools(
       const request = input as { goal: string; project_path?: string; project_type?: string }
       const goal = request.goal.trim()
       if (goal.length === 0 || goal.length > 1000) throw new ToolArgsError(['goal must be a non-empty sentence of at most 1000 characters.'])
+      const turn = turnOf(exec)
+      if (turn === null) throw new ToolContextUnavailableError('Local analysis discovery requires an open turn.')
       let project: string | undefined
       if (request.project_path !== undefined) {
         project = await resolveSessionProject(exec.agent?.session.header.cwd, request.project_path)
@@ -586,9 +589,11 @@ export function analysisTools(
       const matches = scored.map(item => item.capability)
 
       const stamp = projectStamp(project)
+      if (project !== undefined && stamp === undefined) throw new ToolArgsError(['The selected project is no longer available.'])
       const task: AnalysisTask = {
         id: randomUUID(),
-        agent: agentKey(exec),
+        agent: exec.agent,
+        turn,
         mode: matches.length > 0 ? 'direct' : 'compose',
         ...(domain === undefined ? {} : { domain }),
         ...(project === undefined ? {} : { project }),
@@ -598,9 +603,10 @@ export function analysisTools(
         createdAt: Date.now(),
       }
       if (matches.length > 0) {
+        exec.signal.throwIfAborted()
+        onTaskCreated(exec)
         tasks.set(task.id, task)
         pruneTasks()
-        onTaskCreated(exec)
         return {
           ok: true,
           task_id: task.id,
@@ -619,9 +625,10 @@ export function analysisTools(
 
       const baseAlgorithms = await baseAlgorithmsForGoal(providers, domains, goal, exec)
       task.baseAlgorithms = baseAlgorithms
+      exec.signal.throwIfAborted()
+      onTaskCreated(exec)
       tasks.set(task.id, task)
       pruneTasks()
-      onTaskCreated(exec)
       return {
         ok: true,
         task_id: task.id,
@@ -639,10 +646,10 @@ export function analysisTools(
   const runTool: ToolDefinition = {
     name: ANALYSIS_RUN,
     description:
-      'Execute one interface matched by the current task discovery, or run a compose program restricted to the matched base algorithms. Refuses interfaces that were not matched for this task.',
+      'Execute one interface matched in this turn. If discovery returned base algorithms, use the compose interface to run local Python using those algorithms.',
     parameters: { ...runParameters },
     output: { schema: { type: 'object', additionalProperties: true }, render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
-    presentCall: args => ({ card: 'generic', title: `Run local analysis: ${(args as { interface?: string })?.interface ?? ''}` }),
+    presentCall: args => ({ card: 'generic', title: `Run local analysis: ${text(record(args)?.interface) ?? ''}` }),
     async execute(input, exec) {
       exec.signal.throwIfAborted()
       const violations = validateJsonSchemaValue(runParameters, input, 'arguments')
@@ -673,24 +680,42 @@ export function analysisTools(
           code: args.code,
           metrics: args.metrics,
         }
-        const allowedDirectFunctions = task.baseAlgorithms
+        const domain = projectDomain(project)
+        if (task.domain !== undefined && domain !== task.domain) {
+          return { ok: false, refused: 'project_path does not match this task engineering type.' }
+        }
+        const matched = task.baseAlgorithms.filter(item => item.domain === domain)
+        if (domain === undefined || !providers.has(domain) || matched.length === 0) {
+          return { ok: false, refused: 'No base algorithm matched this project type. Discover again for this project.' }
+        }
+        const allowedDirectFunctions = matched
           .map(item => typeof item.python_direct === 'string' ? item.python_direct : undefined)
           .filter((item): item is string => item !== undefined)
         return responseValue(await runIsolatedProgram(ctx, runner, body, exec, {
-          allowedAlgorithms: task.baseAlgorithms.map(item => item.id),
+          allowedAlgorithms: matched.map(item => item.id),
           allowedDirectFunctions,
         }))
       }
-      const baseAlgorithm = task.baseAlgorithms.find(item => item.id === request.interface)
-      if (baseAlgorithm !== undefined && task.mode === 'compose') {
-        const domain = (baseAlgorithm.domain as IaxAlgorithmDomain | undefined) ?? projectDomain(task.project ?? '') ?? task.domain
+      const base = task.baseAlgorithms.find(item => item.id === request.interface)
+      if (base !== undefined) {
+        const domain = normalizeDomain(base.domain)
         const provider = domain === undefined ? undefined : providers.get(domain)
-        if (provider === undefined) return { ok: false, refused: 'No domain bridge is available for this base algorithm.' }
-        return responseValue(await provider.run({ id: baseAlgorithm.id, arguments: args }, exec))
+        if (provider === undefined) return { ok: false, refused: 'This base algorithm is unavailable. Discover again for this project.' }
+        if (args.project_path !== undefined || (domain !== 'iam' && task.project !== undefined)) {
+          const project = await resolveSessionProject(exec.agent?.session.header.cwd, args.project_path ?? task.project)
+          if (projectDomain(project) !== domain || (task.project !== undefined && task.project !== project)) {
+            return { ok: false, refused: 'project_path does not match this task.' }
+          }
+          args.project_path = project
+        }
+        return responseValue(await provider.run({ id: base.id, arguments: args }, exec))
       }
       const capability = task.capabilities.get(request.interface)
       if (capability === undefined) {
         return { ok: false, refused: `Interface ${request.interface} was not matched for this task; call iax_analysis_discover again.` }
+      }
+      if (providers.get(capability.domain) !== capability.provider) {
+        return { ok: false, refused: 'The matched interface changed. Call iax_analysis_discover again.' }
       }
       const cwd = exec.agent?.session.header.cwd
       let project = task.project
@@ -700,7 +725,7 @@ export function analysisTools(
         }
         const resolved = await resolveSessionProject(cwd, args.project_path)
         if (project !== undefined && resolved !== project) return { ok: false, refused: 'project_path does not match this task.' }
-        if (task.domain !== undefined && projectDomain(resolved) !== task.domain) {
+        if (projectDomain(resolved) !== capability.domain) {
           return { ok: false, refused: 'project_path does not match this task engineering type.' }
         }
         project = resolved
@@ -720,96 +745,36 @@ export function analysisTools(
   }
 
   const legacyExecutionTools = new Set([
+    'iax_algorithm_run', 'iax_geometry_measure', 'iax_program_run',
     'iam_geometry_measure', 'iam_block_model_query', 'iam_drillhole_query', 'iam_acceptance_check',
     'iam_algorithm_run', 'iac_algorithm_run', 'iaa_algorithm_run', 'iam_program_run',
-    'iam_drawing_stats',
+    'iac_tin_earthwork', 'iac_pipe_measure', 'iaa_measure',
   ])
-  const guard: AnalysisLegacyGuard = (execution) => {
-    const agent = agentKeyOf(execution.agent)
-    const args = record(execution.arguments) ?? {}
-    if (execution.name === 'iax_geometry_measure' || execution.name === 'iax_algorithm_run'
-      || execution.name === 'iax_program_run') {
-      if (!requireTaskGrant) return undefined
-      const agentTasks = [...tasks.values()].filter(task => task.agent === agent
-        && Date.now() - task.createdAt <= TASK_TTL_MS)
-      if (execution.name === 'iax_program_run') {
-        if (agentTasks.some(task => task.mode === 'compose')) {
-          return 'Use iax_analysis_run with the compose interface so the program receives the matched base algorithms.'
-        }
-        return 'Use iax_analysis_run with the compose interface and the base algorithms matched by iax_analysis_discover.'
-      }
-      if (execution.name === 'iax_geometry_measure') {
-        const measurement = record(args.measurement)
-        const kind = measurement === undefined ? undefined : text(measurement.kind)
-        const path = text(args.project_path)
-        if (kind === undefined || path === undefined) {
-          return 'Use iax_analysis_discover first and execute only the interface it matched for this task.'
-        }
-        const interfaceId = `${projectDomain(path) ?? ''}.${kind}`
-        if (agentTasks.length === 0) {
-          return 'Use iax_analysis_discover first and execute only the interface it matched for this task.'
-        }
-        return agentTasks.some(task => task.capabilities.has(interfaceId))
-          ? undefined
-          : `Interface ${interfaceId} was not matched by iax_analysis_discover for this task.`
-      }
-      const domain = text(args.domain)
-      const id = text(args.id)
-      if (id === undefined) {
-        return 'Use iax_analysis_discover first and execute only the interface it matched for this task.'
-      }
-      if (agentTasks.length === 0) {
-        return 'Use iax_analysis_discover first and execute only the interface it matched for this task.'
-      }
-      return agentTasks.some(task => task.capabilities.has(id)
-        || (domain !== undefined && task.capabilities.has(`${domain}.${id}`))
-        || task.baseAlgorithms.some(item => item.id === id))
-        ? undefined
-        : `Interface ${id} was not matched by iax_analysis_discover for this task.`
+  const guard: ToolGuard = (execution) => {
+    if (!requireTaskGrant || execution.agent === undefined || !legacyExecutionTools.has(execution.name)) return undefined
+    return {
+      reason: 'Call iax_analysis_discover and execute its matched interface through iax_analysis_run.',
+      info: { name: 'HarnessError', code: 'IAX_ANALYSIS_DISCOVERY_REQUIRED' },
     }
-    if (!legacyExecutionTools.has(execution.name)) return undefined
-    const interfaceId = (() => {
-      if (execution.name === 'iam_geometry_measure' || execution.name === 'iax_geometry_measure') {
-        const operation = text(args.operation)
-        return operation === undefined ? undefined : `iam.${operation}`
-      }
-      if (execution.name === 'iam_block_model_query') {
-        const operation = text(args.operation)
-        return operation === 'aggregate' ? 'iam.block-model-aggregate'
-          : operation === 'diff' ? 'iam.block-model-diff' : undefined
-      }
-      if (execution.name === 'iam_drillhole_query') {
-        const mode = text(args.mode) ?? 'summary'
-        return `iam.drillhole-${mode}`
-      }
-      if (execution.name === 'iam_algorithm_run' || execution.name === 'iac_algorithm_run'
-        || execution.name === 'iaa_algorithm_run' || execution.name === 'iax_algorithm_run') {
-        return text(args.id)
-      }
-      return undefined
-    })()
-    if (execution.name === 'iam_program_run') {
-      return 'Use iax_program_run or iax_analysis_run with the compose interface and the base algorithms matched by iax_analysis_discover.'
-    }
-    if (interfaceId === undefined) {
-      return 'Use iax_analysis_discover first and execute only the interface it matched for this task.'
-    }
-    for (const task of tasks.values()) {
-      if (task.agent !== agent) continue
-      if (task.capabilities.has(interfaceId)) return undefined
-      if (task.mode === 'compose' && task.baseAlgorithms.some(item => item.id === interfaceId)) return undefined
-    }
-    return `Interface ${interfaceId} was not matched by iax_analysis_discover for this task.`
   }
   return [discoverTool, runTool, guard]
 }
 
-/** Project extensions accepted by a domain, for callers that build capability metadata. */
+/**
+ * List the project file extensions accepted by a domain.
+ * @param domain - Domain that owns the project format.
+ * @returns Lowercase extensions with their leading dots.
+ */
 export function projectTypesOf(domain: IaxAlgorithmDomain): readonly string[] {
   return DOMAIN_PROJECT_TYPES[domain]
 }
 
-/** Whether a project extension belongs to a domain. */
+/**
+ * Check whether a project path uses a format accepted by the domain.
+ * @param domain - Domain to match against the file extension.
+ * @param extension - Project path from which to read the extension.
+ * @returns Whether the domain supports the extension, ignoring case.
+ */
 export function projectTypeOf(domain: IaxAlgorithmDomain, extension: string): boolean {
   return DOMAIN_PROJECT_TYPES[domain].includes(extname(extension).toLowerCase())
 }

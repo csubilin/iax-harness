@@ -36,13 +36,21 @@ kind: "package-reference"
 | `pipe-quantities` | `.iac`、`.iach` | 管网和管段 ID。 |
 | `resource-quantities` | `.iaa`、`.iaah` | 构件类别和 ID。 |
 
+<a id="compose-local-algorithms-in-python"></a>
 ### 用 Python 组合本地算法
 
 单项目录算法无法回答分析任务时，可调用 `iax_program_run`。提供 Python 源码、会话工作区内的一份现有工程，以及需要返回的数值或布尔量测名称。工程扩展名决定所属领域。程序可以使用 `project_path`、`scratch_dir` 和绑定到 `algorithms` 的领域模块，并将所需标量赋给 `metrics`。
 
 在 `iax-algorithm-catalog` 配置行设置 `isolatedProgramRunner` 来启用执行。该值是以可信本地启动器绝对路径开头的参数列表。可选的 `programTimeoutMs` 和 `programTerminationMs` 控制执行和终止期限。启动器须以只读方式挂载所选工程，只额外提供受信任的解释器和平台文件，将写入限制在专用临时目录，禁用网络，并负责终止整个 Python 进程范围。已有 IAM ACL 启动器只限制写入。配置未指定隔离启动器时，工具拒绝运行 Python。
 
-启动器从标准输入读取一个 `iax.program-run/1` JSON 对象，其字段为 `schema`、`domain`、`project_path`、`code` 和 `metrics`。在已安装所选领域绑定的沙箱中，从专用临时目录运行包内的 [Python 执行脚本](python/program.py)，传入同一个对象，并将 `project_path` 改为沙箱内文件路径。成功时启动器以零状态码退出，并在标准输出写入一个包含 `schema` 和 `metrics` 的 JSON 对象。失败时返回非零状态码。工具丢弃子进程诊断，只接收请求中指定的有限数值和布尔值。
+启动器从标准输入读取一个 `iax.program-run/1` JSON 对象，其字段为 `schema`、`domain`、`project_path`、`workspace_path`、`code` 和 `metrics`。在已安装所选领域绑定的沙箱中运行包内的 [Python 执行脚本](python/program.py)。将 `project_path` 改为沙箱内文件路径，移除 `workspace_path`，并从专用临时目录启动脚本。成功时返回零状态码，并在标准输出写入一个包含 `schema` 和 `metrics` 的 JSON 对象。失败时返回非零状态码。工具丢弃子进程诊断，只接收请求中指定的有限数值和布尔值。
+
+<a id="linux-bubblewrap"></a>
+### Linux Bubblewrap 启动器
+
+包内的 [Bubblewrap 启动器](python/bubblewrap_runner.py)使用专用的只读运行时根目录、单份工程的只读副本、私有临时目录、独立网络命名空间，以及阻止创建套接字的系统调用过滤。将 `isolatedProgramRunner` 配置为 `[/usr/bin/python3, /absolute/path/to/bubblewrap_runner.py, --bwrap, /usr/bin/bwrap, --runtime-root, /absolute/path/to/iax-runtime]`。使用非特权账户、支持 `--disable-userns` 的 Bubblewrap，以及安装了 libseccomp 并允许使用用户命名空间的 Linux 主机。运行时根目录须包含 `/usr/bin/python3` 及其系统库、安装在 Python 标准导入路径上的所需 IAM、IAC 或 IAA 绑定，以及空的 `dev`、`proc`、`input` 和 `scratch` 目录。运行时根目录不得包含宿主挂载、套接字或凭据。
+
+默认单份工程上限是 256 MiB，临时空间上限是 64 MiB。可通过 `--project-bytes` 和 `--scratch-bytes` 调整。工程的附属文件留在沙箱外。在 Linux 上运行 `IAX_BWRAP_TEST_RUNTIME=/absolute/path/to/iax-runtime python3 -B packages/iax/algorithm-catalog/tests/bubblewrap_runner_test.py`，可验证已安装三个领域绑定的运行时。Windows 和 macOS 需要另行配置启动器。
 
 <a id="model-experience"></a>
 ## 模型体验
@@ -51,7 +59,7 @@ kind: "package-reference"
 
 #### 模型看到的内容
 
-任务分析先调用 `iax_analysis_discover` 获取本任务匹配的接口、参数 schema 或基础算法说明，再通过 `iax_analysis_run` 执行匹配接口或受限 compose 程序。共享 `iax_algorithm_search`、`iax_algorithm_describe`、`iax_algorithm_run`、`iax_geometry_measure` 与 `iax_program_run` 供三个领域走同一链路；默认情况下，Agent 已有发现任务时这些执行工具也受任务匹配检查。执行成功后返回 `iax.model-corpus/1` 摘要；缺少参数返回需要询问的问题，拒绝执行时说明可采取的操作。
+任务分析先调用 `iax_analysis_discover` 获取匹配的接口、参数 schema 或基础算法说明，再在同一对话轮内通过 `iax_analysis_run` 执行匹配接口或为所选领域组合 Python 程序。执行成功后返回 `iax.model-corpus/1` 摘要。默认配置会将模型对旧分析执行工具的调用引导至任务发现。可信的兼容配置可设置 `requireTaskGrant: false` 直接使用旧入口。
 
 #### Token 影响
 
@@ -68,6 +76,7 @@ kind: "package-reference"
 - **受保护的配置。** 专用模型保护补丁沿用已有的受限工具集。
 - **算法包负责目录。** 缺少构建产物或解释器不匹配时，桥接会报告失败。
 - **程序结果。** 公共程序工具只返回量测值，临时文件不保留。IAM 运行记录和工作流冻结由 IAM 运行层负责。
+- **Python 隔离。** 启动器负责限制文件访问和网络。组合程序的执行脚本按目录匹配结果提供 Python 算法绑定。Python 包装层不负责执行操作系统权限限制。公共执行器不读取 IAM 启动器或非隔离执行的环境变量。
 - **原始工程数据留在本地。** 智能体搜索省略标记为 `localOnly` 的操作，描述和执行会按实际目录条目拒绝这些操作。智能体也不能调用句柄的 `document`。本地宿主调用方仍可执行这些操作。
 - **关键词按字面匹配。** 查询中的每个词都需要出现在目录条目中。
 - **每次调用都读取目录。** 当前 Python 进程响应查询，下一次调用可看到目录变化。

@@ -1601,242 +1601,43 @@ export function createDrawingDescriptionTool(
   }
 }
 
-const DRAWING_STATS_PAGE_LIMIT = 20
-const DRAWING_STATS_PAGE_SIZE = 5000
-const DRAWING_STATS_RECORD_LIMIT = 50
-
-/** Run the native entity query over every page up to the bounded entity budget. */
-async function queryDrawingStatsEntities(
-  config: ImportPluginConfig, drawingPath: string, timeoutMs: number, signal: AbortSignal,
-): Promise<{ entities: Record<string, unknown>[]; examined: number; complete: boolean }> {
-  const executablePath = resolveDrawingEntityQueryExecutablePath(config.toolsDir)
-  const entities: Record<string, unknown>[] = []
-  let after: string | undefined
-  let digest: string | undefined
-  let examined = 0
-  let complete = false
-  for (let page = 0; page < DRAWING_STATS_PAGE_LIMIT; page++) {
-    const scratch = mkdtempSync(join(tmpdir(), 'iax-drawing-stats-'))
-    const output = join(scratch, 'entities.json')
-    try {
-      const arguments_ = [drawingPath, '--out', output, '--limit', String(DRAWING_STATS_PAGE_SIZE)]
-      if (after !== undefined) arguments_.push('--after', after)
-      if (digest !== undefined) arguments_.push('--document-digest', digest)
-      const outcome = await runNativeToolProcess({
-        executablePath, commandArguments: arguments_, timeoutMs,
-        abortSignal: signal, streamCaptureLimitBytes: MAX_DRAWING_JSON_BYTES,
-      })
-      if (!outcome.ok)
-        throw new Error(`iam_drawing_stats: entity query failed (exit ${outcome.exitCode ?? 'signal ' + outcome.signal})`)
-      if (statSync(output).size > MAX_DRAWING_JSON_BYTES)
-        throw new Error('iam_drawing_stats: entity page exceeded the JSON byte limit')
-      const root = corpusRecord(JSON.parse(readFileSync(output, 'utf8')) as unknown)
-      if (root === undefined) throw new Error('iam_drawing_stats: entity query wrote invalid JSON')
-      const counts = corpusRecord(root.counts)
-      if (counts !== undefined && typeof counts.examined === 'number' && Number.isFinite(counts.examined))
-        examined = counts.examined
-      const list = Array.isArray(root.entities) ? root.entities : []
-      for (const item of list) {
-        const entity = corpusRecord(item)
-        if (entity !== undefined) entities.push(entity)
-      }
-      const pageInfo = corpusRecord(root.page)
-      const next = typeof pageInfo?.next_after_handle === 'string' && pageInfo.next_after_handle.length > 0
-        ? pageInfo.next_after_handle : undefined
-      if (next === undefined) { complete = true; break }
-      if (next === after) break
-      after = next
-      digest = typeof root.document_digest === 'string' ? root.document_digest : undefined
-    } finally {
-      rmSync(scratch, { recursive: true, force: true })
-    }
-  }
-  return { entities, examined, complete }
-}
-
-function drawingPoint(value: unknown): [number, number, number] | undefined {
-  if (!Array.isArray(value) || value.length < 2) return undefined
-  const x = value[0], y = value[1], z = value.length > 2 ? value[2] : 0
-  if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) return undefined
-  return [x, y, typeof z === 'number' && Number.isFinite(z) ? z : 0]
-}
-
-function drawingEntityMetrics(entity: Record<string, unknown>): { length: number; area: number } {
-  const geometry = corpusRecord(entity.geometry)
-  if (geometry === undefined) return { length: 0, area: 0 }
-  const type = geometry.type
-  if (type === 'line') {
-    const start = drawingPoint(geometry.start)
-    const end = drawingPoint(geometry.end)
-    if (start === undefined || end === undefined) return { length: 0, area: 0 }
-    return { length: Math.hypot(end[0] - start[0], end[1] - start[1], end[2] - start[2]), area: 0 }
-  }
-  if (type === 'polyline') {
-    const raw = Array.isArray(geometry.vertices) ? geometry.vertices : []
-    const points = raw.map(drawingPoint).filter((point): point is [number, number, number] => point !== undefined)
-    let length = 0
-    for (let index = 1; index < points.length; index++) {
-      const first = points[index - 1]!, second = points[index]!
-      length += Math.hypot(second[0] - first[0], second[1] - first[1], second[2] - first[2])
-    }
-    const closed = geometry.closed === true
-    if (closed && points.length >= 3) {
-      const first = points[0]!, last = points[points.length - 1]!
-      length += Math.hypot(first[0] - last[0], first[1] - last[1], first[2] - last[2])
-    }
-    let area = 0
-    if (closed && points.length >= 3) {
-      let twice = 0
-      for (let index = 0; index < points.length; index++) {
-        const first = points[index]!, second = points[(index + 1) % points.length]!
-        twice += first[0] * second[1] - second[0] * first[1]
-      }
-      area = Math.abs(twice) * 0.5
-    }
-    return { length, area }
-  }
-  if (type === 'circle') {
-    const radius = geometry.radius
-    if (typeof radius === 'number' && Number.isFinite(radius) && radius > 0)
-      return { length: 2 * Math.PI * radius, area: Math.PI * radius * radius }
-  }
-  return { length: 0, area: 0 }
-}
-
-function drawingEntityDimension(entity: Record<string, unknown>, dimension: 'class' | 'layer' | 'block'): string | undefined {
-  if (dimension === 'class') return typeof entity.class === 'string' && entity.class.length > 0 ? entity.class : 'unknown'
-  if (dimension === 'layer') return typeof entity.layer === 'string' && entity.layer.length > 0 ? entity.layer : 'unknown'
-  if (entity.is_block_reference === true) {
-    const blockPath = Array.isArray(entity.block_path) ? entity.block_path : []
-    const last = blockPath[blockPath.length - 1]
-    return typeof last === 'string' && last.length > 0 ? last : 'block'
-  }
-  return undefined
-}
-
-function drawingEntityKey(entity: Record<string, unknown>): string {
-  const blockPath = Array.isArray(entity.block_path) ? entity.block_path.map(String).join('/') : ''
-  const handle = typeof entity.handle === 'string' ? entity.handle : String(entity.file_record_index ?? '')
-  return `${blockPath}|${handle}`
-}
-
-function drawingStatsResult(
-  operation: 'stats' | 'diff', entities: Record<string, unknown>[], examined: number, complete: boolean,
-  other?: { entities: Record<string, unknown>[]; examined: number; complete: boolean },
-): Record<string, unknown> {
-  if (operation === 'stats') {
-    const counts = new Map<string, number>()
-    let lengthTotal = 0
-    let areaTotal = 0
-    let textCount = 0
-    let blockCount = 0
-    const layers = new Set<string>()
-    for (const entity of entities) {
-      const entityClass = drawingEntityDimension(entity, 'class') ?? 'unknown'
-      counts.set(`class:${entityClass}`, (counts.get(`class:${entityClass}`) ?? 0) + 1)
-      const layer = drawingEntityDimension(entity, 'layer')
-      if (layer !== undefined) {
-        layers.add(layer)
-        counts.set(`layer:${layer}`, (counts.get(`layer:${layer}`) ?? 0) + 1)
-      }
-      const block = drawingEntityDimension(entity, 'block')
-      if (block !== undefined) {
-        blockCount++
-        counts.set(`block:${block}`, (counts.get(`block:${block}`) ?? 0) + 1)
-      }
-      if (entity.text !== null && entity.text !== undefined) textCount++
-      const metrics = drawingEntityMetrics(entity)
-      lengthTotal += metrics.length
-      areaTotal += metrics.area
-    }
-    const findings = [...counts.entries()]
-      .sort((first, second) => second[1] - first[1] || first[0].localeCompare(second[0]))
-      .slice(0, DRAWING_STATS_RECORD_LIMIT)
-      .map(([key, count]) => {
-        const separator = key.indexOf(':')
-        return { dimension: key.slice(0, separator), name: key.slice(separator + 1).slice(0, 120), count }
-      })
-    const summary = `Drawing summary: ${entities.length} entities, ${layers.size} layer(s), ${textCount} text entity(ies).`
-    const corpus: Record<string, unknown> = {
-      schema: 'iax.model-corpus/1',
-      source: { kind: 'tool', id: 'iam_drawing_stats' },
-      summary,
-      metrics: {
-        entities: entities.length,
-        layers: layers.size,
-        classes: new Set(entities.map(entity => drawingEntityDimension(entity, 'class'))).size,
-        text_entities: textCount,
-        block_references: blockCount,
-        length_total: Math.round(lengthTotal * 1e6) / 1e6,
-        area_total: Math.round(areaTotal * 1e6) / 1e6,
-      },
-      findings,
-      context: {
-        algorithm: 'iam_drawing_stats',
-        parameters: { operation: 'stats' },
-        coverage: { entities: entities.length, examined, complete },
-        quality: { deterministic: true, method: 'native_entity_scan' },
-      },
-    }
-    if (!complete) {
-      corpus.warnings = ['The drawing has more entities than the bounded scan; stats cover the scanned page budget.']
-      corpus.truncated = true
-    }
-    return corpus
-  }
-  const before = other ?? { entities: [], examined: 0, complete: true }
-  const fromMap = new Map<string, { entity: Record<string, unknown>; signature: string }>()
-  for (const entity of entities) fromMap.set(drawingEntityKey(entity), { entity, signature: JSON.stringify(entity) })
-  const toMap = new Map<string, { entity: Record<string, unknown>; signature: string }>()
-  for (const entity of before.entities) toMap.set(drawingEntityKey(entity), { entity, signature: JSON.stringify(entity) })
-  let added = 0, removed = 0, changed = 0, unchanged = 0
-  const counts = new Map<string, number>()
-  const mark = (entityClass: string, change: string) => {
-    const key = `${change}:${entityClass}`
-    counts.set(key, (counts.get(key) ?? 0) + 1)
-  }
-  for (const [key, current] of toMap) {
-    const previous = fromMap.get(key)
-    const entityClass = drawingEntityDimension(current.entity, 'class') ?? 'unknown'
-    if (previous === undefined) { added++; mark(entityClass, 'added') }
-    else if (previous.signature !== current.signature) { changed++; mark(entityClass, 'changed') }
-    else unchanged++
-  }
-  for (const [key, previous] of fromMap) {
-    if (toMap.has(key)) continue
-    removed++
-    mark(drawingEntityDimension(previous.entity, 'class') ?? 'unknown', 'removed')
-  }
-  const findings = [...counts.entries()]
-    .sort((first, second) => second[1] - first[1] || first[0].localeCompare(second[0]))
-    .slice(0, DRAWING_STATS_RECORD_LIMIT)
-    .map(([key, count]) => {
-      const colon = key.indexOf(':')
-      return { change: key.slice(0, colon), class: key.slice(colon + 1).slice(0, 120), count }
-    })
-  const summary = `Drawing diff: ${added} added, ${removed} removed, ${changed} changed, ${unchanged} unchanged.`
+async function analyzeDrawing(
+  config: ImportPluginConfig, operation: 'stats' | 'diff', paths: string[],
+  timeoutMs: number, signal: AbortSignal,
+): Promise<Record<string, unknown>> {
+  const outcome = await runNativeToolProcess({
+    executablePath: resolveDrawingEntityQueryExecutablePath(config.toolsDir),
+    commandArguments: [`--${operation}`, ...paths], timeoutMs,
+    abortSignal: signal, streamCaptureLimitBytes: MAX_DRAWING_JSON_BYTES,
+  })
+  if (!outcome.ok)
+    throw new Error(`iam_drawing_stats: native ${operation} failed: ${outcome.stderr.trim().slice(0, 2000)}`)
+  const analysis = corpusRecord(JSON.parse(outcome.stdout))
+  const metrics = corpusRecord(analysis?.metrics)
+  if (metrics === undefined || !Array.isArray(analysis?.findings) || typeof analysis.complete !== 'boolean')
+    throw new Error('iam_drawing_stats: native query returned an invalid analysis result')
+  const complete = analysis.complete
+  const summary = operation === 'stats'
+    ? `Drawing summary: ${metrics.entities} entities, ${metrics.layers} layer(s), ${metrics.text_entities} text entity(ies).`
+    : `Drawing diff: ${metrics.added} added, ${metrics.removed} removed, ${metrics.changed} changed, ${metrics.unchanged} unchanged.`
+  const coverage = operation === 'stats'
+    ? { entities: metrics.entities, examined: analysis.examined, complete }
+    : { from_entities: metrics.from_entities, to_entities: metrics.to_entities, complete }
   const corpus: Record<string, unknown> = {
     schema: 'iax.model-corpus/1',
     source: { kind: 'tool', id: 'iam_drawing_stats' },
     summary,
-    metrics: {
-      from_entities: entities.length,
-      to_entities: before.entities.length,
-      added, removed, changed, unchanged,
-    },
-    findings,
+    metrics,
+    findings: analysis.findings,
     context: {
       algorithm: 'iam_drawing_stats',
-      parameters: { operation: 'diff' },
-      coverage: {
-        from_entities: entities.length, to_entities: before.entities.length,
-        complete: complete && before.complete,
-      },
-      quality: { deterministic: true, method: 'native_entity_signature_diff' },
+      parameters: { operation },
+      coverage,
+      quality: { deterministic: true, method: operation === 'stats' ? 'native_entity_scan' : 'native_entity_signature_diff' },
     },
   }
-  if (!complete || !before.complete) {
-    corpus.warnings = ['One drawing has more entities than the bounded scan; diff covers the scanned pages only.']
+  if (!complete) {
+    corpus.warnings = ['The drawing analysis covers at most 100,000 entities per drawing.']
     corpus.truncated = true
   }
   return corpus
@@ -1883,17 +1684,11 @@ export function createDrawingStatsTool(
           throw new Error('Choose a drawing inside the current Session workspace.')
         return resolveFile(sessionId, value)
       }
-      if (operation === 'stats') {
-        const source = requireString(args, 'path', 'iam_drawing_stats')
-        const drawingPath = await resolvePath(source)
-        const scanned = await queryDrawingStatsEntities(config, drawingPath, timeoutMs, executionContext.signal)
-        return { ok: true, corpus: drawingStatsResult('stats', scanned.entities, scanned.examined, scanned.complete) }
-      }
-      const fromPath = await resolvePath(requireString(args, 'from_path', 'iam_drawing_stats'))
-      const toPath = await resolvePath(requireString(args, 'to_path', 'iam_drawing_stats'))
-      const fromScan = await queryDrawingStatsEntities(config, fromPath, timeoutMs, executionContext.signal)
-      const toScan = await queryDrawingStatsEntities(config, toPath, timeoutMs, executionContext.signal)
-      return { ok: true, corpus: drawingStatsResult('diff', fromScan.entities, fromScan.examined, fromScan.complete, toScan) }
+      const paths = operation === 'stats'
+        ? [await resolvePath(requireString(args, 'path', 'iam_drawing_stats'))]
+        : [await resolvePath(requireString(args, 'from_path', 'iam_drawing_stats')),
+          await resolvePath(requireString(args, 'to_path', 'iam_drawing_stats'))]
+      return { ok: true, corpus: await analyzeDrawing(config, operation, paths, timeoutMs, executionContext.signal) }
     },
   }
 }
