@@ -3,6 +3,7 @@
 import ctypes
 from array import array
 import json
+import sys
 from threading import RLock
 
 from . import _abi
@@ -136,7 +137,7 @@ class BlockSpatialIndex:
                 "leaf_bounds": _view(bounds, 6 * count, "d"), "volumes_m3": _view(volumes, count, "d"),
                 "fractions": _view(fractions, count, "d")}
 
-    def topology(self, rows, *, connectivity="face", max_edges=65536):
+    def topology(self, rows, *, connectivity="face", max_step_m=None, max_edges=65536):
         """Return induced contact graph and component representatives on selected leaf rows."""
         rules = {"face": 2, "edge": 1, "point": 0}
         if connectivity not in rules:
@@ -155,9 +156,13 @@ class BlockSpatialIndex:
         centres = (ctypes.c_double * (3 * count))()
         actual = ctypes.c_size_t()
         with self._lock:
-            self._library.call("iamBlockSpatialTopology", self._open_handle(), ids, count,
-                               rules[connectivity], max_edges, endpoints, dimensions, areas,
-                               lengths, bounds, components, centres, ctypes.byref(actual))
+            native = getattr(self._library.lib, "iamBlockSpatialTopology", None)
+            if native is None:
+                raise _abi.IamError(_abi.UNSUPPORTED, "Block topology requires an updated IamC library.")
+            self._library.check(native(self._open_handle(), ids, count, rules[connectivity],
+                sys.float_info.max if max_step_m is None else max_step_m, max_edges,
+                endpoints, dimensions, areas, lengths, bounds, components, centres, ctypes.byref(actual)),
+                "building block leaf topology")
         size = actual.value
         return {**self._metadata, "space": "uvw", "connectivity": connectivity,
                 "rows": _view(ids, count, "Q"), "endpoints": _view(endpoints, 2 * size, "I"),
@@ -180,15 +185,43 @@ class BlockSpatialIndex:
                 a, count_a, b, count_b, output, capacity, ctypes.byref(actual)), "combining block leaf rows")
         return {**self._metadata, "rows": _view(output, actual.value, "Q")}
 
-    def remap_boxes(self, boxes, value_column_id, *, density_column_id=None):
-        """Aggregate a source attribute into target U/V/W boxes with volume or mass weights."""
+    def remap_boxes(self, boxes, value_column_id, *, density_column_id=None, target_to_source=None):
+        """Aggregate source attributes into boxes, optionally transformed into source UVW."""
         targets, count = _double_records(boxes, 6, 256)
+        if target_to_source is None:
+            name, extra = "iamBlockSpatialRemap", ()
+        else:
+            matrix, size = _double_records(target_to_source, 4, 3)
+            if size != 3:
+                raise ValueError("target_to_source must have three rows of four coordinates")
+            name, extra = "iamBlockSpatialRemapTransformed", (matrix,)
+        with self._lock:
+            return self._remap(name, count, value_column_id, density_column_id,
+                               self._open_handle(), targets, count, *extra)
+
+    def remap_model_rows(self, target, rows, value_column_id, *, density_column_id=None):
+        """Transfer to sorted active leaf rows of a target index from the same snapshot."""
+        if not isinstance(target, BlockSpatialIndex) or target._library.lib._handle != self._library.lib._handle:
+            raise TypeError("target must be a block spatial index from the same native library")
+        ids, count = _rows(rows)
+        if not 1 <= count <= 256:
+            raise ValueError("target rows require 1..256 indices")
+        ids = type(ids).from_buffer_copy(ids)
+        first, second = sorted((self, target), key=id)
+        with first._lock, second._lock:
+            report = self._remap("iamBlockSpatialRemapModel", count, value_column_id, density_column_id,
+                                 self._open_handle(), target._open_handle(), ids, count)
+        return {**report, "target_model_id": target._metadata["model_id"], "target_rows": _view(ids, count, "Q")}
+
+    def _remap(self, name, count, value_column_id, density_column_id, *native_args):
         covered, valid, weights, means = ((ctypes.c_double * count)() for _ in range(4))
         has_mean = (ctypes.c_uint8 * count)()
         density = None if density_column_id is None else _id(density_column_id)
-        with self._lock:
-            self._library.check(self._library.lib.iamBlockSpatialRemap(self._open_handle(), targets, count,
-                _id(value_column_id), density, covered, valid, weights, means, has_mean), "remapping block attributes")
+        native = getattr(self._library.lib, name, None)
+        if native is None:
+            raise _abi.IamError(_abi.UNSUPPORTED, "Block remapping requires an updated IamC library.")
+        self._library.check(native(*native_args, _id(value_column_id), density, covered, valid, weights, means,
+                                   has_mean), "remapping block attributes")
         return {**self._metadata, "weight_unit": "m3" if density is None else "t",
                 "covered_m3": _view(covered, count, "d"), "valid_m3": _view(valid, count, "d"),
                 "weights": _view(weights, count, "d"), "means": _view(means, count, "d"),

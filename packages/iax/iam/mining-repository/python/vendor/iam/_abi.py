@@ -441,7 +441,7 @@ class Library:
                 POINTER(c_double), POINTER(c_double), POINTER(c_size_t)]
         if hasattr(lib, "iamBlockSpatialTopology"):
             lib.iamBlockSpatialTopology.argtypes = [
-                c_void_p, POINTER(c_uint64), c_size_t, c_int, c_size_t, POINTER(c_uint32),
+                c_void_p, POINTER(c_uint64), c_size_t, c_int, c_double, c_size_t, POINTER(c_uint32),
                 POINTER(c_uint8), POINTER(c_double), POINTER(c_double), POINTER(c_double),
                 POINTER(c_uint32), POINTER(c_double), POINTER(c_size_t)]
         if hasattr(lib, "iamBlockSpatialRowSet"):
@@ -451,6 +451,14 @@ class Library:
             lib.iamBlockSpatialRemap.argtypes = [
                 c_void_p, POINTER(c_double), c_size_t, c_char_p, c_char_p, POINTER(c_double),
                 POINTER(c_double), POINTER(c_double), POINTER(c_double), POINTER(c_uint8)]
+        if hasattr(lib, "iamBlockSpatialRemapTransformed"):
+            lib.iamBlockSpatialRemapTransformed.argtypes = [
+                c_void_p, POINTER(c_double), c_size_t, POINTER(c_double), c_char_p, c_char_p,
+                POINTER(c_double), POINTER(c_double), POINTER(c_double), POINTER(c_double), POINTER(c_uint8)]
+        if hasattr(lib, "iamBlockSpatialRemapModel"):
+            lib.iamBlockSpatialRemapModel.argtypes = [
+                c_void_p, c_void_p, POINTER(c_uint64), c_size_t, c_char_p, c_char_p,
+                POINTER(c_double), POINTER(c_double), POINTER(c_double), POINTER(c_double), POINTER(c_uint8)]
         if hasattr(lib, "iamBlockSpatialStatistics"):
             lib.iamBlockSpatialStatistics.argtypes = [c_void_p, POINTER(c_uint64), POINTER(c_double), c_size_t,
                 c_char_p, POINTER(c_uint64), POINTER(c_size_t), POINTER(c_void_p), c_char_p, c_size_t]
