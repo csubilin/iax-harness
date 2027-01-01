@@ -21,9 +21,9 @@ const payload = { source: 'selection', document: 'sheet.iaxp', document_digest: 
 const viewModules = await loadToolHost('views', ['native', 'events'])
 const platformRoot = process.env.IAX_PLATFORM_ROOT ?? resolve(pluginRoot, '../../../../IAX')
 const nativeExecutable = [
-  'build/exe/win-native/IamNativeDrawingEntityQueryTest.exe',
-  'build/bin/linux-native/IamNativeDrawingEntityQueryTest',
-  'build/exe/linux-native/IamNativeDrawingEntityQueryTest',
+  'build/exe/win-native/IaxNativeDrawingEntityQueryTest.exe',
+  'build/bin/linux-native/IaxNativeDrawingEntityQueryTest',
+  'build/exe/linux-native/IaxNativeDrawingEntityQueryTest',
 ].map(path => resolve(platformRoot, path)).find(path => existsSync(path))
 const queryExecutable = nativeExecutable && resolve(nativeExecutable, '..',
   process.platform === 'win32' ? 'IaxDrawingQuery.exe' : 'IaxDrawingQuery')

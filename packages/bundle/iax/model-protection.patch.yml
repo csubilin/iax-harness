@@ -8,6 +8,7 @@
   config:
     allow:
       - iax_geometry_run
+      - iax_project_run
       - iax_view_save_business_reference
       - iax_view_find_business_references
       - iam_algorithm_search

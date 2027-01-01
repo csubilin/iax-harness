@@ -18,6 +18,7 @@
     "lib/runtime.js",
     "python/bridge.py",
     "python/geometry_jobs.py",
+    "python/project_jobs.py",
     "python/vendor",
     "workflows",
     "cordis.patch.yml"

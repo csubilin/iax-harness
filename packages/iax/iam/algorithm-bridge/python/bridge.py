@@ -365,27 +365,6 @@ def algorithm_environment():
     a failed tool call.  The three version fields are the ones the result and
     lock are audited against; `catalog_version` stays for the older readers.
     """
-    try:
-        catalog = library()
-    except Exception as error:           # noqa: BLE001 - a record is not worth failing a run
-        return {"catalog": None, "algorithm": None, "abi": None,
-                "catalog_version": None, "providers": [],
-                "user_implementations": {}, "versions_error": str(error)}
-
-    versions = {
-        "catalog": getattr(catalog, "catalog_version", None),
-        "algorithm": getattr(catalog, "algorithm_version", None),
-        "abi": getattr(catalog, "abi_version", None),
-    }
-    versions["catalog_version"] = versions["catalog"]
-
-    providers_error = None
-    try:
-        providers = list(catalog.provider_names())
-    except Exception as error:           # noqa: BLE001 - the versions still matter
-        providers = []
-        providers_error = str(error)
-
     selected_error = None
     raw = os.environ.get("IAM_ALGORITHM_USER_IMPLEMENTATIONS", "")
     selected = {}
@@ -401,11 +380,25 @@ def algorithm_environment():
             break
         selected[identifier] = "%s/%s" % (provider, implementation)
 
-    result = {**versions, "providers": providers, "user_implementations": selected}
-    if providers_error is not None:
-        result["providers_error"] = providers_error
+    result = {"catalog": None, "algorithm": None, "abi": None,
+              "catalog_version": None, "providers": [], "user_implementations": {}}
     if selected_error is not None:
         result["user_implementations_error"] = selected_error
+    try:
+        catalog = library()
+    except Exception as error:           # noqa: BLE001 - a record is not worth failing a run
+        result["versions_error"] = str(error)
+        return result
+
+    result.update(catalog=getattr(catalog, "catalog_version", None),
+                  algorithm=getattr(catalog, "algorithm_version", None),
+                  abi=getattr(catalog, "abi_version", None),
+                  user_implementations=selected)
+    result["catalog_version"] = result["catalog"]
+    try:
+        result["providers"] = list(catalog.provider_names())
+    except Exception as error:           # noqa: BLE001 - the versions still matter
+        result["providers_error"] = str(error)
     return result
 
 
@@ -8265,6 +8258,12 @@ def verb_geometry_job(options):
                    _measure_prepared_surface_change, _measure_prepared_spatial)
 
 
+def verb_project_job(options):
+    from project_jobs import run_job
+
+    return run_job(options.workspace, options.operation, options.arguments, options.run_id)
+
+
 def main(argv=None):
     pin_utf8()
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -8295,6 +8294,13 @@ def main(argv=None):
     geometry_job.add_argument("--operation", required=True)
     geometry_job.add_argument("--run-id", required=True)
     geometry_job.set_defaults(handler=verb_geometry_job)
+
+    project_job = verbs.add_parser("project-job")
+    project_job.add_argument("--workspace", required=True)
+    project_job.add_argument("--operation", required=True)
+    project_job.add_argument("--arguments", required=True)
+    project_job.add_argument("--run-id", required=True)
+    project_job.set_defaults(handler=verb_project_job)
 
     mine = verbs.add_parser("mine-describe")
     mine.add_argument("--project", required=True)

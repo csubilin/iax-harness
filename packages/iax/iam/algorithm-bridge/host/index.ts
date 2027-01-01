@@ -6,12 +6,15 @@ import {
   algorithmSearchTool,
   blockModelQueryTool,
   createGeometryJobRunner,
+  createProjectJobRunner,
   drillholeQueryTool,
   geometryJobTool,
   geometryMeasureTool,
   GEOMETRY_JOB_OPERATIONS,
   isGeometryJobOperation,
   mineDescribeTool,
+  projectJobTool,
+  PROJECT_OPERATIONS,
   projectQueryTool,
   resultQueryTool,
   sharedMiningAlgorithms,
@@ -53,6 +56,7 @@ export function apply(ctx: Context, config: BridgePluginConfig = {}): void {
   // return compact, bounded catalog and result digests.
   const protectedModel = (): boolean => typeof ctx.get === 'function' && ctx.get('iaxModelProtection') !== undefined
   const runGeometry = createGeometryJobRunner(config, currentWorkspace, protectedModel)
+  const runProject = createProjectJobRunner(config, currentWorkspace, protectedModel)
   // Views publishes the model data policy in every IAX profile; result tools
   // then return only the bounded model corpus instead of the raw payload.
   const corpusFirst = (): boolean => typeof ctx.get === 'function' && ctx.get('modelDataPolicy') !== undefined
@@ -78,6 +82,7 @@ export function apply(ctx: Context, config: BridgePluginConfig = {}): void {
     acceptanceCheckTool(config, currentWorkspace, corpusFirst, resolveMineFile),
     resultQueryTool(config, currentWorkspace),
     geometryJobTool(runGeometry),
+    projectJobTool(runProject),
   ]
   for (const definition of definitions) {
     ctx.tools.register(definition)
@@ -97,6 +102,33 @@ export function apply(ctx: Context, config: BridgePluginConfig = {}): void {
       }
     }
     if (commands === undefined) return
+    scope.effect(() => commands.register({
+      name: 'iax-project',
+      description: 'Run an authorized local project query without calling a model',
+      input: { hint: `<${PROJECT_OPERATIONS.join(' | ')}> [JSON arguments]` },
+      async handler({ agent, rawInput, signal }) {
+        const match = rawInput.trim().match(/^(\S+)(?:\s+([\s\S]*))?$/)
+        if (!match || !(PROJECT_OPERATIONS as readonly string[]).includes(match[1]))
+          return { kind: 'error', text: `Choose one operation for /iax-project (${PROJECT_OPERATIONS.join(', ')}).` }
+        let request: Record<string, unknown> = { operation: match[1] }
+        if (match[2] !== undefined && match[2].trim() !== '') {
+          let extra: unknown
+          try {
+            extra = JSON.parse(match[2])
+          } catch {
+            return { kind: 'error', text: 'Provide the project query arguments as one JSON object.' }
+          }
+          if (extra === null || typeof extra !== 'object' || Array.isArray(extra))
+            return { kind: 'error', text: 'Provide the project query arguments as one JSON object.' }
+          request = { ...(extra as Record<string, unknown>), operation: match[1] }
+        }
+        const result = await runProject(request, { agent, signal })
+        if (typeof result.run_id !== 'string')
+          return { kind: 'error', text: `The local project query returned ${String(result.status)}.` }
+        const kind = result.status === 'complete' || result.status === 'partial' ? 'success' : 'error'
+        return { kind, text: `${result.status}. Open .iax/project-results/${result.run_id}/report.json in the workspace.` }
+      },
+    }))
     scope.effect(() => commands.register({
       name: 'iax-geometry',
       description: 'Run a local geometry job without calling a model',

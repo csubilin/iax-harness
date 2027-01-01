@@ -36,11 +36,45 @@ Python half 的执行能力，那些工具属于 runtime 包。
 
 `iax_geometry_measure` 提供 IAM 对象间最小距离和两张地表的挖填方量。共享入口返回量测值与方法，详细工作区结果仍可通过领域量测入口生成。
 
+<a id="project-jobs"></a>
+
+## 工作区预制的跨专业工程查询
+
+在受保护会话中，`iax_project_run` 只执行工作区清单 `.iax/project-jobs/project.json` 授权的只读工程查询。清单使用 `iax.project-authorization/1` 格式，文件路径均为工作区相对路径：
+
+```json
+{
+  "schema": "iax.project-authorization/1",
+  "manifest": "project/pinned.json",
+  "placements": "project/placements.json",
+  "vertical_datum": "site-local-z",
+  "documents": ["building", "terrain", "road"],
+  "resources": [{"document": "building", "kind": "slab", "resource": "slab-ground"}]
+}
+```
+
+`manifest` 必须是已固定版本的 `iax.project-manifest/1` 清单。可选的 `documents` 限定授权的文档；可选的 `resources` 进一步把访问范围限定到具体对象；可选的 `placements` 与 `vertical_datum` 供关系与距离操作使用。模型只能调用以下固定操作并引用清单中已固定的文档、种类、对象 ID 与修订号，不能传入路径：
+
+| operation | 参数 | 返回的有界事实 |
+|---|---|---|
+| `inventory` | 无 | 授权文档、所属专业及固定版本号（用于构造带版本的引用） |
+| `objects` | `document`、`kind`、可选 `limit`（1–16）；偏移式文档用 `offset`，Drawing 实体用返回的不透明 `cursor` | 原生对象 ID 分页与下一偏移或 `next_cursor` |
+| `attribute` | `document`、`kind`、`resource`、`revision` | 最多 16 个标量属性字段（不含几何载荷） |
+| `relation` | `left`、`right`（各含 document/kind/resource/revision）、可选 `tolerance_m` | 一对跨专业对象的空间关系类别 |
+| `distance` | `left`、`right` | 场景米制最小距离与是否相交 |
+| `measure` | `document`、`kind`、`resource`、`revision` | 面积（平方米），实体网格另含体积（立方米） |
+| `surface-difference` | `existing`、`design`（各含 document/kind/resource/revision）、可选 `resolution`（8–128） | 挖方、填方、净方量、重叠面积与覆盖率 |
+| `section` | `references`（1–8 个引用）、`origin`、`normal`（各三个数）、可选 `tolerance_m` | 线段数、总长、环数、闭合环数、面积与相交标记 |
+
+本地命令 `/iax-project <operation> [JSON 参数]` 可在不产生模型调用的情况下执行同一组查询，例如 `/iax-project inventory` 或 `/iax-project objects {"document":"terrain","kind":"grid_surface"}`。
+
+每次执行在工作区暂存完整报告，再发布到 `.iax/project-results/<运行编号>/report.json`。模型只收到状态、运行编号与上表列出的封闭事实字段；坐标、网格、文件路径和详细诊断留在本地。修订过期、对象或文档未授权、参数非法、未知对象路径以及取消请求都返回 `needs_input` 或中止。授权清单与已固定清单由用户在工作区维护；写操作不在可调用范围内。
+
 <a id="protected-mode"></a>
 
 ## 受保护模式
 
-受保护配置只通过 `iax_geometry_run` 执行上表固定的本地任务。`iam_algorithm_search` 和 `iam_algorithm_describe` 提供内置目录的有界说明；目录覆盖范围和受保护配置可执行的任务范围不同。普通 IAX 会话可运行通用算法及工作流。其模型语料保留指定计数和集合总数，程序诊断细节保存在本地结果中。
+受保护配置只通过 `iax_geometry_run` 与 `iax_project_run` 执行上表固定的本地任务。`iam_algorithm_search` 和 `iam_algorithm_describe` 提供内置目录的有界说明；目录覆盖范围和受保护配置可执行的任务范围不同。普通 IAX 会话可运行通用算法及工作流。其模型语料保留指定计数和集合总数，程序诊断细节保存在本地结果中。
 
 Harness 的[功能插件](../../frozen-functions/README.zh.md)共享本包的 Python 运行器和取消协议。`workflow-run --published-function --directory <store> --name <name>` 只读取该名称的发布目录，并执行源代码检查、输入验证和隔离运行。
 
@@ -357,6 +391,7 @@ const cwd = await ctx.workingDirectory.ensure(exec.agent, exec.signal)
    运行本身照常返回——实测受沙箱限制的会话写不进 `.iax/runs` 下**新建的**目录，
    而封装需要一次留痕成功的运行。`run.json` 写好后还会向
    `<工作区>/.iax/runs/index.jsonl` 追加一行摘要，供候选发现避免全量解析。
+   算法实现映射格式错误时，记录保留该诊断，即使目录库也无法初始化。
 2. **封装**：`iam_workflow_freeze` 把一次成功留痕的运行 + 一份 manifest 写成
    `.iax/workflows/<名>/`。源码取自**实际跑过的那次运行**，不是调用方现在给的文本。
    `confirmed: true` 表示运行结果与验收规则已确认。`inputs` / `steps` / `acceptance` 缺一样就拒绝——一份由程序填出来的 manifest

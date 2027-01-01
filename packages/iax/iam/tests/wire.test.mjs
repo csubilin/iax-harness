@@ -31,7 +31,7 @@ const BINARY = join(
   'build',
   WINDOWS ? 'exe' : 'bin',
   WINDOWS ? 'win-native' : 'linux-native',
-  WINDOWS ? 'IamSelectionPagingTest.exe' : 'IamSelectionPagingTest',
+  WINDOWS ? 'IaxSelectionPagingTest.exe' : 'IaxSelectionPagingTest',
 )
 
 const drawing = await loadHost('views')
@@ -52,7 +52,7 @@ function producedEvents() {
   try {
     const run = spawnSync(BINARY, ['--dump', dump], { encoding: 'utf8' })
     if (run.status !== 0) {
-      throw new Error(`IamSelectionPagingTest exited ${run.status}:\n${run.stdout}\n${run.stderr}`)
+      throw new Error(`IaxSelectionPagingTest exited ${run.status}:\n${run.stdout}\n${run.stderr}`)
     }
     return JSON.parse(readFileSync(dump, 'utf8'))
   } finally {

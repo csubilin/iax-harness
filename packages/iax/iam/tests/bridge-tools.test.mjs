@@ -96,6 +96,8 @@ function writeWorkflow(workspace, name, required, marker) {
 const PROJECT = 'D:/dev/Flatform/workspace/test1.iam'
 const PLATFORM = existsSync(PROJECT)
 const SKIP = 'needs the built platform and D:/dev/Flatform/workspace/test1.iam'
+const NATIVE_TESTS = join(process.env.IAX_PLATFORM_ROOT ?? join(pluginRoot, '..', '..', '..', '..', 'IAX'),
+  'IAX', 'IAM', 'Host', 'Python', 'tests')
 
 /**
  * Call a tool the way the harness does: `execute` yields a VALUE, and the
@@ -126,7 +128,7 @@ describe('the plugin as a bundle', () => {
     assert.equal(typeof apply, 'function')
   })
 
-  test('the discovery plugin alone registers only its eleven tools', () => {
+  test('the discovery plugin alone registers only its twelve tools', () => {
     const tools = mountOnly(apply)
     assert.deepEqual([...tools.registered.keys()].sort(), [
       'iam_acceptance_check',
@@ -140,6 +142,7 @@ describe('the plugin as a bundle', () => {
       'iam_project_query',
       'iam_result_query',
       'iax_geometry_run',
+      'iax_project_run',
     ])
   })
 
@@ -153,7 +156,7 @@ describe('the plugin as a bundle', () => {
     ])
   })
 
-  test('the bridge and runtime together register fifteen tools, and every name is distinct', () => {
+  test('the bridge and runtime together register sixteen tools, and every name is distinct', () => {
     const tools = mount()
     assert.deepEqual([...tools.registered.keys()].sort(), [
       'iam_acceptance_check',
@@ -171,6 +174,7 @@ describe('the plugin as a bundle', () => {
       'iam_workflow_list',
       'iam_workflow_run',
       'iax_geometry_run',
+      'iax_project_run',
     ])
   })
 
@@ -388,7 +392,7 @@ describe('the tools that only read the catalog', () => {
 describe('the tools that execute', () => {
   test('native contour pipeline is discoverable and both methods save through Harness', { skip: PLATFORM ? false : SKIP }, async () => {
     const workspace = mkdtemp('iam-contour-model-')
-    const tools = mount({ workspace })
+    const tools = mount({ workspace, pythonPath: [NATIVE_TESTS] })
     const id = 'geometry.surface.build_contour_model'
     const { json: search } = await call(tools, 'iam_algorithm_search', { query: '轮廓 简化 单文件' })
     assert.ok(search.families.some(family => family.entries.some(entry => entry.id === id)))
@@ -400,7 +404,26 @@ describe('the tools that execute', () => {
     }
     const { json: exporter } = await call(tools, 'iam_algorithm_describe', { id: 'geometry.surface.save_contour_model' })
     assert.equal(exporter.entry.c_symbol, 'iamSaveContourModels')
-    const code = readFileSync(join(pluginRoot, 'algorithm-bridge', 'examples', 'build_contour_model.py'), 'utf8')
+    const code = `
+import json
+import os
+from pathlib import Path
+from iam_algorithms import Library
+from test_native_section_workflows import META, stack
+from test_reconstruct_shared import rectangle
+
+sections = stack(1)
+for section in sections:
+    altitude = section["plane"]["origin"][2]
+    section["contours"].append(dict(material=2, vertices=rectangle(20, 26, 0, 6, altitude)))
+library = Library()
+workspace = Path(os.environ["IAX_EXECUTION_WORKSPACE"])
+for method in ("ordinary", "variational"):
+    destination = workspace / (method + ".iam")
+    with library.invoke("geometry.surface.build_contour_model", method=method,
+                        sections=sections, resolution=2., output_path=str(destination), **META) as model:
+        print(json.dumps(model.diagnostics))
+`
     const { json } = await call(tools, 'iam_program_run', { workspace, code, timeoutSeconds: 60 })
     assert.equal(json.exit_code, 0, json.stderr)
     const results = json.stdout.trim().split(/\r?\n/).map(line => JSON.parse(line))
@@ -443,7 +466,7 @@ print(json.dumps(dict(version=r["algorithm_semantic_version"],counts=list(map(le
   })
 
   test('variational reconstruction is discoverable and its comparison example runs through Harness', { skip: PLATFORM ? false : SKIP }, async () => {
-    const tools = mount()
+    const tools = mount({ pythonPath: [NATIVE_TESTS] })
     const id = 'geometry.surface.reconstruct_contours_variational'
     const { json: search } = await call(tools, 'iam_algorithm_search', { query: '三维变分隐式重建' })
     assert.ok(search.families.some(family => family.entries.some(entry => entry.id === id)))
@@ -457,8 +480,25 @@ print(json.dumps(dict(version=r["algorithm_semantic_version"],counts=list(map(le
     for (const parameter of ['interface_mode', 'field_smooth_sigma', 'require_section_continuity']) {
       assert.equal(inputs.has(parameter), false, parameter)
     }
-    const code = readFileSync(join(pluginRoot, 'algorithm-bridge', 'examples',
-      'reconstruct_sections_variational.py'), 'utf8')
+    const code = `
+import json
+from iam_algorithms import Library
+from test_reconstruct_shared import META, NAME as ordinary, rectangle
+from test_reconstruct_variational import NAME as variational
+
+rings = [rectangle(left, right, -4, 4, altitude)
+         for left, right in ((-4, 0), (0, 4)) for altitude in (0, 4)]
+library = Library()
+for algorithm in (ordinary, variational):
+    with library.invoke(algorithm, rings=rings, section_index=[0, 1, 0, 1],
+                        material=[1, 1, 2, 2], resolution=1., **META) as result:
+        meshes = []
+        for material, mesh in result:
+            geometry = mesh.inspect()
+            meshes.append(dict(material=material, closed_manifold=geometry["closed_manifold"],
+                               triangles=geometry["triangle_count"]))
+        print(json.dumps(dict(algorithm=algorithm, meshes=meshes, solver=result.diagnostics)))
+`
     const { json } = await call(tools, 'iam_program_run', { code, timeoutSeconds: 60 })
     assert.equal(json.exit_code, 0, json.stderr)
     const [original, variational] = json.stdout.trim().split(/\r?\n/).map(line => JSON.parse(line))
@@ -1958,22 +1998,14 @@ describe('a run records the files it produced', () => {
     // `record_run` is best effort: a bad override must not turn a program that
     // already produced its answer into a failed tool call.
     const workspace = mkdtemp('bridge-ws-')
-    const previous = process.env.IAM_ALGORITHM_USER_IMPLEMENTATIONS
-    process.env.IAM_ALGORITHM_USER_IMPLEMENTATIONS = 'not-a-selection'
-    try {
-      const ran = await call(mount({ workspace }), 'iam_program_run',
-        { workspace, code: 'print("ok")' })
-      assert.equal(ran.json.exit_code, 0)
-      const record = recordOf(ran)
-      assert.deepEqual(record.user_implementations, {})
-      assert.match(record.user_implementations_error, /id=provider\/implementation/i)
-      for (const key of ['catalog', 'algorithm', 'abi', 'catalog_version']) {
-        assert.ok(key in record, `run.json is missing ${key}`)
-      }
-    }
-    finally {
-      if (previous === undefined) delete process.env.IAM_ALGORITHM_USER_IMPLEMENTATIONS
-      else process.env.IAM_ALGORITHM_USER_IMPLEMENTATIONS = previous
+    const tools = mount({ workspace, userImplementations: { 'geometry.boolean': 'not-a-selection' } })
+    const ran = await call(tools, 'iam_program_run', { workspace, code: 'print("ok")' })
+    assert.equal(ran.json.exit_code, 0)
+    const record = recordOf(ran)
+    assert.deepEqual(record.user_implementations, {})
+    assert.match(record.user_implementations_error, /id=provider\/implementation/i)
+    for (const key of ['catalog', 'algorithm', 'abi', 'catalog_version']) {
+      assert.ok(key in record, `run.json is missing ${key}`)
     }
   })
 

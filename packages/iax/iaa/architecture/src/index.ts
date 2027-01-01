@@ -91,10 +91,18 @@ const gridNodesResponse = open({
   schema_version: version, grid_id: string, total: integer, offset: integer,
   items: { type: 'array', items: object({ x_index: integer, y_index: integer, x_m: number, y_m: number }) },
 }, { next_offset: integer })
+const spacePoint = object({ x: number, y: number })
+const spaceRing: JsonSchemaNode = { type: 'array', items: spacePoint }
+const spaceBoundary: JsonSchemaNode = {
+  type: 'array', items: object({ start: spacePoint, end: spacePoint, bulge: number }),
+}
 const deriveSpacesResponse = open({
   schema_version: version, mode: string, level_id: string,
-  spaces: { type: 'array', items: object({ level_id: string, area_m2: number,
-    points: { type: 'array', items: object({ x: number, y: number }) } }) },
+  spaces: { type: 'array', items: object({ level_id: string, area_m2: number, points: spaceRing }, {
+    holes: { type: 'array', items: spaceRing },
+    boundaries: { type: 'array', items: spaceBoundary },
+    boundary_status: { type: 'string', enum: ['baseline', 'inner_face', 'baseline_fallback', 'wall_footprint'] },
+  }) },
 })
 const savedProject = open({ schema_version: version, status: string, project_id: string,
   revision: integer, output_path: string })

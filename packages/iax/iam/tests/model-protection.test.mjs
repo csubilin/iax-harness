@@ -419,6 +419,54 @@ test('protected drawing pages admit only category counts and their local cursor'
   }
 })
 
+test('protected project facts are bounded and admit no geometry or paths', async () => {
+  const h = host()
+  await activate(h)
+  const exchange = (value) => [
+    { role: 'assistant', content: [{ type: 'tool-call', id: 'call', name: 'iax_project_run', arguments: '{}' }] },
+    tool(JSON.stringify(value), false),
+  ]
+  for (const value of [
+    { status: 'complete', run_id: ID, documents: { mine: 'iam', building: 'iaa' }, revisions: { mine: '1', building: '3' } },
+    { status: 'complete', run_id: ID, objects: ['tunnel-shell-001'], next_offset: 16, next_cursor: null },
+    { status: 'complete', run_id: ID, objects: ['block-a/83'], next_offset: null, next_cursor: 'ZDE' },
+    { status: 'complete', run_id: ID, fields: { id: 'slab-ground', area_m2: 54.5, open: false } },
+    { status: 'complete', run_id: ID, relation: 'penetration' },
+    { status: 'partial', run_id: ID, relation: 'undetermined' },
+    { status: 'complete', run_id: ID, distance_m: 6, intersects: false },
+    { status: 'complete', run_id: ID, area_m2: 116.4, volume_m3: 10.8 },
+    { status: 'complete', run_id: ID, segments: 22, length_m: 415.4, loops: 5, closed_loops: 2, area_m2: 1650, has_intersection: true },
+    { status: 'complete', run_id: ID, cut_volume_m3: 931.07, fill_volume_m3: 1047.63, net_volume_m3: -116.56, overlap_area_m2: 1346.19, coverage_ratio: 0.897 },
+    { status: 'needs_input' },
+    { status: 'unavailable' },
+  ]) {
+    assert.equal(blocked(await outcome(h, request(h.prompt, exchange(value)))), false, JSON.stringify(value))
+  }
+  assert.equal(h.checkTool('iax_project_run'), undefined)
+  for (const value of [
+    { status: 'complete', run_id: ID, documents: { mine: 'bogus' }, revisions: { mine: '1' } },
+    { status: 'complete', run_id: ID, documents: { mine: 'iam' }, revisions: { mine: 'C:/private' } },
+    { status: 'complete', run_id: ID, objects: ['x'], next_offset: 1, next_cursor: null, vertices: [] },
+    { status: 'complete', run_id: ID, objects: ['C:/private/site.iamh'], next_offset: null, next_cursor: null },
+    { status: 'complete', run_id: ID, objects: ['/etc/passwd'], next_offset: null, next_cursor: null },
+    { status: 'complete', run_id: ID, objects: ['a..b'], next_offset: null, next_cursor: null },
+    { status: 'complete', run_id: ID, objects: ['a'], next_offset: null, next_cursor: 'bad cursor!' },
+    { status: 'complete', run_id: ID, fields: { 'Bad Key': 1 } },
+    { status: 'complete', run_id: ID, fields: { coordinates: [1, 2, 3] } },
+    { status: 'complete', run_id: ID, relation: 'unknown' },
+    { status: 'complete', run_id: ID, distance_m: -1, intersects: false },
+    { status: 'complete', run_id: ID, area_m2: 1, path: 'C:/private/project.json' },
+    { status: 'complete', run_id: ID, distance_m: 6, intersects: false, geometry: [[0, 0, 0]] },
+    { status: 'complete', run_id: ID, segments: 22, length_m: 415.4, loops: 5, closed_loops: 2, area_m2: 1650, has_intersection: true, coordinates: [1, 2, 3] },
+    { status: 'complete', run_id: ID, segments: -1, length_m: 1, loops: 1, closed_loops: 1, area_m2: 1, has_intersection: true },
+    { status: 'complete', run_id: ID, cut_volume_m3: 1, fill_volume_m3: 1, net_volume_m3: 0, overlap_area_m2: 1, coverage_ratio: 1.5 },
+    { status: 'complete', run_id: ID, objects: Array(16).fill('a'.repeat(200)), next_offset: null, next_cursor: null },
+    { status: 'needs_input', message: 'C:/private/project.json' },
+  ]) {
+    assert.equal(blocked(await outcome(h, request(h.prompt, exchange(value)))), true, JSON.stringify(value))
+  }
+})
+
 test('protected input blocks literal geometry while allowing a task description', async () => {
   const h = host()
   await activate(h)

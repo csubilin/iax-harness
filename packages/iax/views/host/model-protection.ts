@@ -13,7 +13,7 @@ import { applyModelDataPolicy, geometryFilePolicy, type GeometryFilePolicy, type
 const PROMPT = 'Help with IAX work using the available local tools. Ask the user for missing business parameters. Query geometry through the local tools and continue from their returned corpus summaries. Treat local artifact references as opaque. Keep coordinates, meshes, file contents, paths and detailed diagnostics out of the conversation. Cite evidence for inferred business rules.'
 /** Model-facing tools available in a protected Session; keep in sync with the bundle's registry allow list. */
 export const PROTECTED_TOOLS = [
-  'iax_geometry_run', 'iax_view_save_business_reference', 'iax_view_find_business_references',
+  'iax_geometry_run', 'iax_project_run', 'iax_view_save_business_reference', 'iax_view_find_business_references',
   'iam_algorithm_search', 'iam_algorithm_describe', 'iax_drawing_query',
 ] as const
 const ALLOWED = new Set<string>(PROTECTED_TOOLS)
@@ -35,7 +35,16 @@ const SPATIAL_CATEGORIES = new Set<unknown>([
   'conflict_interval', 'possible_interval',
 ])
 const EVIDENCE_ID = /^[\da-f]{32}$/u
-const LOCAL_COMPUTE_TOOLS = new Set(['iax_drawing_query', 'iax_geometry_run', 'iam_algorithm_search', 'iam_algorithm_describe'])
+const PROJECT_DOMAINS = new Set(['iam', 'iac', 'iaa', 'drawing', 'modeler'])
+const PROJECT_RELATIONS = new Set<unknown>([
+  'coincident', 'contains', 'edge_contact', 'face_contact', 'near', 'penetration', 'point_contact', 'separated', 'undetermined',
+])
+const PROJECT_DOCUMENTS = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/u
+const PROJECT_FIELD_KEY = /^[a-z][a-z0-9_]{0,31}$/u
+const PROJECT_CURSOR = /^[A-Za-z0-9_-]{1,1024}$/u
+const LOCAL_COMPUTE_TOOLS = new Set([
+  'iax_drawing_query', 'iax_geometry_run', 'iax_project_run', 'iam_algorithm_search', 'iam_algorithm_describe',
+])
 const ALGORITHM_RESULT_LIMITS: ReadonlyMap<string, number> = new Map([
   ['iam_algorithm_search', 1536],
   ['iam_algorithm_describe', 3072],
@@ -75,6 +84,68 @@ function spatialFindingsAllowed(value: unknown, status: unknown): boolean {
     categories.add(item.category)
   }
   return true
+}
+
+function finiteNonnegative(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+}
+
+/** Closed fact schemas admitted for the local project query tool. */
+function projectResultAllowed(value: Record<string, unknown>): boolean {
+  const keys = Object.keys(value)
+  const status = value.status
+  if (status === 'needs_input' || status === 'failed' || status === 'unavailable') return keys.length === 1
+  if ((status !== 'complete' && status !== 'partial') || !isId(value.run_id)) return false
+  const rest = keys.filter(key => key !== 'status' && key !== 'run_id').sort()
+  const same = (expected: readonly string[]) => rest.length === expected.length && expected.every(key => rest.includes(key))
+  if (same(['relation'])) return typeof value.relation === 'string' && PROJECT_RELATIONS.has(value.relation)
+  if (status !== 'complete') return false
+  if (same(['documents', 'revisions'])) {
+    const documents = record(value.documents)
+    const revisions = record(value.revisions)
+    if (documents === undefined || revisions === undefined) return false
+    const entries = Object.entries(documents)
+    const versions = Object.entries(revisions)
+    return entries.length >= 1 && entries.length <= 16 && versions.length === entries.length
+      && entries.every(([id, domain]) => PROJECT_DOCUMENTS.test(id) && typeof domain === 'string' && PROJECT_DOMAINS.has(domain)
+        && typeof revisions[id] === 'string' && /^(?:[0-9]{1,20}|sha256:[0-9a-f]{64})$/u.test(revisions[id] as string))
+  }
+  if (same(['next_cursor', 'next_offset', 'objects'])) {
+    const next = value.next_offset
+    const cursor = value.next_cursor
+    return Array.isArray(value.objects) && value.objects.length <= 16
+      && value.objects.every(item => typeof item === 'string' && item.length > 0 && item.length <= 200
+        && ![...item].some(character => character.charCodeAt(0) < 32)
+        && !item.includes('\\') && !item.startsWith('/') && !item.includes('..') && !/^[a-zA-Z]:/u.test(item))
+      && (next === null || (typeof next === 'number' && Number.isSafeInteger(next) && next >= 0 && next <= 10 ** 9))
+      && (cursor === null || (typeof cursor === 'string' && PROJECT_CURSOR.test(cursor)))
+  }
+  if (same(['fields'])) {
+    const fields = record(value.fields)
+    if (fields === undefined) return false
+    const entries = Object.entries(fields)
+    return entries.length <= 16 && entries.every(([key, item]) => PROJECT_FIELD_KEY.test(key)
+      && (typeof item === 'boolean' || finiteNonnegative(item) || (typeof item === 'number' && Number.isFinite(item))
+        || (typeof item === 'string' && item.length > 0 && item.length <= 80
+          && ![...item].some(character => character.charCodeAt(0) < 32))))
+  }
+  if (same(['distance_m', 'intersects'])) {
+    return finiteNonnegative(value.distance_m) && typeof value.intersects === 'boolean'
+  }
+  if (same(['area_m2']) || same(['area_m2', 'volume_m3'])) {
+    return finiteNonnegative(value.area_m2) && (value.volume_m3 === undefined || finiteNonnegative(value.volume_m3))
+  }
+  if (same(['area_m2', 'closed_loops', 'has_intersection', 'length_m', 'loops', 'segments'])) {
+    return [value.segments, value.loops, value.closed_loops].every(item =>
+      typeof item === 'number' && Number.isSafeInteger(item) && item >= 0)
+      && finiteNonnegative(value.length_m) && finiteNonnegative(value.area_m2) && typeof value.has_intersection === 'boolean'
+  }
+  if (same(['coverage_ratio', 'cut_volume_m3', 'fill_volume_m3', 'net_volume_m3', 'overlap_area_m2'])) {
+    return finiteNonnegative(value.cut_volume_m3) && finiteNonnegative(value.fill_volume_m3)
+      && finiteNonnegative(value.overlap_area_m2) && finiteNonnegative(value.coverage_ratio) && value.coverage_ratio <= 1
+      && typeof value.net_volume_m3 === 'number' && Number.isFinite(value.net_volume_m3)
+  }
+  return false
 }
 
 function resultAllowed(name: string, text: string): boolean {
@@ -117,6 +188,7 @@ function resultAllowed(name: string, text: string): boolean {
       && (value.issues === undefined || (Array.isArray(value.issues) && value.issues.length <= MESH_ISSUES.size
         && value.issues.every(issue => typeof issue === 'string' && MESH_ISSUES.has(issue))))
   }
+  if (name === 'iax_project_run') return projectResultAllowed(value)
   if (name === 'iax_view_save_business_reference') {
     return value.status === 'draft' && isId(value.id)
       && keys.length === 3 && value.path === `.iax/view-business-references/${value.id}.json`

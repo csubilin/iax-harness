@@ -2159,3 +2159,255 @@ export function workflowFreezeTool(config: BridgePluginConfig, probe?: Workspace
     },
   }
 }
+
+export const PROJECT_OPERATIONS = ['inventory', 'objects', 'attribute', 'relation', 'distance', 'measure', 'surface-difference', 'section'] as const
+type ProjectOperation = typeof PROJECT_OPERATIONS[number]
+const projectOperations = new Set<unknown>(PROJECT_OPERATIONS)
+const PROJECT_DOCUMENTS = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/u
+const PROJECT_DOMAINS = new Set(['iam', 'iac', 'iaa', 'drawing', 'modeler'])
+const PROJECT_RELATIONS = new Set([
+  'coincident', 'contains', 'edge_contact', 'face_contact', 'near', 'penetration', 'point_contact', 'separated', 'undetermined',
+])
+const PROJECT_FIELD_KEY = /^[a-z][a-z0-9_]{0,31}$/u
+const PROJECT_REFERENCE_FIELDS = ['document', 'kind', 'resource', 'revision'] as const
+const PROJECT_RESULT_BYTES = 2048
+const PROJECT_CURSOR = /^[A-Za-z0-9_-]{1,1024}$/u
+
+function boundedString(value: unknown, max: number): string | undefined {
+  return typeof value === 'string' && value.length > 0 && value.length <= max
+    && ![...value].some(character => character.charCodeAt(0) < 32) ? value : undefined
+}
+
+function projectReference(value: unknown): ToolValue | undefined {
+  const source = asRecord(value)
+  if (source === undefined || Object.keys(source).length !== PROJECT_REFERENCE_FIELDS.length
+    || Object.keys(source).some(key => !(PROJECT_REFERENCE_FIELDS as readonly string[]).includes(key))) return undefined
+  const reference: ToolValue = {}
+  for (const key of PROJECT_REFERENCE_FIELDS) {
+    const text = boundedString(source[key], 512)
+    if (text === undefined) return undefined
+    reference[key] = text
+  }
+  return reference
+}
+
+/** Project model-facing query arguments onto the closed field set the local job accepts. */
+function projectRequest(args: unknown): ToolValue | undefined {
+  const source = asRecord(args)
+  if (source === undefined || typeof source.operation !== 'string' || !projectOperations.has(source.operation)) return undefined
+  const allowed = new Set(['operation', 'document', 'kind', 'resource', 'revision', 'offset', 'limit', 'cursor', 'left', 'right', 'tolerance_m', 'references', 'origin', 'normal', 'existing', 'design', 'resolution'])
+  if (Object.keys(source).some(key => !allowed.has(key))) return undefined
+  const request: ToolValue = { operation: source.operation }
+  for (const key of ['document', 'kind', 'resource', 'revision']) {
+    if (source[key] === undefined) continue
+    const text = boundedString(source[key], 512)
+    if (text === undefined) return undefined
+    request[key] = text
+  }
+  if (source.offset !== undefined) {
+    const value = source.offset
+    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0 || value > 10 ** 9) return undefined
+    request.offset = value
+  }
+  if (source.limit !== undefined) {
+    const value = source.limit
+    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1 || value > 16) return undefined
+    request.limit = value
+  }
+  if (source.cursor !== undefined) {
+    const value = source.cursor
+    if (typeof value !== 'string' || !PROJECT_CURSOR.test(value)) return undefined
+    request.cursor = value
+  }
+  if (source.tolerance_m !== undefined) {
+    const value = source.tolerance_m
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 10 ** 9) return undefined
+    request.tolerance_m = value
+  }
+  for (const side of ['left', 'right', 'existing', 'design']) {
+    if (source[side] === undefined) continue
+    const reference = projectReference(source[side])
+    if (reference === undefined) return undefined
+    request[side] = reference
+  }
+  if (source.references !== undefined) {
+    if (!Array.isArray(source.references) || source.references.length < 1 || source.references.length > 8) return undefined
+    const references: ToolValue[] = []
+    for (const item of source.references) {
+      const reference = projectReference(item)
+      if (reference === undefined) return undefined
+      references.push(reference)
+    }
+    request.references = references
+  }
+  for (const key of ['origin', 'normal']) {
+    if (source[key] === undefined) continue
+    const value = source[key]
+    if (!Array.isArray(value) || value.length !== 3
+      || value.some(item => typeof item !== 'number' || !Number.isFinite(item) || Math.abs(item) > 10 ** 12)) return undefined
+    request[key] = [...value]
+  }
+  if (source.resolution !== undefined) {
+    const value = source.resolution
+    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 8 || value > 128) return undefined
+    request.resolution = value
+  }
+  return request
+}
+
+function nonnegativeNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+}
+
+/** Validate the exact bounded result shapes a project job may disclose. */
+function projectResult(operation: ProjectOperation, raw: Record<string, unknown> | undefined): ToolValue | undefined {
+  if (raw === undefined) return undefined
+  const status = raw.status
+  if (status === 'needs_input' || status === 'failed') {
+    return Object.keys(raw).length === 1 ? { status } : undefined
+  }
+  if (status !== 'complete' && status !== 'partial') return undefined
+  const keys = Object.keys(raw).sort()
+  const same = (expected: readonly string[]) => keys.length === expected.length
+    && expected.every(key => keys.includes(key))
+  if (operation === 'inventory') {
+    const documents = asRecord(raw.documents)
+    const revisions = asRecord(raw.revisions)
+    if (status !== 'complete' || !same(['documents', 'revisions', 'status']) || documents === undefined || revisions === undefined) return undefined
+    const entries = Object.entries(documents)
+    const versions = Object.entries(revisions)
+    if (entries.length < 1 || entries.length > 16 || versions.length !== entries.length
+      || entries.some(([id, domain]) => !PROJECT_DOCUMENTS.test(id) || typeof domain !== 'string' || !PROJECT_DOMAINS.has(domain)
+        || typeof revisions[id] !== 'string' || !/^(?:[0-9]{1,20}|sha256:[0-9a-f]{64})$/u.test(revisions[id] as string))) return undefined
+    return { status, documents, revisions }
+  }
+  if (operation === 'objects') {
+    if (status !== 'complete' || !same(['next_cursor', 'next_offset', 'objects', 'status']) || !Array.isArray(raw.objects)) return undefined
+    if (raw.objects.length > 16 || raw.objects.some(item => boundedString(item, 200) === undefined
+      || item.includes('\\') || item.startsWith('/') || item.includes('..') || /^[a-zA-Z]:/u.test(item))) return undefined
+    const next = raw.next_offset
+    if (next !== null && (typeof next !== 'number' || !Number.isSafeInteger(next) || next < 0 || next > 10 ** 9)) return undefined
+    const cursor = raw.next_cursor
+    if (cursor !== null && (typeof cursor !== 'string' || !PROJECT_CURSOR.test(cursor))) return undefined
+    return { status, objects: raw.objects, next_offset: next, next_cursor: cursor }
+  }
+  if (operation === 'attribute') {
+    const fields = asRecord(raw.fields)
+    if (status !== 'complete' || !same(['fields', 'status']) || fields === undefined) return undefined
+    const entries = Object.entries(fields)
+    if (entries.length > 16) return undefined
+    for (const [key, value] of entries) {
+      if (!PROJECT_FIELD_KEY.test(key)) return undefined
+      if (typeof value === 'boolean' || nonnegativeNumber(value) || typeof value === 'number') {
+        if (typeof value === 'number' && !Number.isFinite(value)) return undefined
+        continue
+      }
+      if (boundedString(value, 80) === undefined) return undefined
+    }
+    return { status, fields }
+  }
+  if (operation === 'relation') {
+    if (!same(['relation', 'status']) || typeof raw.relation !== 'string' || !PROJECT_RELATIONS.has(raw.relation)) return undefined
+    return { status, relation: raw.relation }
+  }
+  if (operation === 'distance') {
+    if (status !== 'complete' || !same(['distance_m', 'intersects', 'status'])
+      || !nonnegativeNumber(raw.distance_m) || typeof raw.intersects !== 'boolean') return undefined
+    return { status, distance_m: raw.distance_m, intersects: raw.intersects }
+  }
+  if (operation === 'section') {
+    if (!same(['area_m2', 'closed_loops', 'has_intersection', 'length_m', 'loops', 'segments', 'status'])) return undefined
+    if (![raw.segments, raw.loops, raw.closed_loops].every(item => typeof item === 'number' && Number.isSafeInteger(item) && item >= 0)) return undefined
+    if (!nonnegativeNumber(raw.length_m) || !nonnegativeNumber(raw.area_m2) || typeof raw.has_intersection !== 'boolean') return undefined
+    return {
+      status, segments: raw.segments, length_m: raw.length_m, loops: raw.loops,
+      closed_loops: raw.closed_loops, area_m2: raw.area_m2, has_intersection: raw.has_intersection,
+    }
+  }
+  if (operation === 'surface-difference') {
+    if (!same(['coverage_ratio', 'cut_volume_m3', 'fill_volume_m3', 'net_volume_m3', 'overlap_area_m2', 'status'])) return undefined
+    if (!nonnegativeNumber(raw.cut_volume_m3) || !nonnegativeNumber(raw.fill_volume_m3)
+      || !nonnegativeNumber(raw.overlap_area_m2) || !nonnegativeNumber(raw.coverage_ratio) || raw.coverage_ratio > 1) return undefined
+    if (typeof raw.net_volume_m3 !== 'number' || !Number.isFinite(raw.net_volume_m3)) return undefined
+    return {
+      status, cut_volume_m3: raw.cut_volume_m3, fill_volume_m3: raw.fill_volume_m3, net_volume_m3: raw.net_volume_m3,
+      overlap_area_m2: raw.overlap_area_m2, coverage_ratio: raw.coverage_ratio,
+    }
+  }
+  if (!same(['area_m2', 'status']) && !same(['area_m2', 'status', 'volume_m3'])) return undefined
+  if (!nonnegativeNumber(raw.area_m2)) return undefined
+  if ('volume_m3' in raw && !nonnegativeNumber(raw.volume_m3)) return undefined
+  return { status, area_m2: raw.area_m2, ...('volume_m3' in raw ? { volume_m3: raw.volume_m3 } : {}) }
+}
+
+/**
+ * Run one authorized local project query for a model call.
+ * @param config - Bridge deployment configuration.
+ * @param probe - Resolve the invoking Session's workspace.
+ * @param protectedModel - Whether workspace access must be bound to the calling Session.
+ * @returns A runner returning only bounded approved facts and a local run ID.
+ */
+export function createProjectJobRunner(config: BridgePluginConfig, probe: WorkspaceProbe, protectedModel?: () => boolean) {
+  return async (request: unknown, exec: ToolExec): Promise<ToolValue> => {
+    const arguments_ = projectRequest(request)
+    if (arguments_ === undefined) return { status: 'needs_input' }
+    const operation = arguments_.operation as ProjectOperation
+    try {
+      const workspace = (await probe(exec)) ?? (protectedModel?.() === true ? undefined : config.workspace)
+      if (workspace === undefined) return { status: 'unavailable' }
+      exec.signal.throwIfAborted()
+      const runId = randomUUID()
+      const { providers: _providers, userImplementations: _implementations, ...localConfig } = config
+      const result = await callBridge('project-job', [
+        '--workspace', workspace, '--operation', operation, '--arguments', JSON.stringify(arguments_), '--run-id', runId,
+      ], {
+        ...localConfig, allowUnsafeExecution: false, signal: exec.signal,
+        timeoutMs: (config.timeoutSeconds ?? 300) * 1000,
+      })
+      exec.signal.throwIfAborted()
+      const projected = projectResult(operation, result.value)
+      if (projected === undefined) return { status: 'unavailable' }
+      if (projected.status !== 'complete' && projected.status !== 'partial') return projected
+      const bounded = { ...projected, run_id: runId }
+      return Buffer.byteLength(JSON.stringify(bounded)) <= PROJECT_RESULT_BYTES ? bounded : { status: 'unavailable' }
+    } catch (error) {
+      if (exec.signal.aborted) throw error
+      return { status: 'unavailable' }
+    }
+  }
+}
+
+/**
+ * Declare the model-facing local cross-domain project tool.
+ * @param runJob - The calling plugin's local project job runner.
+ * @returns The definition registered as `iax_project_run`.
+ */
+export function projectJobTool(runJob: ReturnType<typeof createProjectJobRunner>): RawToolDefinition {
+  const referenceSchema = {
+    type: 'object', additionalProperties: false,
+    properties: { document: { type: 'string' }, kind: { type: 'string' }, resource: { type: 'string' }, revision: { type: 'string' } },
+    required: [...PROJECT_REFERENCE_FIELDS],
+  }
+  return {
+    name: 'iax_project_run',
+    description: 'Run a read-only query against the prepared local project authorization: list authorized documents or objects (including paged Drawing entities), read bounded scalar attributes, classify two-object relations, measure minimum distance, area or volume, compare two surfaces, or summarize a multi-object section. Only approved facts return; geometry and paths stay local.',
+    parameters: {
+      type: 'object', additionalProperties: false,
+      properties: {
+        operation: { type: 'string', enum: [...PROJECT_OPERATIONS] },
+        document: { type: 'string' }, kind: { type: 'string' }, resource: { type: 'string' }, revision: { type: 'string' },
+        offset: { type: 'integer', minimum: 0 }, limit: { type: 'integer', minimum: 1, maximum: 16 },
+        cursor: { type: 'string', maxLength: 1024 },
+        left: referenceSchema, right: referenceSchema, existing: referenceSchema, design: referenceSchema,
+        references: { type: 'array', minItems: 1, maxItems: 8, items: referenceSchema },
+        origin: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 },
+        normal: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 },
+        resolution: { type: 'integer', minimum: 8, maximum: 128 },
+        tolerance_m: { type: 'number', minimum: 0 },
+      },
+      required: ['operation'],
+    },
+    output: { schema: objectSchema, render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
+    execute: async (args, exec) => runJob(args, exec),
+  }
+}

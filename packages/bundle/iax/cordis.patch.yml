@@ -64,6 +64,7 @@
       - iaa_algorithm_run
       - iaa_algorithm_handle
       - iax_geometry_run
+      - iax_project_run
       - subagent
       - subagent_fork
       - list_agents

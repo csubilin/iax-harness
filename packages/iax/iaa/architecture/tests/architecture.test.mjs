@@ -28,6 +28,7 @@ test('the Architecture plugin registers its tools and queries the native adapter
       const patch = parseEntryYaml(await readFile(new URL('../cordis.patch.yml', import.meta.url), 'utf8'))
       const configPath = join(directory, 'cordis.yml')
       const rows = [
+        ['session-data-persisted', '@deepseek-ai/dsh-session-data-persisted'],
         ['session-projections', '@deepseek-ai/dsh-session-projection'],
         ['system-prompt', '@deepseek-ai/dsh-system-prompt'],
         ['tools', '@deepseek-ai/dsh-tools'],
@@ -74,6 +75,9 @@ test('the Architecture plugin registers its tools and queries the native adapter
       assert.equal(spaces.spaces.length, 1)
       assert.equal(spaces.spaces[0].level_id, 'ground')
       assert.ok(Math.abs(spaces.spaces[0].area_m2 - 55.29) < 1e-9)
+      assert.equal(spaces.spaces[0].boundary_status, 'inner_face')
+      assert.equal(spaces.spaces[0].boundaries[0].length, 4)
+      assert.deepEqual(spaces.spaces[0].holes, [])
 
       const candidateOpenings = value(await invoke('iaa_check_openings', {
         project: {

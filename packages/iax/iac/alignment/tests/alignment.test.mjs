@@ -47,6 +47,7 @@ test('a Loader composition exposes Civil queries and unregisters them on disposa
     const patch = parseEntryYaml(await readFile(new URL('../cordis.patch.yml', import.meta.url), 'utf8'))
     const configPath = join(directory, 'cordis.yml')
     const rows = [
+      ['session-data-persisted', '@deepseek-ai/dsh-session-data-persisted'],
       ['session-projections', '@deepseek-ai/dsh-session-projection'],
       ['system-prompt', '@deepseek-ai/dsh-system-prompt'],
       ['tools', '@deepseek-ai/dsh-tools'],
