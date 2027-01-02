@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-client-ui-platform-insights",
   "description": "The platform insights console: error clusters, demands and submissions over the admin HTTP API",
-  "version": "0.1.0",
+  "version": "0.4.1-alpha.1",
   "private": true,
   "type": "module",
   "main": "lib/index.js",

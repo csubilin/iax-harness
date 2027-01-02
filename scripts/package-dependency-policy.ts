@@ -140,6 +140,8 @@ const PEER_REQUIRED_HOST_EXPORTS = {
   '@deepseek-ai/dsh-user-questions': ['UserQuestionError'],
   // The tool registry and every subclass rely on `instanceof` against one HarnessError class.
   '@deepseek-ai/dsh-error': ['HarnessError'],
+  // The agent loop and compactor stamp requests in a module-private WeakMap; guards must read the same instance.
+  '@deepseek-ai/dsh-llm': ['isAgentLoopRequest', 'isCompactionRequest'],
   // The Remote plugin uses the injected credential service; its key helper follows that peer.
   '@deepseek-ai/dsh-credentials': ['credentialKey'],
   // The two login issuers share the directory's display fields and requested browser hints.

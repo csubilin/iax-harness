@@ -29,7 +29,8 @@ function formatDownloadedBytes(bytes: number): string {
  * @returns The complete response body.
  */
 async function fetchAssetWithProgress(url: string, asset: string, timeout: number): Promise<Buffer> {
-  console.info(`primary runtime download: fetching ${asset}`)
+  // stdout carries the DSH_RUNTIME_DOWNLOAD JSON result; progress belongs on stderr.
+  console.error(`primary runtime download: fetching ${asset}`)
   const controller = new AbortController()
   let idleTimer: ReturnType<typeof setTimeout> | undefined
   const armIdleTimer = () => {
@@ -70,14 +71,14 @@ async function fetchAssetWithProgress(url: string, asset: string, timeout: numbe
         const now = Date.now()
         if (now - lastProgressAt >= 3_000) {
           const total = expectedBytes === undefined ? '' : ` / ${formatDownloadedBytes(expectedBytes)}`
-          console.info(`primary runtime download: ${asset} ${formatDownloadedBytes(receivedBytes)}${total}`)
+          console.error(`primary runtime download: ${asset} ${formatDownloadedBytes(receivedBytes)}${total}`)
           lastProgressAt = now
         }
       }
     } catch (cause) {
       throw new Error(`primary runtime download: stream failed for ${asset}: ${cause instanceof Error ? cause.message : String(cause)}`, { cause })
     }
-    console.info(`primary runtime download: ready ${asset} (${formatDownloadedBytes(receivedBytes)})`)
+    console.error(`primary runtime download: ready ${asset} (${formatDownloadedBytes(receivedBytes)})`)
     return Buffer.concat(chunks, receivedBytes)
   } finally {
     clearTimeout(idleTimer)
