@@ -1,0 +1,141 @@
+{
+  "initial": [
+    {
+      "name": "iaa_algorithm_handle",
+      "description": "Open or close a native project handle. A handle owns one validated project snapshot and stays alive between calls: open it once, then put its id at the top level of a iaa_algorithm_run `arguments` object as `$handle` to run project operations against it without passing `project_path`. `open` takes a project file `path`; Architecture also accepts a project `document`. `close` takes the `handle` id. The `document` action is reserved for local callers. Only project operations run on a handle.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "open",
+              "close",
+              "document"
+            ]
+          },
+          "path": {
+            "type": "string",
+            "description": "open: the project file to load."
+          },
+          "document": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "open: an Architecture project document (IAA only)."
+          },
+          "handle": {
+            "type": "string",
+            "description": "close/document: the id an open returned."
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "iaa_get_project",
+      "description": "The complete Architecture project stays local. Use iaa_measure or iaa_takeoff for quantities.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "project_path": {
+            "type": "string",
+            "description": "Absolute local path to an Architecture .iaa or .iaah project."
+          }
+        },
+        "required": [
+          "project_path"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "iac_read_project_alignment",
+      "description": "The editable alignment and profile stay local. Use iac_list_project_resources for resource IDs and iac_inspect_project for the project revision.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "project_path": {
+            "type": "string",
+            "description": "Absolute local path to a Civil .iac or .iach project."
+          },
+          "route_id": {
+            "type": "string"
+          },
+          "profile_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_path",
+          "route_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "iac_read_project_corridor",
+      "description": "The editable corridor and section templates stay local. Use iac_inspect_corridor for corridor information or iac_earthwork for quantities.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "project_path": {
+            "type": "string",
+            "description": "Absolute local path to a Civil .iac or .iach project."
+          },
+          "corridor_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_path",
+          "corridor_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "iac_read_tin_page",
+      "description": "TIN vertices and triangles stay local. Use iac_inspect_store for counts, iac_terrain_sample for point queries, or iac_tin_earthwork for volume.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "project_path": {
+            "type": "string",
+            "description": "Absolute local path to a Civil .iac or .iach project."
+          },
+          "tin_id": {
+            "type": "string"
+          },
+          "dataset": {
+            "type": "string",
+            "enum": [
+              "vertices",
+              "triangles"
+            ],
+            "description": "Which TIN dataset to page."
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Zero-based row to start at."
+          },
+          "count": {
+            "type": "integer",
+            "description": "Rows to read, at most 4096."
+          }
+        },
+        "required": [
+          "project_path",
+          "tin_id",
+          "dataset",
+          "offset",
+          "count"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "changes": []
+}

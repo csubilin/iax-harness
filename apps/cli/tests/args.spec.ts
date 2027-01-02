@@ -3,16 +3,18 @@ import { parseDshArgs } from '../src/args.ts'
 
 const parse = (argv: string[], manageDesktopProfile = false) => parseDshArgs(argv, '1.2.3', manageDesktopProfile)
 
-/** Capture the process exit code while muting Commander's output. */
+/** Return the requested exit code while muting Commander's output and rejecting `process.exit`. */
 function exitCode(argv: string[], manageDesktopProfile = false): number {
-  const exit = vi.spyOn(process, 'exit').mockImplementation(() => { throw new Error('exit') })
+  const exit = vi.spyOn(process, 'exit').mockImplementation(() => { throw new Error('unexpected process.exit') })
   vi.spyOn(process.stdout, 'write').mockReturnValue(true)
   vi.spyOn(process.stderr, 'write').mockReturnValue(true)
   try {
-    parse(argv, manageDesktopProfile)
-    throw new Error(`expected ${JSON.stringify(argv)} to exit`)
-  } catch {
-    return exit.mock.calls.at(-1)?.[0] as number
+    const invocation = parse(argv, manageDesktopProfile)
+    expect(exit).not.toHaveBeenCalled()
+    if (invocation.mode !== 'exit') {
+      throw new Error(`expected ${JSON.stringify(argv)} to return mode "exit", got ${JSON.stringify(invocation)}`)
+    }
+    return invocation.exitCode
   } finally {
     vi.restoreAllMocks()
   }
@@ -79,6 +81,20 @@ describe('parseDshArgs', () => {
     expect(exitCode(['--', 'tui'])).toBe(1)
   })
 
+  it('reserves leading app for publishing and forwards the publisher flags', () => {
+    // The publisher owns its flags and its help; nothing is parsed in between.
+    expect(parse(['app', 'publish', '--out', 'dist/app', '--base', 'mining']))
+      .toEqual({ mode: 'app-publish', args: ['--out', 'dist/app', '--base', 'mining'] })
+    expect(parse(['app', 'publish', '--help', '--workspace', 'work']))
+      .toEqual({ mode: 'app-publish', args: ['--help', '--workspace', 'work'] })
+    // A profile still owns app arguments placed after its launcher flags.
+    expect(parse(['--profile', 'web', 'app', 'publish']))
+      .toEqual({ mode: 'profile', profile: 'web', patches: [], args: ['app', 'publish'] })
+    expect(exitCode(['app', 'bogus'])).toBe(1)
+    // No subcommand: commander prints the app help and exits 1, having done nothing.
+    expect(exitCode(['app'])).toBe(1)
+  })
+
   it.each([
     [''], ['desktop'], ['Desktop'], ['DESKTOP'],
     ['custom', '--patch='], ['custom', '--from-default-profile='],
@@ -89,8 +105,15 @@ describe('parseDshArgs', () => {
     expect(exitCode(argv)).toBe(1)
   })
 
-  it.each(['-V', '--version'])('prints the launcher version for shorthand %s', (flag) => {
-    expect(exitCode(['custom', flag])).toBe(0)
+  it.each(['-V', '--version'])('prints the launcher version and returns exit 0 for %s', (flag) => {
+    const stdout = vi.spyOn(process.stdout, 'write').mockReturnValue(true)
+    const exit = vi.spyOn(process, 'exit').mockImplementation(() => { throw new Error('unexpected process.exit') })
+    for (const argv of [[flag], ['custom', flag], ['--profile', 'sdk', '--dump-default-config', flag]]) {
+      stdout.mockClear()
+      expect(parse(argv)).toEqual({ mode: 'exit', exitCode: 0 })
+      expect(stdout.mock.calls.map(([chunk]) => String(chunk)).join('')).toBe('1.2.3\n')
+    }
+    expect(exit).not.toHaveBeenCalled()
     expect(parse(['custom', 'task', flag])).toMatchObject({ args: ['task', flag] })
   })
 
@@ -120,6 +143,25 @@ describe('parseDshArgs', () => {
     // Unknown pnpm flags forward verbatim.
     expect(parse(['plugin', '--profile', 'tui', 'add', '--save-dev', 'x']))
       .toEqual({ mode: 'plugin', profile: 'tui', args: ['add', '--save-dev', 'x'] })
+    // Options after the pnpm command belong to pnpm, including the forwarder's own names.
+    expect(parse(['plugin', '--profile', 'tui', 'add', '--help']))
+      .toEqual({ mode: 'plugin', profile: 'tui', args: ['add', '--help'] })
+    expect(parse(['plugin', '--profile', 'tui', 'add', '-h', '--profile', 'x']))
+      .toEqual({ mode: 'plugin', profile: 'tui', args: ['add', '-h', '--profile', 'x'] })
+    // A leading pnpm option starts the forwarded arguments before the pnpm command.
+    expect(parse(['plugin', '--profile', 'tui', '--filter', 'x', '--profile', 'y', 'add', 'z']))
+      .toEqual({ mode: 'plugin', profile: 'tui', args: ['--filter', 'x', '--profile', 'y', 'add', 'z'] })
+    expect(exitCode(['plugin', 'add', 'x', '--profile', 'tui'])).toBe(1)
+    expect(exitCode(['plugin', '--filter', 'x', 'add', '--profile', 'tui'])).toBe(1)
+  })
+
+  it.each([
+    ['plugin', '--help'], ['plugin', '-h'], ['plugin', '--profile', 'tui', '--help'],
+    ['plugin', '--profile', 'tui', '--filter', 'x', 'add', '--help'],
+  ])('prints the plugin forwarder help for %j', (...argv: string[]) => {
+    const stdout = vi.spyOn(process.stdout, 'write').mockReturnValue(true)
+    expect(exitCode(argv)).toBe(0)
+    expect(stdout.mock.calls.map(([chunk]) => String(chunk)).join('')).toContain('Usage: dsh plugin [options] [args...]')
   })
 
   it.each(['desktop', 'Desktop', 'DESKTOP'])('permits installed Desktop plugin commands for %s', (profile) => {
@@ -233,6 +275,5 @@ describe('parseDshArgs', () => {
     expect(exitCode(['--help'])).toBe(0)
     expect(stdout.mock.calls.map(([chunk]) => String(chunk)).join('')).not.toContain('help [command]')
     expect(exitCode(['-h'])).toBe(0)
-    expect(exitCode(['--version'])).toBe(0)
   })
 })

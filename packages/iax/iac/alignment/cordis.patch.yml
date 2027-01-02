@@ -1,0 +1,3 @@
+- insert:
+    - id: iac-alignment
+      name: '@deepseek-ai/iac-alignment'

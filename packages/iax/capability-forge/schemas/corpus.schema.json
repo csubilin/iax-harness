@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "iax.model-corpus/1",
+  "title": "IAX model corpus",
+  "description": "One local computation projected into model-readable scalar facts. Raw geometry, coordinate arrays and unbounded lists stay in the workspace; arrays inside metrics are summarized as {length: n}.",
+  "type": "object",
+  "required": ["schema", "source", "summary"],
+  "properties": {
+    "schema": { "const": "iax.model-corpus/1" },
+    "source": {
+      "type": "object",
+      "required": ["kind", "id"],
+      "properties": {
+        "kind": { "enum": ["algorithm", "capability", "program", "tool"] },
+        "id": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "version": { "type": "string", "maxLength": 80 }
+      },
+      "additionalProperties": false
+    },
+    "summary": { "type": "string", "minLength": 1, "maxLength": 2000 },
+    "metrics": { "type": "object" },
+    "findings": {
+      "type": "array",
+      "maxItems": 50,
+      "items": { "type": ["string", "object"] }
+    },
+    "warnings": {
+      "type": "array",
+      "maxItems": 50,
+      "items": { "type": ["string", "object"] }
+    },
+    "artifacts": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "role": { "type": "string", "maxLength": 80 },
+          "sha256": { "type": "string", "maxLength": 128 }
+        },
+        "additionalProperties": false
+      }
+    },
+    "truncated": { "type": "boolean" },
+    "context": {
+      "type": "object",
+      "description": "Optional result envelope: algorithm/version, bounded parameters, CRS/units, coverage, quality and local result reference.",
+      "properties": {
+        "algorithm": { "type": "string", "maxLength": 200 },
+        "version": { "type": "string", "maxLength": 200 },
+        "parameters": { "type": "object" },
+        "crs": { "type": "object" },
+        "units": { "type": "object" },
+        "coverage": { "type": "object" },
+        "quality": { "type": "object" },
+        "cache": { "type": "object" },
+        "result_id": { "type": "string", "maxLength": 200 },
+        "project_revision": { "type": ["number", "string"] },
+        "other_project_revision": { "type": ["number", "string"] },
+        "coordinate_frame": { "type": "string", "maxLength": 200 }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

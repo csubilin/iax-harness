@@ -51,7 +51,8 @@ function run(argv) {
  * @param signal - caller lifetime, propagated to the OS query.
  * @param internals - platform and command adapter for deterministic tests.
  * @returns current file handlers; on macOS, copies sharing a bundle identifier and display name collapse
- * to one entry; an empty list when the platform has no association query.
+ * to one entry; on Windows, handlers whose Shell `GetName` returns `E_FAIL` are omitted and other Shell failures reject;
+ * an empty list when the platform has no association query.
  */
 export async function nativeFileApplications(
   path: string, signal: AbortSignal, internals: PathOpenerInternals = {},
@@ -113,14 +114,8 @@ function macField(field: unknown): string | null {
 }
 
 /**
- * Collapse duplicate registrations of the same application for display. Self-updating
- * apps leave extra copies on disk (an update staged under Application Support,
- * per-version installs) and LaunchServices registers every one, so the raw handler
- * list repeats the app. Finder shows one entry per app and splits only deliberate
- * side-by-side installs, which carry distinct display names; matching that, copies
- * sharing a bundle identifier and display name collapse to the system default, else
- * the highest version, at the group's first position. Launch validation bypasses
- * this collapse, so every registered copy stays openable.
+ * Group display entries by bundle ID and name. Keep the system default or highest version in the first
+ * position. Validate launches against every registered copy.
  * @param applications - validated handlers in OS preference order.
  * @returns application metadata with one entry per application and no grouping metadata.
  */

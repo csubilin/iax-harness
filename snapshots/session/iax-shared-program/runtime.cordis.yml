@@ -1,0 +1,25 @@
+- id: working-directory-context
+  disabled: true
+
+- id: tool-registry-native
+  config:
+    allow:
+      - iax_program_run
+
+- insert:
+    - id: iax-algorithm-catalog
+      name: '@deepseek-ai/iax-algorithm-catalog'
+      config:
+        requireTaskGrant: false
+        isolatedProgramRunner: !!js >-
+          [process.execPath, '-e', `
+            const request = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+            const assert = require('node:assert/strict');
+            assert.equal(request.schema, 'iax.program-run/1');
+            assert.equal(request.domain, 'iac');
+            assert.equal(require('node:path').basename(request.project_path), 'site.iac');
+            assert.equal(request.code, 'metrics = {"length_m": 12.5}');
+            assert.deepEqual(request.metrics, ['length_m']);
+            process.stderr.write('Private fixture diagnostic');
+            process.stdout.write(JSON.stringify({ schema: request.schema, metrics: { length_m: 12.5 } }));
+          `]

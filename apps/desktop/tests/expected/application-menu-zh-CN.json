@@ -1,13 +1,41 @@
 [
   {
+    "label": "关于模基工坊",
+    "role": "about"
+  },
+  {
+    "type": "separator"
+  },
+  {
+    "id": "dsh-settings-open",
+    "label": "设置…",
+    "enabled": false
+  },
+  {
+    "type": "separator"
+  },
+  {
     "label": "检查更新…"
   },
   {
     "label": "管理 dsh 命令…"
   },
   {
+    "label": "共享洞察主机…"
+  },
+  {
+    "type": "separator"
+  },
+  {
+    "role": "toggleDevTools",
+    "label": "开发者工具"
+  },
+  {
+    "type": "separator"
+  },
+  {
     "role": "hide",
-    "label": "隐藏 DeepSeek Harness"
+    "label": "隐藏模基工坊"
   },
   {
     "role": "hideOthers",
@@ -18,7 +46,10 @@
     "label": "显示全部"
   },
   {
+    "type": "separator"
+  },
+  {
     "role": "quit",
-    "label": "退出 DeepSeek Harness"
+    "label": "退出模基工坊"
   }
 ]

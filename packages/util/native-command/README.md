@@ -27,6 +27,8 @@ English | [中文](README.zh.md)
 
 Use this runner when a host-side integration must execute one native command and needs its output, its failure, or both — and must never involve a shell.
 
+`isWsl()` distinguishes Linux processes with WSL environment or kernel markers from ordinary Linux and native Windows processes. Detection remains true when Windows interoperation is disabled; callers must check the requested Windows capability separately.
+
 ### Running a command
 
 ```ts
@@ -39,6 +41,12 @@ const { stdout, stderr } = await runNativeCommand('osascript', ['-e', script], s
 
 On exit 0 the call resolves with captured stdout and stderr. On any failure it rejects with the exit `code` and both captured streams attached, so a caller can tell a missing tool (`ENOENT`), a cancellation (`ABORT_ERR`), and a real command failure apart without re-running the command. The required fourth argument, `window: 'hidden' | 'visible'`, controls Windows startup visibility and has no effect on other platforms. Background commands pass `'hidden'`; GUI launchers pass `'visible'`. The path opener selects `'visible'` for Explorer, including WSL handoffs and file selection, because hiding Explorer also hides its folder window.
 
+### Launching a desktop application
+
+Use `launchDetached(command, args, options)` for a local application that can keep running after the Host exits. Supply a scrubbed `baseEnv` at launch time. The launcher removes inherited `ELECTRON_RUN_AS_NODE` entries case-insensitively, then applies explicit `env` overrides. Set `windowsHide: true` to hide the launcher window on Windows.
+
+The launcher ignores stdio. A spawn error, nonzero exit or signal during `watchMs` rejects the call. Exit zero or a process still running when the observation period ends counts as success. The Host releases its reference to the child in either case.
+
 ### Injecting the command boundary
 
 The `NativeCommandRunner` type is the injectable command boundary for host integrations: pass the function (or a wrapper) where the integration needs a testable boundary, so tests can substitute a fake runner.
@@ -49,7 +57,7 @@ The `NativeCommandRunner` type is the injectable command boundary for host integ
 
 `revealNativePath(path, signal)` selects the file in Finder or Explorer, including WSL path translation, and opens its parent directory through `xdg-open` on desktop Linux. `nativeFileManager()` identifies that action for Host-derived UI labels; desktop availability remains a separate `canOpenNativePath()` check. Callers must authorize the absolute file path before invoking either operation. Platform dispatch is covered by injected-runner tests; native desktop verification belongs to the corresponding platform. Explorer receives an encoded file URI as a separate argument. Its exit code 1 is accepted as a delegated handoff; cancellation, missing executables, and other exit codes still reject. This acknowledgement does not prove that an application opened the file or that a window selected it.
 
-`nativeFileApplications(path, signal)` returns registered applications, localized names, icons, and the current default. macOS 12 and later use LaunchServices; Windows uses Shell association handlers and resolves a packaged application’s indirect icon reference before extraction; Linux uses GIO with shared XDG desktop-entry and icon lookup. On macOS, copies sharing a bundle identifier and display name (staged self-updates, per-version installs) collapse to the system default, else the highest version; deliberate side-by-side installs keep distinct display names and both entries. `openNativeFileApplication(path, application, signal)` revalidates the handler against the complete registered list, so copies collapsed out of the display list stay openable, and never changes the system default. Windows delegates invocation to the Shell, and Linux delegates argument expansion to `gio launch`. WSL translates the path and uses the Windows adapter. Callers authorize the local file path. Native integration tests use private Windows file associations and Linux XDG roots on their respective platforms.
+`nativeFileApplications(path, signal)` returns registered applications, localized names, icons, and the current default. macOS 12 and later use LaunchServices; Windows uses Shell association handlers and resolves a packaged application’s indirect icon reference before extraction. Windows omits handlers whose Shell `GetName` returns `E_FAIL`; other Shell failures reject the query. Linux uses GIO with shared XDG desktop-entry and icon lookup. On macOS, copies sharing a bundle identifier and display name (staged self-updates, per-version installs) collapse to the system default, else the highest version; deliberate side-by-side installs keep distinct display names and both entries. `openNativeFileApplication(path, application, signal)` revalidates the handler against the complete registered list, so copies collapsed out of the display list stay openable, and never changes the system default. Windows delegates invocation to the Shell, and Linux delegates argument expansion to `gio launch`. WSL translates the path and uses the Windows adapter. Callers authorize the local file path. Native integration tests use private Windows file associations and Linux XDG roots on their respective platforms.
 
 -----
 
@@ -67,6 +75,7 @@ The command runner is a thin wrapper over Node's `execFile`. The path opener sel
 |---|---|
 | [`src/index.ts`](src/index.ts) | Public command-runner and path-opener exports |
 | [`src/runner.ts`](src/runner.ts) | Shell-free `execFile` adapter |
+| [`src/detached.ts`](src/detached.ts) | Detached desktop launches with an explicit environment and early failure reporting |
 | [`src/path-opener.ts`](src/path-opener.ts) | Desktop detection, open intents, browser preference, and WSL translation |
 
 ### What execFile gives the runner

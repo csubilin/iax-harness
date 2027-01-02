@@ -1,6 +1,12 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DESKTOP_HOST_RUNTIME_FILES, DESKTOP_PACKAGES_DIR } from '../src/core-package-set.ts'
 import {
   assertDesktopHostPackageFiles,
+  prepareDesktopPackageSet,
   selectDesktopPackageClosure,
   type PackedDesktopPackage,
 } from '../scripts/prepare-package-set.ts'
@@ -37,7 +43,7 @@ describe('desktop package-set selection', () => {
       ['@deepseek-ai/platform-package', packed('@deepseek-ai/platform-package')],
       ['@deepseek-ai/unused', packed('@deepseek-ai/unused')],
     ])
-    expect(selectDesktopPackageClosure(available).map(entry => entry.manifest.name)).toEqual([
+    expect(selectDesktopPackageClosure(available, { platform: 'win32', arch: 'x64' }).map(entry => entry.manifest.name)).toEqual([
       '@deepseek-ai/cordis',
       '@deepseek-ai/dsh',
       '@deepseek-ai/dsh-base',
@@ -57,10 +63,48 @@ describe('desktop package-set selection', () => {
         dependencies: { '@deepseek-ai/dsh': '^1.0.0' },
       })],
     ])
-    expect(() => selectDesktopPackageClosure(available)).toThrow(/unpacked package/u)
+    expect(() => selectDesktopPackageClosure(available, { platform: 'win32', arch: 'x64' })).toThrow(/unpacked package/u)
     expect(() => selectDesktopPackageClosure(new Map([
       ['@deepseek-ai/dsh', packed('@deepseek-ai/dsh')],
-    ]))).toThrow(/omit @deepseek-ai\/dsh-desktop-host/u)
+    ]), { platform: 'win32', arch: 'x64' })).toThrow(/omit @deepseek-ai\/dsh-desktop-host/u)
+  })
+
+  it('roots the closure at each packed shared and domain platform bundle', () => {
+    const available = new Map<string, PackedDesktopPackage>([
+      ['@deepseek-ai/dsh', packed('@deepseek-ai/dsh')],
+      ['@deepseek-ai/dsh-desktop-host', packed('@deepseek-ai/dsh-desktop-host')],
+      ['@deepseek-ai/iax-platform-workspace', packed('@deepseek-ai/iax-platform-workspace', {
+        dependencies: { '@deepseek-ai/iax-brand': '0.1.0' },
+      })],
+      ['@deepseek-ai/iax-brand', packed('@deepseek-ai/iax-brand')],
+      ['@deepseek-ai/iam-mining-workspace', packed('@deepseek-ai/iam-mining-workspace', {
+        dependencies: { '@deepseek-ai/iam-views': '0.1.0' },
+      })],
+      ['@deepseek-ai/iam-views', packed('@deepseek-ai/iam-views')],
+      ['@deepseek-ai/iac-civil-workspace', packed('@deepseek-ai/iac-civil-workspace', {
+        dependencies: { '@deepseek-ai/iac-alignment': '0.1.0' },
+      })],
+      ['@deepseek-ai/iac-alignment', packed('@deepseek-ai/iac-alignment')],
+      ['@deepseek-ai/iaa-architecture-workspace', packed('@deepseek-ai/iaa-architecture-workspace', {
+        dependencies: { '@deepseek-ai/iaa-views': '0.1.0' },
+      })],
+      ['@deepseek-ai/iaa-views', packed('@deepseek-ai/iaa-views')],
+    ])
+    const selected = selectDesktopPackageClosure(available, { platform: 'win32', arch: 'x64' })
+    expect(selected.map(entry => entry.manifest.name)).toContain('@deepseek-ai/iax-brand')
+    expect(selected.map(entry => entry.manifest.name)).toContain('@deepseek-ai/iam-views')
+    expect(selected.map(entry => entry.manifest.name)).toContain('@deepseek-ai/iac-alignment')
+    expect(selected.map(entry => entry.manifest.name)).toContain('@deepseek-ai/iaa-views')
+    available.delete('@deepseek-ai/iax-platform-workspace')
+    available.delete('@deepseek-ai/iax-brand')
+    available.delete('@deepseek-ai/iam-mining-workspace')
+    available.delete('@deepseek-ai/iam-views')
+    available.delete('@deepseek-ai/iac-civil-workspace')
+    available.delete('@deepseek-ai/iac-alignment')
+    available.delete('@deepseek-ai/iaa-architecture-workspace')
+    available.delete('@deepseek-ai/iaa-views')
+    expect(selectDesktopPackageClosure(available, { platform: 'win32', arch: 'x64' }))
+      .toHaveLength(2)
   })
 
   it('leaves independently published Office packages to npm resolution', () => {
@@ -73,7 +117,7 @@ describe('desktop package-set selection', () => {
       })],
       ['@deepseek-ai/dsh-desktop-host', packed('@deepseek-ai/dsh-desktop-host')],
     ])
-    expect(selectDesktopPackageClosure(available).map(entry => entry.manifest.name)).toEqual([
+    expect(selectDesktopPackageClosure(available, { platform: 'win32', arch: 'x64' }).map(entry => entry.manifest.name)).toEqual([
       '@deepseek-ai/dsh', '@deepseek-ai/dsh-desktop-host',
     ])
   })
@@ -82,13 +126,79 @@ describe('desktop package-set selection', () => {
     const files = [
       'package/lib/index.js',
       'package/lib/cli.js',
+      'package/cordis.patch.yml',
     ]
     expect(() => {
       assertDesktopHostPackageFiles(files)
     }).not.toThrow()
+    expect(() => { assertDesktopHostPackageFiles(files.slice(0, 2)) }).toThrow(/cordis\.patch\.yml/u)
     expect(() => {
       assertDesktopHostPackageFiles(files.slice(1))
     }).toThrow(/lib\/index\.js/u)
     expect(() => { assertDesktopHostPackageFiles(files.slice(0, 1)) }).toThrow(/lib\/cli\.js/u)
   })
+})
+
+const macProvider = '@deepseek-ai/dsh-cua-macos'
+const webBundle = '@deepseek-ai/dsh-web-app'
+const targetManifests = () => new Map<string, PackedDesktopPackage>([
+  ['@deepseek-ai/dsh', packed('@deepseek-ai/dsh', { dependencies: { [webBundle]: '1.0.0' } })],
+  ['@deepseek-ai/dsh-desktop-host', packed('@deepseek-ai/dsh-desktop-host')],
+  [webBundle, packed(webBundle, {
+    optionalDependencies: { [macProvider]: '1.0.0' }, dependencies: { '@deepseek-ai/dsh-cua': '1.0.0' },
+  })],
+  ['@deepseek-ai/dsh-cua', packed('@deepseek-ai/dsh-cua')],
+  [macProvider, packed(macProvider, { os: ['darwin'] })],
+])
+
+it.each([
+  ['darwin', 'arm64', true], ['darwin', 'x64', true], ['win32', 'x64', false],
+] as const)('selects the CUA native tarball for target %s/%s independently of the host', (platform, arch, included) => {
+  const selected = selectDesktopPackageClosure(targetManifests(), { platform, arch }).map(entry => entry.manifest.name)
+  expect(selected.includes(macProvider)).toBe(included)
+  expect(selected).toContain('@deepseek-ai/dsh-cua')
+  expect(selected).toContain(webBundle)
+})
+
+it.each([
+  [{ cpu: ['arm64'] }, false], [{ os: ['!win32'] }, false], [{ os: ['!linux'] }, true],
+  [{ os: [] }, true], [{ os: ['any'] }, true], [{ os: ['any', '!win32'] }, false],
+  [{ cpu: ['x64'] }, true],
+])('honors optional package platform constraints %j', (constraints, included) => {
+  const packages = targetManifests()
+  packages.set(macProvider, packed(macProvider, constraints))
+  expect(selectDesktopPackageClosure(packages, { platform: 'win32', arch: 'x64' })
+    .some(entry => entry.manifest.name === macProvider)).toBe(included)
+})
+
+it.each([{ os: 'darwin' }, { cpu: [42] }])('rejects malformed platform constraints %j', (constraints) => {
+  const packages = targetManifests()
+  packages.set(macProvider, packed(macProvider, constraints))
+  expect(() => selectDesktopPackageClosure(packages, { platform: 'win32', arch: 'x64' })).toThrow(/has invalid/u)
+})
+
+it('copies no macOS tarball into the Windows package set', () => {
+  const root = mkdtempSync(join(tmpdir(), 'desktop-platform-packages-'))
+  onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
+  const inputs = join(root, 'inputs')
+  mkdirSync(inputs)
+  for (const [name, entry] of targetManifests()) {
+    const stem = name.replace('@deepseek-ai/', '')
+    const folder = join(root, stem, 'package')
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(join(folder, 'package.json'), JSON.stringify(entry.manifest))
+    if (name === '@deepseek-ai/dsh-desktop-host') {
+      for (const file of DESKTOP_HOST_RUNTIME_FILES) {
+        mkdirSync(join(folder, file, '..'), { recursive: true })
+        writeFileSync(join(folder, file), '')
+      }
+    }
+    execFileSync('tar', ['-czf', join(inputs, `${stem}.tgz`), '-C', join(folder, '..'), 'package'])
+  }
+  const output = join(root, 'output')
+  prepareDesktopPackageSet([inputs], output, { platform: 'win32', arch: 'x64' })
+  expect(readdirSync(join(output, DESKTOP_PACKAGES_DIR))).not.toContain('dsh-cua-macos.tgz')
+  prepareDesktopPackageSet([inputs], output, { platform: 'darwin', arch: 'arm64' })
+  expect(readFileSync(join(output, DESKTOP_PACKAGES_DIR, 'dsh-cua-macos.tgz')))
+    .toEqual(readFileSync(join(inputs, 'dsh-cua-macos.tgz')))
 })

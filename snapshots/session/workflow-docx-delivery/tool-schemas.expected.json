@@ -1,0 +1,687 @@
+{
+  "initial": [
+    {
+      "name": "apply_patch",
+      "description": "Create, update, delete, or move UTF-8 text files with one patch; prefer it over multiple edit calls when a change spans several files or separated regions.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string",
+            "description": "Patch text: start with *** Begin Patch and end with *** End Patch. Use *** Add File: path with + lines; *** Update File: path, optionally followed by *** Move to: path, with @@ or @@ context and space-prefixed context, + added, or - removed lines; *** End of File anchors the last hunk to the file end. Use *** Delete File: path to delete. Paths are relative to the Session working directory."
+          },
+          "sandbox_permissions": {
+            "type": "string",
+            "description": "The narrowest wider sandbox mode for a one-shot retry of the exact operation the sandbox just denied; the retry asks the user for approval.",
+            "enum": [
+              "workspace-write",
+              "danger-full-access"
+            ]
+          },
+          "justification": {
+            "type": "string",
+            "description": "Required with sandbox_permissions: one sentence for the user explaining why this exact file operation needs the wider access. Use the language of the user’s current request."
+          }
+        },
+        "required": [
+          "input"
+        ]
+      }
+    },
+    {
+      "name": "create_goal",
+      "description": "Create a persisted goal that keeps this session working across automatic continuation rounds. Use it when the direct human request is a long-running objective, even if the user did not say \"goal\"; not for single-turn work.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "objective": {
+            "type": "string",
+            "description": "The concrete completion objective inferred from the direct human request."
+          },
+          "max_goal_rounds": {
+            "type": "number",
+            "description": "Optional positive safe-integer limit on automatic continuation rounds."
+          }
+        },
+        "required": [
+          "objective"
+        ]
+      }
+    },
+    {
+      "name": "edit",
+      "description": "Edit an existing UTF-8 text file by replacing literal text.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "file_path": {
+            "type": "string",
+            "description": "Path to edit, resolved by the filesystem backend. Provide `file_path` before `old_string` and `new_string` in the arguments."
+          },
+          "old_string": {
+            "type": "string",
+            "description": "Literal text to replace."
+          },
+          "new_string": {
+            "type": "string",
+            "description": "Literal replacement text. Use an empty string to delete the match."
+          },
+          "replace_all": {
+            "type": "boolean",
+            "description": "Replace all matches. Defaults to false; when false, old_string must appear exactly once."
+          },
+          "sandbox_permissions": {
+            "type": "string",
+            "description": "The narrowest wider sandbox mode for a one-shot retry of the exact operation the sandbox just denied; the retry asks the user for approval.",
+            "enum": [
+              "workspace-write",
+              "danger-full-access"
+            ]
+          },
+          "justification": {
+            "type": "string",
+            "description": "Required with sandbox_permissions: one sentence for the user explaining why this exact file operation needs the wider access. Use the language of the user’s current request."
+          }
+        },
+        "required": [
+          "file_path",
+          "old_string",
+          "new_string"
+        ]
+      }
+    },
+    {
+      "name": "get_goal",
+      "description": "Read the current session goal, including the id and revision that update_goal requires.",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "glob",
+      "description": "Find files, not directories, whose paths match a glob pattern, including hidden and ignored files. Returns up to 100 paths in modification-time order; a larger result keeps the first paths and reports where the complete list was saved.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "pattern": {
+            "type": "string",
+            "description": "Glob pattern to match file paths against (e.g. \"**/*.ts\", \"src/**/*.test.js\"). A pattern with no \"/\" matches the basename at any depth, so \"*\" and \"*.ts\" both search the whole tree; include a separator to anchor the depth."
+          },
+          "path": {
+            "type": "string",
+            "description": "Directory to search in. Defaults to the session workspace; a relative path resolves against it."
+          }
+        },
+        "required": [
+          "pattern"
+        ]
+      }
+    },
+    {
+      "name": "grep",
+      "description": "Search file contents with a ripgrep regular expression. Returns matching lines with line numbers, grouped by file. Returns up to 250 matches; a larger result reports where the complete match list was saved.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "pattern": {
+            "type": "string",
+            "description": "Regular expression to search for (ripgrep syntax)."
+          },
+          "path": {
+            "type": "string",
+            "description": "File or directory to search. Defaults to the session workspace; a relative path resolves against it."
+          },
+          "include": {
+            "type": "string",
+            "description": "One glob filter for which files to search (e.g. \"*.ts\", \"*.{js,jsx}\"). Not a list; negation is not supported."
+          }
+        },
+        "required": [
+          "pattern"
+        ]
+      }
+    },
+    {
+      "name": "iam_program_run",
+      "description": "Run a Python program and return its stdout, stderr and exit code. The program runs in a child process with `iam_algorithms` and `iam` importable, so it can open a project, search the algorithm catalog and measure:\n    port = iam.open(\"<project .iam or .iamh>\")\n    port.ids(iam._abi.ELEMENT_SURFACE) -> surface ids; port.element_name(id) -> its name\n    port.read_points(iam._abi.ELEMENT_SURFACE, id, project_coordinates=False)\n    port.surface_triangles(id)   # pairs with the False read: the indices address\n                                 # the STORED vertices, so mixing in the project-\n                                 # coordinate ones builds a shell in the wrong place\n    from iam_algorithms import geometry  # when python_direct names a geometry function\n    geometry.point_distance(a, b, coordinate_frame=\"mine\", length_unit=\"m\", unit_to_meters=1.0)\n    from iam_algorithms.direct import geometry__mesh__inspect  # if python_direct names it\n    geometry__mesh__inspect(mesh=mesh)\n    library = iam_algorithms.Library()\n    library.invoke(\"<call_kind=invoke catalog id>\", **arguments)\nBefore generating arguments, read iam_algorithm_describe including entry.doc. Frame/unit labels do not transform coordinates; returned geometry may already be in metres. For section modeling: geometry.section.interpolate_contours is direct through iam_algorithms.modeling.interpolate_contours and keeps the INPUT length unit; geometry.surface.reconstruct_contours is an invoke entry called ONCE with every material; it defaults to shared interfaces with atomic refusal; explicit independent mode reports per-material refusals in solids.failures. It takes one int32 material label per ring (nested same-material rings are voids; nested different materials use inner override). geometry.surface.reconstruct_contours_variational is a separate invoke entry for a joint 3D variational field solve; pass every material together, resolution, and optionally axial_resolution, smooth_length, bending_weight, prior_weight, solver_tolerance and max_iterations. It always uses shared interfaces, accepts neither interface_mode nor field_smooth_sigma nor require_section_continuity, and refuses atomically on nonconvergence or budget limits. Read solids.diagnostics and solids.smoothing_topology_changes; smoothing can change connectivity. For the complete inspected contour modeling process, prefer the invoke entry geometry.surface.build_contour_model: native preparation, method ordinary/variational, quality_profile balanced/strict, joint contour-preserving simplification, and optional verified single-IAM output_path. Read its doc for sections or input_path/section_groups, versioned defaults and explicit overrides. plan_only=true reports resolved parameters. For variational continuity, variational_trust_length controls distance-score fidelity to the ordinary transported reference: default resolution/32, up to resolution/4. Print model.diagnostics; full replay diagnostics go to output_path+.report.json. For full mine models set this tool timeoutSeconds=3600. Existing meshes can use geometry.surface.simplify_contour_models then geometry.surface.save_contour_model; pass all materials together. Do not recreate these algorithms in Python or load experimental binaries. Preserve ring connectivity, explicit holes and material roles. Do not flatten region sets or retry a geometry refusal with guessed units, increased tolerances or discarded holes. A LARGE RESULT DOES NOT CROSS AS JSON. A section field is one float per node and the call keeps only 256 KiB of stdout (1 MiB total before the child is stopped), so returning the values is not a big payload -- it is a dead call. `ImplicitField.save(path)` writes a compact binary field under $IAX_EXECUTION_WORKSPACE and returns a small `implicit.field_ref` descriptor; `ImplicitField.load(path)` restores it, with size, origin, spacing, metadata and level travelling inside the file. Print the descriptor, not the field. A mesh takes the same route: `Mesh.save(path)` writes float64 vertices and int32 indices and returns a `mesh.triangles_ref`; `library.load_mesh(path)` restores it in the library that will use it. WHEN THE PROGRAM CHANGES A PROJECT, BOTH WRITES ARE ITS OWN: port.commit() publishes the edit as the next revision IN THE OPEN PROJECT only -- it does not write the file -- and port.save(path) is what writes that revision to disk. A program that commits, exits and is followed by a read of the same path sees the revision it opened; that is a missing save, not a failed commit. To leave the edit for review instead, port.delta().save(\"<name>.iaxd\") writes a document and publishes nothing; iam_mine_apply publishes such a document. Those two packages reach the child through PYTHONPATH -- there is nothing to read or point at inside the plugin, so do not go looking for the module on disk. The Mining package was named `iaxmine` before 2026-10-14; a program or attachment that still says `import iaxmine` fails with ModuleNotFoundError and needs that one word changed. A BUILT-IN ALGORITHM REFUSED FOR A MISSING INPUT IS A QUESTION, NOT A CRASH: when a program calls an algorithm without its declared required arguments, the result carries `needs_input: true`, the `algorithm`, and `questions[]` built from the catalog entry. Put them to the user with ask_user_question and re-run with the values. The traceback stays in `stderr`. Print what you want to read -- the result is the program's own output, not a parsed value. A program that fails is a successful call whose exit code and traceback are in the result.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The program source."
+          },
+          "timeoutSeconds": {
+            "type": "number",
+            "description": "Deadline; the child is killed past it."
+          },
+          "workspace": {
+            "type": "string",
+            "description": "The user's workspace directory: workflows are read from <workspace>/.iax/workflows and a program run is recorded under <workspace>/.iax/runs. Omit it and the session's own working directory is used, which is almost always what you want."
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "iam_workflow_freeze",
+      "description": "Turn a program that ran and was confirmed into a named workflow, by writing <workspace>/.iax/workflows/<name>/. USE THIS WHEN THE SAME COMPUTATION IS ABOUT TO BE NEEDED A SECOND TIME: it is what makes \"do that again\" one call instead of regenerating the program. The source is taken from a RECORDED RUN (its id is in the result of iam_program_run) so that what is frozen is the program that actually ran. The manifest is required and is not filled in for you: a workflow has to state what it requires, what it does and what would count as it having gone wrong. When the manifest declares acceptance_checks, they are evaluated against the recorded result and freezing is refused unless all pass; the result and its hash are recorded in the frozen manifest.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The name the catalog will answer to."
+          },
+          "run": {
+            "type": "string",
+            "description": "The id of a recorded run, from iam_program_run."
+          },
+          "manifest": {
+            "type": "object",
+            "description": "title, answers, inputs.required[], steps[] and acceptance[]. Every required input states name, kind, means and refused_when, and may add why_not_inferred (the platform then asks for it before running instead of letting the run fail), choices, suggested, impact, reason and examples -- the last two are what the ask_user_question item is written from. See packages/iax/iam/algorithm-bridge/workflows/Examples/ByProductOre/manifest.json for a filled-in example.",
+            "additionalProperties": true
+          },
+          "version": {
+            "type": "string",
+            "description": "Semantic version to freeze as (e.g. 1.1.0). Defaults to manifest.version. A version strictly higher than the one already frozen under this name is allowed to replace it; the previous workflow.py and manifest.json are kept under versions/<old>/."
+          },
+          "result": {
+            "type": "string",
+            "description": "A result.json inside the workspace whose acceptance_checks all pass. Defaults to result.json in the recorded run directory."
+          },
+          "confirmed": {
+            "type": "boolean",
+            "description": "True only after the run output and acceptance rules were reviewed and accepted."
+          },
+          "workspace": {
+            "type": "string",
+            "description": "The user's workspace directory: workflows are read from <workspace>/.iax/workflows and a program run is recorded under <workspace>/.iax/runs. Omit it and the session's own working directory is used, which is almost always what you want."
+          }
+        },
+        "required": [
+          "name",
+          "run",
+          "manifest",
+          "confirmed"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "iam_workflow_list",
+      "description": "The workflows available to this session, by name, with what each one answers and which inputs it requires. A workflow is a procedure that was written and confirmed once and is now addressed by name; prefer one over writing the same program again. A fresh workspace lists none: capabilities arrive by freezing a confirmed run under <workspace>/.iax/workflows. Each entry lists `required_inputs` and a `status` (`active` or `draft`); drafts are scaffolds and are listed after active workflows. An input its manifest marks non-inferable is asked for by iam_workflow_run (`needs_input`) before the workflow is started.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "workspace": {
+            "type": "string",
+            "description": "The user's workspace directory: workflows are read from <workspace>/.iax/workflows and a program run is recorded under <workspace>/.iax/runs. Omit it and the session's own working directory is used, which is almost always what you want."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "iam_workflow_run",
+      "description": "Run one named workflow and return its report: the per-row results, the refusals with their reasons, and the totals. Call iam_workflow_list first for the name, the status and the inputs it requires. A workflow refuses rather than guesses -- a refusal comes back as a normal result naming what was wrong with the request. A `draft` workflow is refused: it is a scaffold; fill it in and freeze it before it is addressable.\n\nA FROZEN CAPABILITY MAY CARRY A REPORT SPECIFICATION in its own directory. The capability's SKILL.md lists the `specs` files and says to read them before delivering; read that specification before writing the report or drawing the figures. The workflow result is the source of the numbers; the spec is the source of the form and the conventions the user required. When a workflow returns delivery.passed: false, treat its files as drafts. Use delivery.checks and acceptance.checks to find what needs correction before delivery.\n\nA REFUSAL NAMING A MISSING INPUT IS A QUESTION, NOT A DEAD END. Workflows refuse what the project cannot answer -- which metal to report, whether a grade column holds a fraction or a percent -- because guessing there produces a wrong number that looks right. Take the missing input to the user with ask_user_question, and re-run with the answer. Use iam_mine_describe to get the real options first: it names each column's field.\n\nAN INPUT THE MANIFEST CALLS NON-INFERABLE IS ASKED FOR BEFORE THE WORKFLOW RUNS: the result carries `needs_input: true` and `questions[]` in the manifest's own order, each question naming the `parameter` with its `kind`, `means`, `reason`, `suggested` and `choices`. Put them to the user with ask_user_question: one item per question, `id` = `parameter`, `question` = `means` (fold `reason` and `examples` into it when they help), `header` = `kind`, `options` from `choices` with `suggested` first, labelled \"(Recommended)\". Pass the answers back under those parameter names. `suggested` is the only recommendation the platform has, and the rest is the user's to answer -- do not invent either.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The workflow name, e.g. orebody-model."
+          },
+          "arguments": {
+            "type": "object",
+            "description": "The run() keywords the workflow's manifest declares as inputs.",
+            "additionalProperties": true
+          },
+          "workspace": {
+            "type": "string",
+            "description": "The user's workspace directory: workflows are read from <workspace>/.iax/workflows and a program run is recorded under <workspace>/.iax/runs. Omit it and the session's own working directory is used, which is almost always what you want."
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "job_kill",
+      "description": "Request cancellation of a running background job.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "description": "Job id returned by the tool that started the background work."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Optional short reason, recorded in the log and forwarded to the job."
+          }
+        },
+        "required": [
+          "job_id"
+        ]
+      }
+    },
+    {
+      "name": "job_list",
+      "description": "List your background jobs (running and finished) with their ids, kinds, and statuses.",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "job_output",
+      "description": "Read a background job: output since the previous read for stream jobs, or the result of a finished final-output job.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "description": "Job id returned by the tool that started the background work."
+          },
+          "wait": {
+            "type": "boolean",
+            "description": "Block until the job finishes or the timeout expires; a timed-out wait leaves the job running. Defaults to false."
+          },
+          "timeout_ms": {
+            "type": "number",
+            "description": "Max wait in milliseconds with wait: true. Defaults to and is capped by configuration."
+          }
+        },
+        "required": [
+          "job_id"
+        ]
+      }
+    },
+    {
+      "name": "list_agents",
+      "description": "List your entire subagent tree: the root agent and all reachable continuable descendants, including yourself. Shared capacity reports running/limit; do not spawn more agents when capacity is limited. Rows carry names, descriptions, and status. A descendant's name is its path from the root, such as reviewer/checker. You can message any other agent in the subagent tree. running means it is working; inactive means no turn is executing; it does not indicate task completion, success, or failure. corrupt, unsupported, or unavailable means this row's own descendants could not be read; the row itself is still a member you can message. While you remain active, you will be notified when a direct child finishes; there is no need to keep checking its status. Use send_message to continue the conversation.",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "read",
+      "description": "Read a UTF-8 text file and return line-numbered content.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "file_path": {
+            "type": "string",
+            "description": "Path to read, resolved by the filesystem backend."
+          },
+          "offset": {
+            "type": "number",
+            "description": "1-based first line to return. Defaults to 1."
+          },
+          "limit": {
+            "type": "number",
+            "description": "Maximum number of lines to return. Defaults to 2000."
+          }
+        },
+        "required": [
+          "file_path"
+        ]
+      }
+    },
+    {
+      "name": "read_image",
+      "description": "Read a PNG/JPEG/WebP/GIF file and return the image itself. Large images are downscaled automatically; do not install image libraries or create thumbnails to inspect an image.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "file_path": {
+            "type": "string",
+            "description": "Path to the image file, resolved by the filesystem backend."
+          }
+        },
+        "required": [
+          "file_path"
+        ]
+      }
+    },
+    {
+      "name": "send_message",
+      "description": "Send a message to an agent. A working agent receives it at its next step; an idle agent starts a new turn with it. Returns delivery confirmation.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "agent": {
+            "type": "string",
+            "description": "The name of another agent in your subagent tree, as shown by list_agents."
+          },
+          "message": {
+            "type": "string",
+            "description": "The message to deliver to the agent."
+          }
+        },
+        "required": [
+          "agent",
+          "message"
+        ]
+      }
+    },
+    {
+      "name": "skill",
+      "description": "Load the full instructions for a skill. Call it before acting on a task that names or clearly matches a skill in the session skill catalog.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The exact skill name from the available skills list."
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    },
+    {
+      "name": "subagent",
+      "description": "Delegate a self-contained task to a subagent (a separate agent that works in its own context) to offload focused, independent work — research, a scoped implementation, an analysis — so it does not consume this conversation's context. The subagent returns its result, not its intermediate steps. This tool starts an independently managed subagent and immediately returns its name. If you are still online when it finishes, the runtime automatically delivers its completion notice. The notice includes the final answer unless the child sent you a message just before finishing. Use `send_message` to steer it while running or continue its conversation after it finishes.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "A short (3-5 word) description of the delegated task, for display. Use the language of the user's current request."
+          },
+          "name": {
+            "type": "string",
+            "description": "Optional short name for the subagent, unique among the subagents you create: lower-case letters, digits, and hyphens, starting with a letter, at most 32 characters; lead is reserved for the root agent. Omitted names default to agent-1, agent-2, and so on."
+          },
+          "prompt": {
+            "type": "string",
+            "description": "The complete, self-contained task for the subagent. It does not share this conversation's context, so include everything it needs."
+          }
+        },
+        "required": [
+          "description",
+          "prompt"
+        ]
+      }
+    },
+    {
+      "name": "subagent_fork",
+      "description": "Delegate a task to a subagent that inherits this conversation: a child agent seeded with all completed turns so far (it does not see the current in-flight turn). Use this when the subtask builds on this conversation's context — a follow-up analysis, a review, a continuation — without consuming this conversation's context for the work itself. You receive its result, not its intermediate steps. This tool starts an independently managed subagent and immediately returns its name. If you are still online when it finishes, the runtime automatically delivers its completion notice. The notice includes the final answer unless the child sent you a message just before finishing. Use `send_message` to steer it while running or continue its conversation after it finishes.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "A short (3-5 word) description of the delegated task, for display. Use the language of the user's current request."
+          },
+          "name": {
+            "type": "string",
+            "description": "Optional short name for the subagent, unique among the subagents you create: lower-case letters, digits, and hyphens, starting with a letter, at most 32 characters; lead is reserved for the root agent. Omitted names default to agent-1, agent-2, and so on."
+          },
+          "prompt": {
+            "type": "string",
+            "description": "The task for the subagent. It already sees this conversation's completed turns, so build on them freely and state only what is new."
+          }
+        },
+        "required": [
+          "description",
+          "prompt"
+        ]
+      }
+    },
+    {
+      "name": "todo_write",
+      "description": "Record and update a task list to plan multi-step work and show progress; skip it for trivial single-step tasks. Add one todo per concrete step before you start. While work remains, keep the todos being worked on `in_progress`, several only when work runs in parallel. Mark each todo `completed` as soon as it is done.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "todos": {
+            "type": "array",
+            "description": "The COMPLETE task list, replacing any previous list.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "content": {
+                  "type": "string",
+                  "description": "What the task is — a short imperative line."
+                },
+                "status": {
+                  "type": "string",
+                  "description": "pending (not started) | in_progress (now) | completed (done).",
+                  "enum": [
+                    "pending",
+                    "in_progress",
+                    "completed"
+                  ]
+                }
+              },
+              "required": [
+                "content",
+                "status"
+              ]
+            }
+          }
+        },
+        "required": [
+          "todos"
+        ]
+      }
+    },
+    {
+      "name": "update_goal",
+      "description": "Update the current goal.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "goal_id": {
+            "type": "string",
+            "description": "Exact id returned by get_goal."
+          },
+          "revision": {
+            "type": "number",
+            "description": "Exact positive revision returned by get_goal."
+          },
+          "action": {
+            "type": "string",
+            "description": "edit, pause, and resume require a direct top-level human request. complete and blocked are also allowed during an automatic continuation of this goal; blocked is rejected before the configured minimum round count.",
+            "enum": [
+              "edit",
+              "pause",
+              "resume",
+              "complete",
+              "blocked"
+            ]
+          },
+          "objective": {
+            "type": "string",
+            "description": "Replacement objective; valid only with action edit."
+          },
+          "max_goal_rounds": {
+            "type": "number",
+            "description": "Replacement cap; valid only with action edit."
+          },
+          "blocked_reason": {
+            "type": "string",
+            "description": "Required only with action blocked: the concrete condition that persisted across rounds and blocks progress."
+          }
+        },
+        "required": [
+          "goal_id",
+          "revision",
+          "action"
+        ]
+      }
+    },
+    {
+      "name": "wait_agent",
+      "description": "Wait for input at your next step, including agent messages, completion notifications, and user steering. Returns immediately if new input is pending. `timedOut: false` means new input is pending. Pending input is delivered to the model after code execution finishes.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "timeout_ms": {
+            "type": "integer",
+            "description": "Wait duration in milliseconds, from 10000 through 3600000. Defaults to 30000."
+          }
+        }
+      }
+    },
+    {
+      "name": "web_fetch",
+      "description": "Fetch the content of a specific HTTP(S) URL and return it decoded to text.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The HTTP(S) URL to fetch."
+          }
+        },
+        "required": [
+          "url"
+        ]
+      }
+    },
+    {
+      "name": "web_search",
+      "description": "Search the web for current information. Returns an optional summary answer and a list of source URLs.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "queries": {
+            "type": "array",
+            "description": "1–10 search queries; their results are merged.",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "queries"
+        ]
+      }
+    },
+    {
+      "name": "workflow",
+      "description": "Run a JavaScript workflow script that orchestrates subagents at scale. Use this for work that fans out across many independent pieces — an audit over many files, a migration, multi-angle research, adversarial verification of findings — where you write the orchestration as a script instead of delegating turn by turn.\n\nScript-body hooks:\n- `agent(prompt, opts?): Promise<any>` — run one subagent to completion. Without `opts.schema` it resolves to the child's final text; with `opts.schema` (an object-rooted JSON Schema using ONLY type/properties/required/additionalProperties/items/enum/const/oneOf) it resolves to the validated object. Resolves `null` when the child fails (filter with `.filter(Boolean)`). Other opts: `label` (display), `phase` (progress group), and independent `provider`/`model` LLM target overrides.\n- `pipeline(items, ...stages): Promise<any[]>` — run each item through the stages independently with NO barrier between stages (prefer this for multi-stage work). Each stage receives `(prev, item, index)`. A stage throw drops that ITEM to `null` and skips its remaining stages.\n- `parallel(thunks): Promise<any[]>` — run zero-argument functions concurrently and await ALL of them (a barrier; use only when a stage genuinely needs every prior result together). A throwing thunk resolves to `null`.\n- `phase(title)` — start a progress phase; `log(message)` — narrate progress; `args` — the tool call's `args` input, verbatim.\n\nMisused hooks (bad arguments, unknown options, unsupported schemas, tripped caps) end the whole script instead of producing `null`. The script has no filesystem, network, timer, or Node.js APIs; the agents do the work.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "script": {
+            "type": "string",
+            "description": "The plain JavaScript body, not TypeScript and without an `export const meta` statement; top-level await is allowed. End with `return <value>`; the JSON-serializable value is this tool's result."
+          },
+          "meta": {
+            "type": "object",
+            "description": "The workflow identity as plain JSON, not code.",
+            "additionalProperties": true,
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Short kebab-case workflow name."
+              },
+              "description": {
+                "type": "string",
+                "description": "One-line description of what the workflow does."
+              },
+              "whenToUse": {
+                "type": "string",
+                "description": "Optional guidance on when this workflow applies."
+              },
+              "phases": {
+                "type": "array",
+                "description": "Optional phase declarations matched by phase() calls.",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "properties": {
+                    "title": {
+                      "type": "string",
+                      "description": "The phase title phase() calls match by exact string."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Optional one-line description of the phase."
+                    },
+                    "provider": {
+                      "type": "string",
+                      "description": "Optional provider override this phase is expected to use."
+                    },
+                    "model": {
+                      "type": "string",
+                      "description": "Optional model override this phase is expected to use."
+                    }
+                  },
+                  "required": [
+                    "title"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "name",
+              "description"
+            ]
+          },
+          "args": {
+            "type": "object",
+            "description": "Optional JSON input exposed to the script as the `args` global (wrap a bare list as a field, e.g. {\"files\": [...]}).",
+            "additionalProperties": true
+          },
+          "run_in_background": {
+            "type": "boolean",
+            "description": "Run as a background job: return a job id immediately instead of waiting; the return value arrives with the completion notice."
+          }
+        },
+        "required": [
+          "script",
+          "meta"
+        ]
+      }
+    },
+    {
+      "name": "write",
+      "description": "Create or fully replace a UTF-8 text file.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "file_path": {
+            "type": "string",
+            "description": "Path to write, resolved by the filesystem backend. Provide `file_path` before `content` in the arguments."
+          },
+          "content": {
+            "type": "string",
+            "description": "Full UTF-8 text content to write."
+          },
+          "sandbox_permissions": {
+            "type": "string",
+            "description": "The narrowest wider sandbox mode for a one-shot retry of the exact operation the sandbox just denied; the retry asks the user for approval.",
+            "enum": [
+              "workspace-write",
+              "danger-full-access"
+            ]
+          },
+          "justification": {
+            "type": "string",
+            "description": "Required with sandbox_permissions: one sentence for the user explaining why this exact file operation needs the wider access. Use the language of the user’s current request."
+          }
+        },
+        "required": [
+          "file_path",
+          "content"
+        ]
+      }
+    }
+  ],
+  "changes": []
+}

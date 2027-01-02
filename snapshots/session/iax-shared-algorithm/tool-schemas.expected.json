@@ -1,0 +1,36 @@
+{
+  "initial": [
+    {
+      "name": "iax_algorithm_run",
+      "description": "Run a described platform algorithm locally. Pass business parameters and local project references in arguments. Use the returned summary to answer the task.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "domain": {
+            "type": "string",
+            "enum": [
+              "iam",
+              "iac",
+              "iaa"
+            ],
+            "description": "IAM mining, IAC civil, or IAA architecture."
+          },
+          "id": {
+            "type": "string",
+            "description": "An ID returned by iax_algorithm_search for this domain."
+          },
+          "arguments": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "domain",
+          "id"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "changes": []
+}

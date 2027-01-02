@@ -1,0 +1,46 @@
+# Bilingual-pair consistency record for cli-help.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/cli-help.md
+/:
+  en: d11ca88bdc409249
+  zh: d11ca88bdc409249
+/dsh-cli-help:
+  en: b7174eab3476579d
+  zh: 5ddab967320e3cff
+/dsh-cli-help/contents:
+  en: bc35f2ed2cc6c341
+  zh: d5a6302b566e811f
+/dsh-cli-help/dsh:
+  en: e0695abcf7d8b521
+  zh: 712c23b3c8a115ca
+/dsh-cli-help/dsh-plugin:
+  en: 0fcaeb907cd7aae2
+  zh: 42f8a28d2d7978f6
+/dsh-cli-help/dsh-app:
+  en: a5f11e7420d8a28f
+  zh: f26e1c1069e066cf
+/dsh-cli-help/dsh-app-publish:
+  en: 8693f1044fbecdf6
+  zh: a916c434545b9313
+/dsh-cli-help/dsh-acp:
+  en: 2268bd3e0a355896
+  zh: 6e6915012df5d734
+/dsh-cli-help/dsh-cua-mcp:
+  en: de9600e0fee62ad8
+  zh: 968425d97c41d6ae
+/dsh-cli-help/dsh-headless:
+  en: a8141823b9a83409
+  zh: 81593a4700fdf7be
+/dsh-cli-help/dsh-platform-admin:
+  en: 5c0223aa80fa60f4
+  zh: 3aa6f28bbf305b1f
+/dsh-cli-help/dsh-sdk:
+  en: 701f239c5157dedb
+  zh: ee11be2932b05ce4
+/dsh-cli-help/dsh-sdk-minimal:
+  en: ee007f3fc95d1813
+  zh: 4e42ef72c9df4c44
+/dsh-cli-help/dsh-sdk-preset:
+  en: 857b38a3a790ccb9
+  zh: b5b01bd5cd1f1e5e

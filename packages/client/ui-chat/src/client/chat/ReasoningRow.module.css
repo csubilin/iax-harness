@@ -14,7 +14,7 @@
 
 /* The uncapped body scrolls with the conversation; keep its collapse toggle
    reachable. Compact Markdown code banners stay in flow below this header. */
-.root[data-expanded] [data-open] [data-disclosure-row] {
+.root[data-expanded] [data-open] [data-disclosure-header] {
   position: sticky;
   top: 0;
   z-index: 1;
@@ -34,7 +34,8 @@
   width: 2px;
   height: 2px;
   margin: 0 8px;
-  border-radius: 1px;
+  border-radius: 999px;
+  corner-shape: round;
   background: var(--dsw-alias-label-caption);
 }
 

@@ -5,7 +5,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { SidebarRightTabRegistry } from '@deepseek-ai/dsh-client-ui-sidebar-right/src/client/tab-registry.ts'
-import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { MutableSessionEventSource } from '@deepseek-ai/dsh-api-session-controller/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -27,10 +27,11 @@ async function fixture(services?: { sessions: object; uiConversation: object; ui
   ctx.provide('sessions', services?.sessions ?? {})
   ctx.provide('uiConversation', services?.uiConversation ?? {})
   ctx.provide('uiSession', services?.uiSession ?? {})
+  ctx.provide('uiResponsive', {})
   const tabs = new SidebarRightTabRegistry(ctx)
   ctx.provide('sidebarRightTabs', tabs)
   ctx.locale.setLocale('en')
-  await ctx.plugin(SlotRegistry).await()
+  await ctx.use(SlotRegistry).await()
   const declare = () => ctx.slots.register({
     name: 'root',
     children: {
@@ -61,7 +62,7 @@ describe('Session Inspector Sidebar tab', () => {
   it('registers a page in the Sidebar guide without adding a Conversation View', async () => {
     const { ctx, tabs, declare } = await fixture()
     declare()
-    const fiber = ctx.plugin({ apply, inject })
+    const fiber = ctx.use({ apply, inject })
     await fiber.await()
     const entries = () => ctx.slots.entries('sidebar.right.pane.tab')
     expect(entries().map(entry => entry.options.key)).toEqual([ID])
@@ -79,14 +80,14 @@ describe('Session Inspector Sidebar tab', () => {
     expect(entries()).toEqual([])
     expect(tabs.get(KIND)).toBeUndefined()
     expect(tabs.guide()).toEqual([])
-    await ctx.plugin({ apply, inject }).await()
+    await ctx.use({ apply, inject }).await()
     expect(tabs.get(KIND)?.id).toBe(ID)
     expect(entries()).toHaveLength(1)
   })
 
   it('waits for the Sidebar slot and follows its redeclaration', async () => {
     const { ctx, declare } = await fixture()
-    const fiber = ctx.plugin({ apply, inject })
+    const fiber = ctx.use({ apply, inject })
     await fiber.await()
     const ids = () => ctx.slots.entries('sidebar.right.pane.tab').map(entry => entry.options.key)
     expect(ids()).toEqual([])
@@ -128,7 +129,7 @@ describe('Session Inspector Sidebar tab', () => {
     }
     const { ctx, declare } = await fixture(services)
     declare()
-    const fiber = ctx.plugin({ apply, inject })
+    const fiber = ctx.use({ apply, inject })
     await fiber.await()
     const create = inspectorInjector(ctx)
     expect(() => create('unknown' as SessionId)).toThrow('unknown Session')
@@ -179,7 +180,7 @@ describe('Session Inspector Sidebar tab', () => {
     cancelled.mockClear()
     const other = await fixture(services)
     other.declare()
-    const otherFiber = other.ctx.plugin({ apply, inject })
+    const otherFiber = other.ctx.use({ apply, inject })
     await otherFiber.await()
     inspectorInjector(other.ctx)(id).pickChat(owner, picked, cancelled)
     expect(document.querySelectorAll('[data-session-inspector-picker]')).toHaveLength(2)
@@ -193,7 +194,7 @@ describe('Session Inspector Sidebar tab', () => {
     expect(cancelled).not.toHaveBeenCalled()
     await otherFiber.dispose()
     expect(document.querySelector('[data-session-inspector-picker]')).toBeNull()
-    await ctx.plugin({ apply, inject }).await()
+    await ctx.use({ apply, inject }).await()
     expect(inspectorInjector(ctx)(id).pickChat(owner, picked, cancelled)).toBeTypeOf('function')
     expect(document.querySelectorAll('[data-session-inspector-picker]')).toHaveLength(1)
   })

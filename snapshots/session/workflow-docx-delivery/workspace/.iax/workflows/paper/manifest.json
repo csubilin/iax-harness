@@ -1,0 +1,27 @@
+{
+  "workflow_version": 1,
+  "name": "paper",
+  "version": "1.0.0",
+  "status": "active",
+  "entry": "workflow.py",
+  "title": "Deliver the report",
+  "answers": "Does the report satisfy its required chapter order?",
+  "inputs": {},
+  "steps": [
+    {
+      "n": 1,
+      "does": "Identify the report artifact"
+    }
+  ],
+  "acceptance": [
+    "Use the specified chapter order"
+  ],
+  "source_sha256": "1958fd3426e3729ce42e08d05202e3c985caf1d3b6a7c0cbf07b96b74c2970e1",
+  "specs": {
+    "report": {
+      "default": "paper.report.json",
+      "version": 1,
+      "sha256": "0f2b540e0553873fabc4e586bfc88ffa4727ac530e4cb584e071b31161547a2d"
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "schema": "iax.report-spec/1",
+  "version": 1,
+  "style": {},
+  "outline": {},
+  "format": {},
+  "legend": {},
+  "rules": [
+    {
+      "scope": "outline",
+      "path": "sections[].order",
+      "value": [
+        "Overview",
+        "Acceptance"
+      ],
+      "source": "Design section 4.2",
+      "kind": "hard",
+      "check": {
+        "kind": "docx_heading_order",
+        "artifact_role": "report"
+      }
+    }
+  ]
+}

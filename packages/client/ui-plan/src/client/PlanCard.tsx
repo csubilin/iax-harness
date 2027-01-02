@@ -1,11 +1,11 @@
 /** Persistent transcript cards and pending-review sidebar navigation. */
 import { useEffect } from 'react'
-import { FileTypeIcon, IconChevronRightOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { FileTypeIcon, IconChevronRightOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { SubmittedPlan } from './plan.ts'
 import type {} from './plan-definition.ts'
-import type { HostObservable, InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
-import type { ToolCallId } from '@deepseek-ai/dsh-llm/brand'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { ToolCallId } from '@deepseek-ai/dsh-llm/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-client-ui-user-questions/client'
 import type { createPlanReviewStore } from './review-store.ts'
@@ -44,7 +44,7 @@ export function PlanCards({ turn, usePlans, openPlan, t }: PropsRuntime<'convers
   const plans = usePlans(String(turn.turn))
   if (plans === undefined || plans.length === 0) return null
   return (
-    <div className={css.cards} data-plan-artifacts>
+    <div className={css.cards} data-plan-artifacts data-turn-card>
       {plans.map(plan => <button key={plan.callId} type="button" className={css.card} data-plan-card={plan.callId}
         aria-label={t('preview.openNamed', { title: plan.title })}
         onClick={() => { openPlan(plan.callId) }}>

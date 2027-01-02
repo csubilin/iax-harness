@@ -8,6 +8,7 @@ import { configureCodeMirrorBrowser, configureHostPerformanceSource, cssTextModu
 
 const assets = fileURLToPath(new URL('../../assets/devtools/', import.meta.url))
 const CONNECT = join(assets, 'connect.js')
+const TIMELINE = join(assets, 'timeline.js')
 const VIRTUAL = '\0dsh-devtools:'
 const EMPTY = `${VIRTUAL}empty`
 const ENTRIES = ['devtools_app', 'device_mode_emulation_frame', 'formatter_worker', 'heap_snapshot_worker', 'wasmparser_worker', 'lighthouse_worker'] as const
@@ -32,11 +33,15 @@ export const LOCAL_FETCH_PATTERN = "data:application/json,{}", REMOTE_FETCH_PATT
     async resolveId(request, importer) {
       if (request === 'puppeteer' || request === 'lighthouse' || request === 'node:util' || request.includes('/NodeWebSocketTransport.js')) return EMPTY
       if (!importer || (!request.startsWith('.') && !isAbsolute(request))) return null
-      const file = resolve(importer === CONNECT ? front : dirname(importer.split('?')[0]!), request)
+      // Vite reports importers with forward slashes; resolve() normalizes them for the comparison on Windows.
+      const importerFile = resolve(importer.split('?')[0]!)
+      const file = resolve(importerFile === CONNECT || importerFile === TIMELINE ? front : dirname(importerFile), request)
       const sourcePath = relative(front, file).split('\\').join('/')
       if (generated.has(sourcePath)) return `${VIRTUAL}${sourcePath}`
       if (sourcePath === 'core/platform/node/node.js') return join(front, 'core/platform/browser/browser.ts')
-      if (file.endsWith('.css.js')) return `${VIRTUAL}css:${file.slice(0, -3)}.mjs`
+      // Relative ids keep the build machine's absolute path out of the emitted
+      // `//#region` comments, which would otherwise ship in the app.
+      if (file.endsWith('.css.js')) return `${VIRTUAL}css:${sourcePath.slice(0, -3)}.mjs`
       if (file.endsWith('.js')) {
         const tsFile = file.slice(0, -3) + '.ts'
         try { if ((await stat(tsFile)).isFile()) return tsFile } catch (error) {
@@ -48,7 +53,7 @@ export const LOCAL_FETCH_PATTERN = "data:application/json,{}", REMOTE_FETCH_PATT
     async load(id) {
       if (id === EMPTY) return 'export {};'
       if (id.startsWith(`${VIRTUAL}css:`)) {
-        const path = id.slice(`${VIRTUAL}css:`.length, -4)
+        const path = join(front, id.slice(`${VIRTUAL}css:`.length, -4))
         this.addWatchFile(path)
         return cssTextModule(await readFile(path, 'utf8'))
       }
@@ -82,6 +87,7 @@ export const LOCAL_FETCH_PATTERN = "data:application/json,{}", REMOTE_FETCH_PATT
   const entryFiles = Object.fromEntries(ENTRIES.map(name => [name, `entrypoints/${name}/${name}${name.endsWith('_worker') && name !== 'lighthouse_worker' ? '-entrypoint' : ''}.js`]))
   const input = Object.fromEntries(ENTRIES.map(name => [name, join(front, entryFiles[name]!.replace(/\.js$/u, '.ts'))]))
   input.connect = CONNECT
+  input.timeline = TIMELINE
   await build({ ...base, plugins: [sourcePlugin(), {
     name: 'dsh-devtools-static-assets',
     async generateBundle() {
@@ -102,7 +108,7 @@ export const LOCAL_FETCH_PATTERN = "data:application/json,{}", REMOTE_FETCH_PATT
         const html = await readFile(join(front, 'entrypoint_template.html'), 'utf8')
         const source = html.replaceAll('%ENTRYPOINT_NAME%', name)
           .replace(' https://chrome-devtools-frontend.appspot.com', '')
-          .replace(/<script type="module"/u, name === 'devtools_app' ? '<script type="module" src="./connect.js"></script><script type="module"' : '<script type="module"')
+          .replace(/<script type="module"/u, name === 'devtools_app' ? '<script type="module" src="./connect.js"></script><script type="module" src="./timeline.js"></script><script type="module"' : '<script type="module"')
         if (source.includes('%ENTRYPOINT_NAME%')) throw new Error('DevTools HTML entry placeholder changed')
         emit(`${name}.html`, source)
       }
@@ -111,7 +117,7 @@ export const LOCAL_FETCH_PATTERN = "data:application/json,{}", REMOTE_FETCH_PATT
     outDir: output, emptyOutDir: true, minify: 'oxc', sourcemap: false, target: 'es2022', modulePreload: false,
     lib: { entry: input, formats: ['es'] },
     rolldownOptions: { output: {
-      entryFileNames: chunk => chunk.name === 'connect' ? 'connect.js' : entryFiles[chunk.name]!,
+      entryFileNames: chunk => chunk.name === 'connect' || chunk.name === 'timeline' ? `${chunk.name}.js` : entryFiles[chunk.name]!,
       chunkFileNames: 'chunks/[name]-[hash].js',
     } },
   } })

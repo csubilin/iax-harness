@@ -14,6 +14,8 @@
   font-size: var(--dsh-content-font-size, 14px);
   cursor: pointer;
   text-align: left;
+  -webkit-user-select: none;
+  user-select: none;
   transition: color 100ms ease;
 }
 
@@ -21,8 +23,10 @@
   cursor: default;
 }
 
-.root:hover:not(:disabled) {
-  color: var(--dsw-alias-label-secondary);
+@media (hover: hover) {
+  .root:hover:not(:disabled) {
+    color: var(--dsw-alias-label-secondary);
+  }
 }
 
 .chevron {

@@ -69,7 +69,7 @@ describe('profile package metadata service', () => {
     const parentURL = pathToFileURL(join(profileDir, 'caller.mjs')).href
     const ctx = new Context()
     contexts.push(ctx)
-    await ctx.plugin(PluginPackages, {
+    await ctx.use(PluginPackages, {
       resolution: await createRuntimeResolution({ installAnchor, home: root, profile: loadProfileDirectory('dsh', profileDir, installAnchor) }),
     })
     expect(ctx.pluginPackages.packageOf('metadata-lib', parentURL)).toBeUndefined()
@@ -90,7 +90,7 @@ describe('profile package metadata service', () => {
     file(installAnchor, JSON.stringify({ name: 'installation', version: '1.0.0', dependencies: { 'metadata-lib': '*' } }))
     const ctx = new Context()
     contexts.push(ctx)
-    await ctx.plugin(PluginPackages, { resolution: await createRuntimeResolution({ installAnchor, home: root }) })
+    await ctx.use(PluginPackages, { resolution: await createRuntimeResolution({ installAnchor, home: root }) })
     const parentURL = pathToFileURL(join(root, 'profiles', 'test', 'caller.cjs')).href
     expect(ctx.pluginPackages.packageOf('metadata-lib', parentURL)).toBeUndefined()
     const packageDir = join(root, 'install', 'node_modules', 'metadata-lib')
@@ -102,20 +102,23 @@ describe('profile package metadata service', () => {
     expect(createRequire(parentURL).resolve('metadata-lib')).toBe(join(packageDir, 'index.cjs'))
   })
 
-  it('rejects refreshing a plain-data or absent resolution', async () => {
+  it('rejects refreshing a plain-data or absent resolution, and exposes the installed one', async () => {
     const root = mkdtempSync(join(tmpdir(), 'dsh-package-service-plain-'))
     roots.push(root)
     const packageDir = join(root, 'lib')
     const ctx = new Context()
     contexts.push(ctx)
-    await ctx.plugin(PluginPackages, {
+    await ctx.use(PluginPackages, {
       resolution: resolution(join(root, 'profiles'), join(root, 'profiles', 'test'), packageDir, pkg(packageDir, '1.0.0'), '1.0.0'),
     })
     await expect(ctx.pluginPackages.refresh()).rejects.toThrow('plugin-packages: the installed runtime resolution cannot be recomputed')
+    expect(ctx.pluginPackages.resolution?.profileDir).toBe(join(root, 'profiles', 'test'))
+    // Without an installed resolution Node resolves alone.
     const bare = new Context()
     contexts.push(bare)
-    await bare.plugin(PluginPackages)
+    await bare.use(PluginPackages)
     await expect(bare.pluginPackages.refresh()).rejects.toThrow('plugin-packages: the installed runtime resolution cannot be recomputed')
+    expect(bare.pluginPackages.resolution).toBeUndefined()
   })
 
   it('reads translated metadata from the selected local package without importing its entry', async () => {
@@ -130,7 +133,7 @@ describe('profile package metadata service', () => {
     file(join(packageDir, 'locale', 'zh.json'), '{"meta":{"title":"本地插件"}}')
     const ctx = new Context()
     contexts.push(ctx)
-    await ctx.plugin(PluginPackages)
+    await ctx.use(PluginPackages)
     const parent = pathToFileURL(join(root, 'entry.mjs')).href
     expect(ctx.pluginPackages.metaOf('localized/private', parent)).toEqual({ title: { en: 'Local plugin', zh: '本地插件' } })
     expect(ctx.pluginPackages.metaOf('localized', parent)).toBeUndefined()
@@ -153,7 +156,7 @@ describe('profile package metadata service', () => {
     const ctx = new Context()
     contexts.push(ctx)
     ctx.baseUrl = pathToFileURL(profileDir).href + '/'
-    await ctx.plugin(PluginPackages, {
+    await ctx.use(PluginPackages, {
       resolution: resolution(profilesDir, profileDir, first, firstAnchor, '1.0.0'),
     })
 
@@ -181,7 +184,7 @@ describe('profile package metadata service', () => {
     const parentURL = pathToFileURL(join(root, 'entry.mjs')).href
     const ctx = new Context()
     contexts.push(ctx)
-    await ctx.plugin(PluginPackages)
+    await ctx.use(PluginPackages)
 
     const first = ctx.pluginPackages.packageOf('@scope/metadata/subpath', parentURL)
     expect(first).toMatchObject({ name: '@scope/metadata', version: undefined, dir: packageDir })
@@ -200,7 +203,7 @@ describe('profile package metadata service', () => {
     file(join(anonymous, 'package.json'), '{}')
     const ctx = new Context()
     contexts.push(ctx)
-    await ctx.plugin(PluginPackages)
+    await ctx.use(PluginPackages)
     const parentURL = pathToFileURL(join(root, 'entry.mjs')).href
     expect(ctx.pluginPackages.packageOf('missing', parentURL)).toBeUndefined()
     expect(ctx.pluginPackages.packageOf('anonymous', parentURL)).toMatchObject({
@@ -218,7 +221,7 @@ describe('profile package metadata service', () => {
     const missing = join(root, 'missing')
     const ctx = new Context()
     contexts.push(ctx)
-    await ctx.plugin(PluginPackages, {
+    await ctx.use(PluginPackages, {
       resolution: resolution(profilesDir, profileDir, missing, join(root, 'owner.json'), '1.0.0'),
     })
     expect(ctx.pluginPackages.packageOf(
@@ -257,7 +260,7 @@ describe('profile package metadata service', () => {
     const previous = getEnvironmentData(key)
     const ctx = new Context()
     contexts.push(ctx)
-    await ctx.plugin(PluginPackages, { resolution: initial })
+    await ctx.use(PluginPackages, { resolution: initial })
 
     const expectSelectedPackage = (dir: string, version: string): void => {
       expect(ctx.pluginPackages.packageOf('metadata-lib', parentURL)).toMatchObject({
@@ -280,11 +283,11 @@ describe('profile package metadata service', () => {
     expectSelectedPackage(local, '2.0.0')
     const removedWorkerData = getEnvironmentData(key)
     expect(removedWorkerData).toEqual({ resolution: removed })
-    expect(() => { ctx.pluginPackages.replace(relinked) }).toThrow(
-      'profile resolution: relinking "linked-plugin" requires a process restart',
-    )
+    expect(removedWorkerData).toEqual({ resolution: removed })
+    // A link name may point to another directory once the plugins of its previous target stopped.
+    ctx.pluginPackages.replace(relinked)
     expectSelectedPackage(local, '2.0.0')
-    expect(getEnvironmentData(key)).toBe(removedWorkerData)
+    expect(getEnvironmentData(key)).toEqual({ resolution: relinked })
 
     await ctx.fiber.dispose()
     contexts.pop()
@@ -303,7 +306,7 @@ describe('profile package metadata service', () => {
     const previous = getEnvironmentData(key)
     const ctx = new Context()
     contexts.push(ctx)
-    await ctx.plugin(PluginPackages, { resolution: initial })
+    await ctx.use(PluginPackages, { resolution: initial })
     const initialWorkerData = getEnvironmentData(key) as {
       resolution: RuntimeResolution
     }
@@ -330,4 +333,29 @@ describe('profile package metadata service', () => {
     contexts.pop()
     expect(getEnvironmentData(key)).toBe(previous)
   })
+})
+
+
+it.each(['installation', 'bundle'] as const)('exposes installed optional dependencies from %s and skips absent ones', async (scope) => {
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'dsh-optional-resolution-')))
+  roots.push(root)
+  const installAnchor = join(root, 'install', 'package.json')
+  file(installAnchor, JSON.stringify({ name: 'installation', version: '1.0.0' }))
+  const profileDir = join(root, 'profiles', 'test')
+  initProfile(profileDir, ['optional-bundle'])
+  const bundleDir = join(profileDir, 'node_modules', 'optional-bundle')
+  const bundleManifest = { name: 'optional-bundle', version: '1.0.0', dsh: { bundle: { patch: './cordis.patch.yml' } } }
+  file(join(bundleDir, 'package.json'), JSON.stringify(bundleManifest))
+  file(join(bundleDir, 'cordis.patch.yml'), '[]\n')
+  const anchor = scope === 'installation' ? installAnchor : join(bundleDir, 'package.json')
+  file(anchor, JSON.stringify({ ...JSON.parse(readFileSync(anchor, 'utf8')) as object,
+    optionalDependencies: { 'metadata-lib': '*', 'absent-platform': '*' },
+  }))
+  const optionalDir = join(dirname(anchor), 'node_modules', 'metadata-lib')
+  pkg(optionalDir, '1.0.0')
+  const active = await createRuntimeResolution({
+    installAnchor, home: root, profile: loadProfileDirectory('dsh', profileDir, installAnchor),
+  })
+  expect(active.entries).toContainEqual(expect.objectContaining({ name: 'metadata-lib', packageDir: optionalDir }))
+  expect(active.entries.some(entry => entry.name === 'absent-platform')).toBe(false)
 })

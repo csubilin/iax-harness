@@ -12,6 +12,9 @@
  * the same artifact safe.
  */
 
+import { cuaHelperSourceDigest } from '../cua-helper/build-inputs.ts'
+import { verifyCuaHelperTarball } from '../cua-helper/verify-tarball.ts'
+import { verifyWindowsHelperTarball } from '../cua-helper/verify-windows.ts'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -19,17 +22,9 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
 import { valid, validRange } from 'semver'
 import { releaseFamily } from './families.ts'
-import { attempt, attemptEchoed, isEntry } from './process.ts'
+import { isTransientFailure } from './npm-errors.ts'
+import { attempt, attemptEchoed, capture, isEntry } from './process.ts'
 import { packedIdentity, readPublishOrder, type PackedIdentity } from './tarball.ts'
-
-/**
- * Registry codes that answer a write which did not settle, rather than a
- * rejection of what was sent. `E409 Failed to save packument` is the one this
- * sequence actually hits: publishing several packages in a row can outrun the
- * registry's own processing. A rejected payload (`E403` over an existing
- * version, a malformed manifest) never clears on a retry and must surface.
- */
-const TRANSIENT_PUBLISH_CODES = ['E409', 'E429', 'E500', 'E502', 'E503', 'E504', 'ETIMEDOUT', 'ECONNRESET', 'EAI_AGAIN'] as const
 
 /** How many times one tarball's publish is attempted before the run fails. */
 const PUBLISH_ATTEMPTS = 4
@@ -46,15 +41,6 @@ const PUBLISH_SPACING_MS = 2_000
 type RegistryState =
   | { readonly kind: 'absent' }
   | { readonly kind: 'present'; readonly integrity: string }
-
-/**
- * Whether a failed publish is worth another attempt.
- * @param output - combined npm output.
- * @returns True when the registry reported a write it did not commit.
- */
-function isTransientFailure(output: string): boolean {
-  return TRANSIENT_PUBLISH_CODES.some(code => output.includes(`code ${code}`))
-}
 
 /**
  * The subresource integrity string npm records for a tarball.
@@ -154,7 +140,9 @@ async function publishTarball(
       console.log(`release publish: ${name}@${version} landed despite a reported failure, continuing`)
       return
     }
-    if (tries === PUBLISH_ATTEMPTS || !isTransientFailure(output)) {
+    // ENEEDAUTH: one OIDC token exchange failed, and npm went on without credentials instead of reporting it.
+    // The workflow has already verified that npm accepts it for every package.
+    if (tries === PUBLISH_ATTEMPTS || !(isTransientFailure(output) || output.includes('code ENEEDAUTH'))) {
       throw new Error(`npm publish ${name}@${version} failed:\n${output}`)
     }
     const backoff = PUBLISH_SPACING_MS * 2 ** (tries - 1)
@@ -168,6 +156,7 @@ async function publishTarball(
 
 /**
  * Publish packed artifacts, preserving occupied explicit channels and existing version integrity.
+ * DSH publication requires one Windows CUA provider built from the checked-out commit.
  * @param familyId - release family whose default channels apply when no override is supplied.
  * @param directory - packed artifact directory containing the publication order.
  * @param distTag - optional explicit npm channel, checked across the whole batch before uploading.
@@ -184,6 +173,16 @@ export async function publishRelease(familyId: string, directory: string, distTa
     const tarball = join(directory, filename)
     return { tarball, ...packedIdentity(tarball) }
   })
+  const root = resolve(import.meta.dirname, '../..')
+  if (family.id === 'dsh') {
+    const [windows, duplicate] = order.filter(member => member.name === '@deepseek-ai/dsh-cua-windows')
+    if (!windows || duplicate) throw new Error('DSH publication requires exactly one Windows CUA package in publish-order.txt')
+    verifyWindowsHelperTarball(windows.tarball, { commit: capture('git', ['rev-parse', 'HEAD'], { cwd: root }) })
+  }
+  for (const member of order) {
+    if (member.name !== '@deepseek-ai/dsh-cua-macos') continue
+    await verifyCuaHelperTarball(member.tarball, { sourceDigest: cuaHelperSourceDigest(root) })
+  }
   if (distTag !== undefined) {
     for (const member of order) verifyDistTag(member, distTag)
   }
@@ -199,7 +198,8 @@ export async function publishRelease(familyId: string, directory: string, distTa
         throw new Error(
           `${name}@${version} is already published with different content`
           + `\n  registry: ${state.integrity}\n  packed:   ${local}`
-          + '\nBump the version, or investigate why the build is not reproducible.',
+          + '\nRetry a partial publication with its original release tarballs; rebuilding can change signed bytes.'
+          + '\nPublish a new version only when the package contents intentionally change.',
         )
       }
       console.log(`release publish: ${progress} ${name}@${version} already published, skipping`)

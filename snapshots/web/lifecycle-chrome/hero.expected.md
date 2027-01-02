@@ -4,20 +4,22 @@
 - navigation "Global panels":
   - button "Plugins"
   - button "Automation tasks"
+  - button "Unpin Automation tasks from sidebar"
+  - button "More"
 - text: Workspaces
 - button "Search sessions"
-- textbox "Search session names"
+- textbox "Search sessions"
 - button "View options"
 - button "Add workspace"
 - tree "Sessions":
   - treeitem "workspace" [expanded]
   - treeitem "New Session" [selected]
-- button "Settings"
+- button "Account menu": More
 - banner:
   - button "Open right sidebar"
-- text: Into the Unknown Preview
+- text: Model-based, intelligence-driven Preview
 - button "Choose workspace": workspace
-- button "Standard mode"
+- button "Legacy mode"
 - textbox "Describe what you want to build, / commands, @ files or sessions":
   - paragraph
 - button "Add files or run commands"

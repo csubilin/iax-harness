@@ -1,0 +1,13 @@
+{
+  "initial": [
+    {
+      "name": "terminal_open",
+      "description": "Open a fixture terminal.",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false
+      }
+    }
+  ],
+  "changes": []
+}

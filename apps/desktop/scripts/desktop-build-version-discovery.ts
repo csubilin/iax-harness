@@ -2,7 +2,7 @@
  * Suggest the next build version for a product version, so the sequence number
  * is derived rather than remembered.
  *
- * `apps/desktop/README.md` gives the form as `<product version>.<date>.<index>`
+ * `apps/desktop/packaging/README.md#release-versions` gives the form as `<product version>.<date>.<index>`
  * for a prerelease base and `<product version>-test.<date>.<index>` for a
  * stable one. What makes an index correct is which ones are taken, and that is
  * recorded where the builds went: the update bucket for an uploaded build, the
@@ -20,8 +20,9 @@
 import { readdir } from 'node:fs/promises'
 import { parse } from 'semver'
 import { desktopBuildVersionPrefix, validateDesktopBuildVersion } from './desktop-build-version.mjs'
-import { DESKTOP_AUTO_UPDATE_ENV, resolveDesktopUploadConfig } from './desktop-auto-update-environment.mjs'
-import { createDesktopCos, DESKTOP_COS_REGION } from './desktop-cos.ts'
+import { DESKTOP_AUTO_UPDATE_ENV, resolveDesktopUploadConfig } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
+import { createDesktopCos, DESKTOP_COS_REGION } from '@deepseek-ai/dsh-desktop-publisher/desktop-cos.ts'
+import { desktopTargetPlatform } from './desktop-build-paths.mjs'
 import type { DesktopPackageTargetName } from './package-target.ts'
 
 /** How long the whole bucket listing may take before the suggestion falls back to local artifacts. */
@@ -30,8 +31,15 @@ const LISTING_DEADLINE_MS = 8_000
 /** Objects one listing page may return. */
 const LISTING_PAGE_SIZE = 1000
 
-/** Artifact name electron-builder writes for one build, on either platform; unsigned Windows builds add a suffix. */
-const ARTIFACT = /(?:^|\/)deepseek-harness-(?<version>.+)-(?:mac|win)-(?:arm64|x64)(?:-unsigned)?\.(?:exe|dmg|zip)$/u
+/** Artifact name electron-builder writes for one build, on either platform; unsigned and unnotarized builds add a suffix. */
+const ARTIFACT =
+  /(?:^|\/)(?:iax|(?:iam|deepseek)-harness)-(?<version>.+)-(?:mac|win)-(?:arm64|x64)(?:-unsigned|-unnotarized)?\.(?:exe|dmg|zip)$/u
+
+/**
+ * Artifact name prefixes read when numbering a build. The IAX rename changed what this
+ * repository publishes, and objects published under the former names still occupy version indexes.
+ */
+const ARTIFACT_PREFIXES = ['iax-', 'iam-harness-', 'deepseek-harness-'] as const
 
 /** Inputs that decide which versions are already taken. */
 export interface DesktopBuildVersionSuggestionOptions {
@@ -87,8 +95,7 @@ async function localVersions(artifactsRoot: string): Promise<string[]> {
  * @returns Versions parsed from object names, or undefined when the bucket cannot be listed completely in time.
  */
 async function remoteVersions(options: DesktopBuildVersionSuggestionOptions): Promise<string[] | undefined> {
-  const platform = options.target === 'win-x64' ? 'win32' as const : 'darwin' as const
-  const arch = options.target === 'mac-arm64' ? 'arm64' : 'x64'
+  const { platform, arch } = desktopTargetPlatform(options.target)
   // An unconfigured destination has nothing to be unique against; an invalid one must not be mistaken for it.
   if (options.environment[DESKTOP_AUTO_UPDATE_ENV] === undefined
     && options.environment.DOWNLOAD_TEST_ORIGIN === undefined) return undefined
@@ -100,34 +107,36 @@ async function remoteVersions(options: DesktopBuildVersionSuggestionOptions): Pr
   const cos = createDesktopCos({ secretId, secretKey }, LISTING_DEADLINE_MS)
   const deadline = Date.now() + LISTING_DEADLINE_MS
   const versions: string[] = []
-  let marker: string | undefined
   try {
-    do {
-      const page = await Promise.race([
-        new Promise<{ keys: string[]; next: string | undefined }>((resolveListing, rejectListing) => {
-          cos.getBucket({
-            Bucket: update.bucket, Region: DESKTOP_COS_REGION, MaxKeys: LISTING_PAGE_SIZE,
-            Prefix: `${update.binaryKeyPrefix}/deepseek-harness-`, ...marker === undefined ? {} : { Marker: marker },
-          }, (error, data) => {
-            if (error !== null && error !== undefined) rejectListing(error instanceof Error ? error : new Error(String(error)))
-            else {
-              resolveListing({
-                keys: (data?.Contents ?? []).map(object => object.Key),
-                next: data?.IsTruncated === 'true' ? data.NextMarker ?? data.Contents?.at(-1)?.Key : undefined,
-              })
-            }
-          })
-        }),
-        new Promise<never>((_resolveDeadline, rejectDeadline) => {
-          setTimeout(() => rejectDeadline(new Error('listing deadline')), Math.max(0, deadline - Date.now())).unref()
-        }),
-      ])
-      for (const key of page.keys) {
-        const version = ARTIFACT.exec(key)?.groups?.version
-        if (version !== undefined && parse(version) !== null) versions.push(version)
-      }
-      marker = page.next
-    } while (marker !== undefined)
+    for (const artifactPrefix of ARTIFACT_PREFIXES) {
+      let marker: string | undefined
+      do {
+        const page = await Promise.race([
+          new Promise<{ keys: string[]; next: string | undefined }>((resolveListing, rejectListing) => {
+            cos.getBucket({
+              Bucket: update.bucket, Region: DESKTOP_COS_REGION, MaxKeys: LISTING_PAGE_SIZE,
+              Prefix: `${update.binaryKeyPrefix}/${artifactPrefix}`, ...marker === undefined ? {} : { Marker: marker },
+            }, (error, data) => {
+              if (error !== null && error !== undefined) rejectListing(error instanceof Error ? error : new Error(String(error)))
+              else {
+                resolveListing({
+                  keys: (data?.Contents ?? []).map(object => object.Key),
+                  next: data?.IsTruncated === 'true' ? data.NextMarker ?? data.Contents?.at(-1)?.Key : undefined,
+                })
+              }
+            })
+          }),
+          new Promise<never>((_resolveDeadline, rejectDeadline) => {
+            setTimeout(() => rejectDeadline(new Error('listing deadline')), Math.max(0, deadline - Date.now())).unref()
+          }),
+        ])
+        for (const key of page.keys) {
+          const version = ARTIFACT.exec(key)?.groups?.version
+          if (version !== undefined && parse(version) !== null) versions.push(version)
+        }
+        marker = page.next
+      } while (marker !== undefined)
+    }
   }
   catch (unfinished) {
     // Numbering against a partial listing could reuse a published index, so an unfinished query yields nothing.

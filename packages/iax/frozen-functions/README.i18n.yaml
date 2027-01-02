@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/iax/frozen-functions/README.md
+/:
+  en: 043b0b0c58059d97
+  zh: 6aea2a86b40d9b63
+/deepseek-ai-iax-frozen-functions:
+  en: 24663a863dc686ae
+  zh: fffc317eb3a96a3a
+/deepseek-ai-iax-frozen-functions/summary:
+  en: 2d2fc488fdd2ea8a
+  zh: 37e0e3d606c49d94
+/deepseek-ai-iax-frozen-functions/table-of-contents:
+  en: 3a04aa72d8dd534e
+  zh: 693ebe1a8b41f4df
+/deepseek-ai-iax-frozen-functions/use-this-package:
+  en: 8451f6cd30ee03af
+  zh: 44448ef8f33c4eef
+/deepseek-ai-iax-frozen-functions/understand-the-implementation:
+  en: 4a62109f26fa8f36
+  zh: a29e5ec4d90c1080
+/deepseek-ai-iax-frozen-functions/dev-note:
+  en: 448734639bdacf45
+  zh: f5518606d5b456c8
+/deepseek-ai-iax-frozen-functions/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-iax-frozen-functions/model-experience/functions:
+  en: 5ee4ba619c6e69fc
+  zh: b91fd47df5aabe2d
+/deepseek-ai-iax-frozen-functions/model-experience/functions/what-the-model-sees:
+  en: 2b75f75759d206da
+  zh: 35e596f32a92a69c
+/deepseek-ai-iax-frozen-functions/model-experience/functions/token-effect:
+  en: c494ea284cf7b334
+  zh: 79224fbd405d9e31
+/deepseek-ai-iax-frozen-functions/model-experience/functions/kv-cache-effect:
+  en: de2a16beef81060a
+  zh: 24313327b3e08f02
+/deepseek-ai-iax-frozen-functions/known-limitations-and-deferred-work:
+  en: 12a7487a3068987b
+  zh: bd8ae3e8f1e313c4

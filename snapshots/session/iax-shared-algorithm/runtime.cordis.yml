@@ -1,0 +1,15 @@
+- id: working-directory-context
+  disabled: true
+
+- id: tool-registry-native
+  config:
+    allow:
+      - iax_algorithm_run
+
+- insert:
+    - id: iax-algorithm-catalog
+      name: '@deepseek-ai/iax-algorithm-catalog'
+      config:
+        requireTaskGrant: false
+    - id: iax-shared-algorithm-fixture
+      name: './provider.mjs'

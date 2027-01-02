@@ -1,0 +1,49 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/iax/algorithm-catalog/README.md
+/:
+  en: 69b72db41c245f3f
+  zh: eeb92ed09678e8c9
+/iax-algorithm-catalog:
+  en: 43fc3209a7644d51
+  zh: 4d3049e9fb0de4ba
+/iax-algorithm-catalog/summary:
+  en: e835b92ab7436b5c
+  zh: e4bf95afecae60f8
+/iax-algorithm-catalog/table-of-contents:
+  en: 2e89ddb1e73218cb
+  zh: 13d20efb109ea119
+/iax-algorithm-catalog/use-this-package:
+  en: 036ecd46415cfc60
+  zh: 7fc5942e566f24c3
+/iax-algorithm-catalog/use-this-package/measure-project-geometry:
+  en: fb4781a5b83d6390
+  zh: aa391befb713f515
+/iax-algorithm-catalog/use-this-package/compose-local-algorithms-in-python:
+  en: 7e59d36321172e8a
+  zh: df3c5c8dbd66f18d
+/iax-algorithm-catalog/use-this-package/linux-bubblewrap-launcher:
+  en: 43d12a4555e5e811
+  zh: e1ede5ce50789669
+/iax-algorithm-catalog/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/iax-algorithm-catalog/model-experience/tool-declaration-and-result:
+  en: e7dd3df3dab4c60f
+  zh: fce694f69faccd86
+/iax-algorithm-catalog/model-experience/tool-declaration-and-result/what-the-model-sees:
+  en: bd3b1f7cc8f9d2f5
+  zh: f6d3f2d77640299f
+/iax-algorithm-catalog/model-experience/tool-declaration-and-result/token-effect:
+  en: a5434d2e6570f97a
+  zh: b78223c9e252c5bc
+/iax-algorithm-catalog/model-experience/tool-declaration-and-result/kv-cache-effect:
+  en: 72ef5061490d50f1
+  zh: 58620a5ca2a3a882
+/iax-algorithm-catalog/known-limitations-and-deferred-work:
+  en: 5f457ab293f3baab
+  zh: 0f8e514ac630e7d4
+/iax-algorithm-catalog/known-limitations-and-deferred-work/dev-note:
+  en: eb6f3fb3f569c7bd
+  zh: 2095c53b2481e744

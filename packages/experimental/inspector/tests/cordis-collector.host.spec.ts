@@ -21,7 +21,7 @@ class CollectorSpawner extends Service {
   }
 
   spawn(): Fiber & PromiseLike<Fiber> {
-    return this.ctx.plugin(childPlugin)
+    return this.ctx.use(childPlugin)
   }
 }
 
@@ -41,9 +41,9 @@ function* walk(node: CordisTreeNode): Generator<CordisTreeNode> {
 describe('Cordis collector live object identities', () => {
   it('retains a service-created Fiber with its canonical Context', async (test) => {
     const { root, collector } = setup(test)
-    const provider = await root.plugin(CollectorSpawner)
+    const provider = await root.use(CollectorSpawner)
     let spawned: Fiber | undefined
-    const consumer = await root.plugin({
+    const consumer = await root.use({
       name: 'collector-consumer',
       inject: ['collectorSpawner'],
       apply(ctx: Context) {
@@ -52,21 +52,21 @@ describe('Cordis collector live object identities', () => {
     })
     assert(spawned, 'Service consumer did not create a Fiber')
     const fiber = await spawned.await()
-    const canonical: unknown = Object.getPrototypeOf(fiber.ctx)
+    const canonical: unknown = fiber.ctx
     assert(Context.is(canonical))
-    expect(Object.hasOwn(fiber.ctx, SHADOW)).toBe(true)
-    expect(Object.hasOwn(fiber.ctx, 'fiber')).toBe(false)
+    expect(Object.hasOwn(fiber.ctx, SHADOW)).toBe(false)
+    expect(Object.hasOwn(fiber.ctx, 'fiber')).toBe(true)
     expect(Object.hasOwn(canonical, 'fiber')).toBe(true)
     expect(canonical.fiber).toBe(fiber)
     expect(Object.getPrototypeOf(canonical)).toBe(consumer.ctx)
-    expect(Object.getPrototypeOf(fiber.parent)).toBe(consumer.ctx)
-    expect(Reflect.get(fiber.parent, SHADOW)).toBe(provider.ctx)
+    expect(fiber.parent).toBe(consumer.ctx)
+    expect(Reflect.get(fiber.parent, SHADOW)).toBeUndefined()
 
     const snapshot = collector.snapshot()
     expect(snapshot.truncated).toBe(false)
     const nodes = [...walk(snapshot.root)]
     const fibers = nodes.filter(node => node.kind === 'fiber')
-    const owned = fibers.find(node => node.uid === fiber.uid)
+    const owned = fibers.find(node => node.uid === fiber.id)
     assert(owned, 'Fiber missing from collector snapshot')
     // The repository test setup also mounts an invariant-service Fiber at the root.
     for (const expected of [provider, consumer, fiber]) {
@@ -89,9 +89,9 @@ describe('Cordis collector live object identities', () => {
   it('keeps ordinary and inherited-fiber Contexts distinct without duplicating their Fiber', async (test) => {
     const { root, collector } = setup(test)
     const extended = root.extend()
-    const isolated = extended.isolate('collector-value')
-    const intercepted = isolated.intercept('collector-value', { enabled: true })
-    const fiber = await intercepted.plugin(childPlugin)
+    const isolated = extended.isolate('collectorValue')
+    const intercepted = isolated.intercept('collectorValue', { enabled: true })
+    const fiber = await intercepted.use(childPlugin)
     const derived = fiber.ctx.extend()
     derived.on('internal/status', () => {})
 

@@ -24,6 +24,16 @@ describe('concrete terminology policy', () => {
       .toEqual([{ file: 'packages/example/src/source.ts', line: 1 }])
   })
 
+  it('checks vendored IAX wasm paths but not their binary contents', () => {
+    expect(findConcreteTermViolations('packages/iax/iac/views/vendor/View.wasm', blockedTerm)).toEqual([])
+    expect(findConcreteTermViolations(`packages/iax/views/vendor/${blockedTerm}.wasm`, blockedTerm))
+      .toEqual([{ file: `packages/iax/views/vendor/${blockedTerm}.wasm`, line: null }])
+    expect(findConcreteTermViolations('packages/iax/views/vendor/source.ts', blockedTerm))
+      .toEqual([{ file: 'packages/iax/views/vendor/source.ts', line: 1 }])
+    expect(findConcreteTermViolations('packages/other/views/vendor/View.wasm', blockedTerm))
+      .toEqual([{ file: 'packages/other/views/vendor/View.wasm', line: 1 }])
+  })
+
   it('normalizes compatibility characters before scanning', () => {
     const fullwidthTerm = blockedTerm.split('')
       .map(character => String.fromCodePoint(character.charCodeAt(0) + 0xfee0))
@@ -54,6 +64,12 @@ describe('concrete terminology policy', () => {
 
   it('excludes vendored sources and frozen Agent Notes', () => {
     expect(findConcreteTermViolations(`vendor/example/${blockedTerm}.ts`, blockedTerm)).toEqual([])
+    expect(findConcreteTermViolations(
+      'packages/iax/iam/mining-repository/python/vendor/iax/draft.py', blockedTerm,
+    )).toEqual([])
+    expect(findConcreteTermViolations(
+      'packages/iax/iam/mining-repository/python/bridge.py', blockedTerm,
+    )).toEqual([{ file: 'packages/iax/iam/mining-repository/python/bridge.py', line: 1 }])
     expect(findConcreteTermViolations(
       `.agents/notes/archived/process/${blockedTerm}.md`,
       blockedTerm,

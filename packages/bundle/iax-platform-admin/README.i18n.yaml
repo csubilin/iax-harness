@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/bundle/iax-platform-admin/README.md
+/:
+  en: a091ee000ab49159
+  zh: 945d501261907dba
+/deepseek-ai-iax-platform-admin-workspace:
+  en: 920e17529d9ba7f9
+  zh: a07fd9e49d227e17
+/deepseek-ai-iax-platform-admin-workspace/summary:
+  en: dd6a313d3d0c7cd6
+  zh: 9fe6ec402d8bd704
+/deepseek-ai-iax-platform-admin-workspace/table-of-contents:
+  en: 29fd260d67958928
+  zh: b3c2adb1ea6301a6
+/deepseek-ai-iax-platform-admin-workspace/use-this-package:
+  en: 565a7379bd76d64b
+  zh: a9e490b44deaecda
+/deepseek-ai-iax-platform-admin-workspace/use-this-package/shared-backend-simplified:
+  en: 27790546ce8dcddb
+  zh: 2685101aea261c06
+/deepseek-ai-iax-platform-admin-workspace/use-this-package/multi-machine-deployment:
+  en: 6674cc11bdeb7bd6
+  zh: 943aa51b4bdbb20d
+/deepseek-ai-iax-platform-admin-workspace/use-this-package/packaged-and-installed-deployments:
+  en: cdb4fe160dce8323
+  zh: 6087c5e8e7ecb09e
+/deepseek-ai-iax-platform-admin-workspace/use-this-package/connect-user-reporters:
+  en: be5703dadbd6d322
+  zh: 9570ef4c675cb85e
+/deepseek-ai-iax-platform-admin-workspace/dev-note:
+  en: d7b700c3dab26b4d
+  zh: 56bb98cb09dffe87
+/deepseek-ai-iax-platform-admin-workspace/model-experience:
+  en: 8b0ff225dedde16d
+  zh: 773a091b1c14ec26
+/deepseek-ai-iax-platform-admin-workspace/model-experience/kv-cache-effect:
+  en: 22cf19da9833bd9e
+  zh: e93cbae49aa2888e
+/deepseek-ai-iax-platform-admin-workspace/known-limitations-and-deferred-work:
+  en: 016a83d9828c13a4
+  zh: 60c4125b28df8983

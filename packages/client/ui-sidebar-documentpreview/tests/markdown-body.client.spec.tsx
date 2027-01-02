@@ -136,7 +136,8 @@ describe('MarkdownBody', () => {
       '---', '', '# Body',
     ].join('\n')
     const view = render(<MarkdownBody {...props(content([text], true))} />)
-    const fields = await vi.waitUntil(() => view.container.querySelector('[data-document-frontmatter] dl'))
+    // The lazily loaded field-list chunk can exceed the default 1 s wait under coverage.
+    const fields = await vi.waitUntil(() => view.container.querySelector('[data-document-frontmatter] dl'), { timeout: 10_000 })
     expect([...fields.querySelectorAll('dt')].map(node => node.textContent))
       .toEqual(['name', 'description', 'metadata', 'anchor', 'copy', 'license', 'version', 'beta', '1', 'orphan'])
     expect([...fields.querySelectorAll('dd')].map(node => node.textContent)).toEqual([
@@ -186,7 +187,7 @@ describe('MarkdownBody', () => {
   it('renders empty text and leaves non-text deliveries to their selected implementation', () => {
     const view = render(<MarkdownBody {...props({ kind: 'text', text: '', pages: [], eof: true })} />)
     expect(view.container.querySelector('[data-document-markdown]')?.textContent).toBe('')
-    view.rerender(<MarkdownBody {...props({ kind: 'bytes', data: new TextEncoder().encode('text') })} />)
+    view.rerender(<MarkdownBody {...props({ kind: 'bytes', data: new Blob(['text']) })} />)
     expect(view.container.childElementCount).toBe(0)
   })
 })

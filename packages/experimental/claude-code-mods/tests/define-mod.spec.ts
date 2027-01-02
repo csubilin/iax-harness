@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context, type Fiber } from '@deepseek-ai/cordis'
+import AgentRegistry from '@deepseek-ai/dsh-agent'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import { provideWorkingDirectoryFixture } from '@deepseek-ai/dsh-agent-loop-testkit'
 import ClaudeCodeMods, { defineMod } from '../src/index.ts'
 
 const fibers: Fiber[] = []
@@ -30,8 +34,14 @@ describe('defineMod', () => {
 
     const ctx = new Context()
     fibers.push(ctx.fiber)
-    await ctx.plugin(ClaudeCodeMods, {})
-    const fiber = await ctx.plugin(plugin, { history: 3 })
+    provideWorkingDirectoryFixture(ctx)
+    const bridge = ctx.use(ClaudeCodeMods, {})
+    expect(ctx.get('claudeCodeMods')).toBeUndefined()
+    await ctx.use(PersistedSessionDataService)
+    await ctx.use(SessionProjectionRegistry)
+    await ctx.use(AgentRegistry)
+    await bridge
+    const fiber = await ctx.use(plugin, { history: 3 })
     await fiber.await()
     expect(seen).toEqual([{ history: 3, unit: 'tokens' }])
     expect(ctx.claudeCodeMods.mods.map(mod => ({ name: mod.name, version: mod.version, root: mod.root }))).toEqual([
@@ -49,8 +59,12 @@ describe('defineMod', () => {
     })
     const ctx = new Context()
     fibers.push(ctx.fiber)
-    await ctx.plugin(ClaudeCodeMods, {})
-    const fiber = ctx.plugin(slow, {})
+    provideWorkingDirectoryFixture(ctx)
+    await ctx.use(PersistedSessionDataService)
+    await ctx.use(SessionProjectionRegistry)
+    await ctx.use(AgentRegistry)
+    await ctx.use(ClaudeCodeMods, {})
+    const fiber = ctx.use(slow, {})
     await vi.waitFor(() => { expect(release).toBeDefined() })
     const disposing = fiber.dispose()
     release?.()
@@ -65,11 +79,15 @@ describe('defineMod', () => {
     const broken = defineMod({ name: 'broken', register: () => { throw new Error('no thanks') } })
     const ctx = new Context()
     fibers.push(ctx.fiber)
-    await ctx.plugin(ClaudeCodeMods, {})
-    const fiber = await ctx.plugin(bare, {})
+    provideWorkingDirectoryFixture(ctx)
+    await ctx.use(PersistedSessionDataService)
+    await ctx.use(SessionProjectionRegistry)
+    await ctx.use(AgentRegistry)
+    await ctx.use(ClaudeCodeMods, {})
+    const fiber = await ctx.use(bare, {})
     await fiber.await()
     expect(ctx.claudeCodeMods.mods.map(mod => mod.root)).toEqual([process.cwd()])
-    const mounting = Promise.resolve(ctx.plugin(broken, {})).then(fiber => fiber.await())
+    const mounting = Promise.resolve(ctx.use(broken, {})).then(fiber => fiber.await())
     await expect(mounting).rejects.toThrow(/broken: hooks module did not load: register threw no thanks/)
     expect(ctx.claudeCodeMods.mods.map(mod => mod.name)).toEqual(['bare'])
   })

@@ -1,0 +1,29 @@
+# The execution layer beside the algorithm catalog.
+#
+# `@deepseek-ai/iam-algorithm-bridge` registers discovery, describe and
+# algorithm run. This package adds the tools that execute generated code and
+# workflows, so a profile that wants the catalog without a code-execution
+# surface simply does not install it:
+#
+#   iam_program_run, iam_workflow_list, iam_workflow_run, iam_workflow_freeze
+#
+# The Python half and the launcher live in the bridge package; this row only
+# exposes them. The `config:` row is optional and wins over the environment:
+#
+#   config:
+#     python: /usr/bin/python3            # else $IAX_PYTHON, else python/python3
+#     timeoutSeconds: 300                 # per program run; else 300, max 3600
+#     pythonPath: [/extra/site-packages]  # prepended to PYTHONPATH
+#     programRunner: [/opt/iax/bin/iam-sandbox --profile strict]
+#                                         # one of the two ways to execute; the
+#                                         # Python command is appended to this
+#                                         # argv, and the sandbox confines the
+#                                         # filesystem, network and resources
+#     allowUnsafeExecution: true          # the other way, only for a trusted
+#                                         # checkout: user code runs as this
+#                                         # process's user with no confinement
+#     platformRoot: /opt/iax              # else $IAX_PLATFORM_ROOT
+#     workspace: /path/to/workspace       # last resort; the session answers first
+- insert:
+    - id: iam-algorithm-runtime
+      name: '@deepseek-ai/iam-algorithm-runtime'

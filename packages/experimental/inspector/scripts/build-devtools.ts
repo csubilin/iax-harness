@@ -2,11 +2,14 @@
 import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { buildFrontend } from './devtools/vite.ts'
 import { DEVTOOLS_NPM_VERSION, DEVTOOLS_SOURCE_REVISION } from './devtools/source.ts'
 
 let pending: Promise<{ files: number; bytes: number }> | undefined
+const WINDOWS_TRANSIENT_RENAME_ERRORS = new Set(['EACCES', 'EBUSY', 'EPERM'])
+const WINDOWS_RENAME_RETRY_LIMIT = 8
 
 /**
  * Build lib/devtools without network access, retaining relative Worker and asset URLs.
@@ -17,10 +20,30 @@ export function buildDevtools(): Promise<{ files: number; bytes: number }> {
   return pending
 }
 
+/**
+ * Publish a completed DevTools directory, retrying transient Windows handle interference.
+ * @param source - Completed sibling directory.
+ * @param destination - Published DevTools directory.
+ */
+export async function renameDevtoolsOutput(source: string, destination: string): Promise<void> {
+  let delay = 20
+  for (let retries = 0;; retries += 1) {
+    try {
+      await rename(source, destination)
+      return
+    } catch (error) {
+      if (process.platform !== 'win32' || !WINDOWS_TRANSIENT_RENAME_ERRORS.has(errorCode(error) ?? '')
+        || retries >= WINDOWS_RENAME_RETRY_LIMIT) throw error
+    }
+    await sleep(delay)
+    delay = Math.min(delay * 2, 200)
+  }
+}
+
 async function compile(): Promise<{ files: number; bytes: number }> {
   const lib = fileURLToPath(new URL('../lib/', import.meta.url))
   await mkdir(lib, { recursive: true })
-  const temporary = await mkdtemp(join(lib, 'devtools.build-'))
+  const temporary = await mkdtemp(join(lib, '.devtools.build-'))
   try {
     await buildFrontend(temporary)
     const files: Array<{ path: string; bytes: number; sha256: string }> = []
@@ -43,12 +66,17 @@ async function compile(): Promise<{ files: number; bytes: number }> {
     }, null, 2)}\n`)
     const output = join(lib, 'devtools')
     await rm(output, { recursive: true, force: true })
-    await rename(temporary, output)
+    await renameDevtoolsOutput(temporary, output)
     console.log(`DevTools npm ${DEVTOOLS_NPM_VERSION}: ${files.length} files, ${bytes} bytes`)
     return { files: files.length, bytes }
   } finally {
     await rm(temporary, { recursive: true, force: true })
   }
+}
+
+function errorCode(error: unknown): string | undefined {
+  if (!(error instanceof Error) || !('code' in error) || typeof error.code !== 'string') return undefined
+  return error.code
 }
 
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await buildDevtools()

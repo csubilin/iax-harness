@@ -1,0 +1,9 @@
+version: 1
+scenario: mining-export-validation
+profile: headless
+composition: mining-export-validation
+recording: authored
+header:
+  class: mining-export-validation
+  pin: true
+  systemPromptSource: office-skills

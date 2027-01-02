@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'none'; img-src 'self'">
+    <title>Shared insights host</title>
+    <link rel="stylesheet" href="design-platform.css">
+    <link rel="stylesheet" href="insights-settings.css">
+  </head>
+  <body class="insights-settings">
+    <script src="shell-theme.js"></script>
+    <main>
+      <h1 id="title">Shared insights host</h1>
+      <p id="intro" class="muted">Send algorithm insights from this Desktop to a shared Web backend. The app restarts the Host with these settings.</p>
+      <form id="form" novalidate>
+        <label for="endpoint"><span id="endpoint-label">Ingest base URL</span>
+          <input id="endpoint" name="endpoint" type="url" autocomplete="off" spellcheck="false"
+            placeholder="http://192.168.1.10:8899/insights/v1">
+        </label>
+        <label for="token"><span id="token-label">Ingest token</span>
+          <input id="token" name="token" type="password" autocomplete="off" spellcheck="false">
+        </label>
+        <label class="check" for="enabled">
+          <input id="enabled" name="enabled" type="checkbox">
+          <span id="enabled-label">Send consented insights to this host</span>
+        </label>
+        <label class="check" for="aggregate">
+          <input id="aggregate" name="aggregate" type="checkbox">
+          <span id="aggregate-label">Also send automatic content-free aggregate signals</span>
+        </label>
+        <p id="status" class="status" role="status" aria-live="polite"></p>
+        <div class="actions">
+          <button id="close" class="secondary" type="button">Close</button>
+          <button id="save" class="primary" type="submit">Save</button>
+        </div>
+      </form>
+    </main>
+    <script src="insights-settings.js"></script>
+  </body>
+</html>

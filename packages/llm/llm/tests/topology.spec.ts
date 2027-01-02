@@ -12,7 +12,7 @@ class NoopAdapter extends LlmAdapter {
 
 async function setup(): Promise<Context> {
   const ctx = new Context()
-  await ctx.plugin(LlmRuntime)
+  await ctx.use(LlmRuntime)
   return ctx
 }
 
@@ -114,10 +114,21 @@ describe('configurable-provider directory', () => {
 
   it('detaches stored entries from caller-owned objects', async () => {
     const ctx = await setup()
-    const source = entry()
+    const env = ['OPENAI_API_KEY']
+    const baseURLEnv = ['ENDPOINT']
+    const source = entry({ defaultBaseURL: 'https://api.openai.com/v1', baseURLEnv, nativeAuth: { env, oauth: false } })
     ctx.llm.registerConfigurableProviders([source])
     source.displayName = 'mutated'
-    expect(ctx.llm.listConfigurableProviders()[0]!.displayName).toBe('OpenAI')
+    env.push('mutated')
+    baseURLEnv.push('mutated')
+    const listed = ctx.llm.listConfigurableProviders()
+    expect(listed).toEqual([
+      entry({ defaultBaseURL: 'https://api.openai.com/v1', baseURLEnv: ['ENDPOINT'], nativeAuth: { env: ['OPENAI_API_KEY'], oauth: false } }),
+    ])
+    ;(listed[0]!.nativeAuth!.env as string[]).push('mutated')
+    ;(listed[0]!.baseURLEnv as string[]).push('mutated')
+    expect(ctx.llm.listConfigurableProviders()[0]!.nativeAuth!.env).toEqual(['OPENAI_API_KEY'])
+    expect(ctx.llm.listConfigurableProviders()[0]!.baseURLEnv).toEqual(['ENDPOINT'])
   })
 
   it('withdraws every entry when the registration disposes', async () => {
@@ -132,7 +143,7 @@ describe('configurable-provider directory', () => {
 
   it('withdraws entries when the contributing fiber disposes', async () => {
     const ctx = await setup()
-    const fiber = await ctx.plugin({
+    const fiber = await ctx.use({
       inject: ['llm'],
       apply: (child: Context) => {
         child.llm.registerConfigurableProviders([entry()])

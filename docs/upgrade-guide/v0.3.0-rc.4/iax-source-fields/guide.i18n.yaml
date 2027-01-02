@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.3.0-rc.4/iax-source-fields/guide.md
+/:
+  en: 516b5d9344495f66
+  zh: 763bef066bdd640e
+/iax-source-classification-fields:
+  en: 53c2022c0677bf0e
+  zh: b3b38e6b24f10849
+/iax-source-classification-fields/change:
+  en: 2c3e5928aeaa7c8b
+  zh: d99e931cdd71d390
+/iax-source-classification-fields/migration:
+  en: a536ed94fd637d82
+  zh: 9773e6b472cf1836

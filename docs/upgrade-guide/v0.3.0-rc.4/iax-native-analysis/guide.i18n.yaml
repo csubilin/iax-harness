@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.3.0-rc.4/iax-native-analysis/guide.md
+/:
+  en: fdb5d99823afceb8
+  zh: 12986cb529e89693
+/update-the-iax-native-tools-used-by-harness:
+  en: 1163ae01258ce1ce
+  zh: 0662bfa3d840142c
+/update-the-iax-native-tools-used-by-harness/change:
+  en: 5206cfe10fbe9539
+  zh: 93d1cea68741abd1
+/update-the-iax-native-tools-used-by-harness/migration:
+  en: 96e202f4cf61bbf1
+  zh: b3fac798ad3abfe8

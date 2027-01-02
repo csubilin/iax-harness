@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.3.0-rc.4/iax-analysis-discovery/guide.md
+/:
+  en: 43888366ef4a4686
+  zh: ebf3378dae1f817a
+/run-iax-analysis-through-task-discovery:
+  en: bfb3d348ba037517
+  zh: 76692f381970fdf1
+/run-iax-analysis-through-task-discovery/change:
+  en: 53381cb3d036b4c8
+  zh: 412ebc35683aa3a8
+/run-iax-analysis-through-task-discovery/migration:
+  en: 6be33e83163e2789
+  zh: a1da88d253e8aad2

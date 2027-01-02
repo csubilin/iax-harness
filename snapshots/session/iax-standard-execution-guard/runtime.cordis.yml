@@ -1,0 +1,16 @@
+- id: working-directory-context
+  disabled: true
+
+- id: tool-registry-native
+  config:
+    allow:
+      - terminal_open
+
+- insert:
+    - id: iax-guard-fixture
+      name: './provider.mjs'
+    - id: iax-views
+      name: '@deepseek-ai/iax-views'
+      config:
+        shareViewNotices: false
+        modelDataAudit: false

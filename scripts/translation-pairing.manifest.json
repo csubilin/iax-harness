@@ -8,6 +8,13 @@
     "docs/cordis-api/inherited.md",
     "docs/i18n/style-samples.md",
     "docs/i18n/terminology.md",
-    "docs/i18n/translation-prompt.md"
+    "docs/i18n/translation-prompt.md",
+    "packages/iax/iam/",
+    "packages/iax/brand/",
+    "packages/iax/views/",
+    "packages/iax/app-publisher/",
+    "packages/iax/capability-forge/",
+    "packages/iax/iac/algorithm-bridge/",
+    "packages/iax/iaa/algorithm-bridge/"
   ]
 }

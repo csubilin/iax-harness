@@ -1,4 +1,6 @@
-import { createServer } from 'node:http'
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import * as Token from '@deepseek-ai/dsh-host-authentication-token'
+import { BrowserAuth } from '@deepseek-ai/dsh-host-authentication-token/src/browser-auth.ts'
 import type { AddressInfo } from 'node:net'
 import { describe, expect, it } from 'vitest'
 import { Context, Service, symbols } from '@deepseek-ai/cordis'
@@ -6,8 +8,6 @@ import { z } from 'zod'
 import { apply as applyConnection, inject as connectionInject } from '@deepseek-ai/dsh-client-connection'
 import type {
   ConnectionRpcHandler,
-  HostConnectionHandle,
-  PeerId,
   PeerScope,
 } from '@deepseek-ai/dsh-client-connection'
 import type { WebServer, WebRoute } from '@deepseek-ai/dsh-host-webserver'
@@ -23,7 +23,9 @@ import {
 } from '@deepseek-ai/dsh-typert-protocol'
 import TypertRegistry, { type TypertContribution } from '@deepseek-ai/dsh-typert-registry'
 import TypertGatewayService, { TypertGatewayError } from '@deepseek-ai/dsh-api-gateway'
+import RemoteAccessService from '@deepseek-ai/dsh-api-remote-access'
 import { provideBrowserCredentials } from './browser-credentials.ts'
+import { ownerPeer } from './peer.ts'
 
 interface FixtureAgent {
   readonly id: string
@@ -74,14 +76,14 @@ class GoalService extends Service {
     return {
       agentId: agent.id,
       title: request.title,
-      scope: (this.ctx as MarkedContext).fixtureScope ?? 'root',
+      scope: 'fixtureScope' in this.ctx ? (this.ctx as MarkedContext).fixtureScope : 'root',
     }
   }
 
   @RemoteScope('gatewayFixture')
   rename(request: { readonly title: string }): unknown {
     this.calls.push('rename')
-    return { title: request.title, scope: (this.ctx as MarkedContext).fixtureScope ?? 'root' }
+    return { title: request.title, scope: 'fixtureScope' in this.ctx ? (this.ctx as MarkedContext).fixtureScope : 'root' }
   }
 
   @Remote
@@ -116,12 +118,12 @@ class FakeConnectionService extends Service {
   channel: string | undefined
   matches: ((endpoint: string) => boolean) | undefined
   handler: FakeRpcHandler | undefined
-  /** The operator Peer every call this fake dispatches speaks for. */
-  readonly operator: PeerScope
+  /** The browser Peer every call this fake dispatches speaks for. */
+  readonly browserPeer: PeerScope
 
   constructor(ctx: Context) {
     super(ctx, 'connection')
-    this.operator = { id: 'fake-operator' as PeerId, ctx, dispose: () => Promise.resolve() }
+    this.browserPeer = ownerPeer(ctx)
   }
 
   get rpc() {
@@ -135,7 +137,7 @@ class FakeConnectionService extends Service {
         owner.effect(() => {
           this.channel = channel
           this.matches = matches
-          this.handler = (endpoint, payload, signal) => handler(endpoint, payload, signal, this.operator)
+          this.handler = (endpoint, payload, signal) => handler(endpoint, payload, signal, this.browserPeer)
           return () => {
             this.channel = undefined
             this.matches = undefined
@@ -144,15 +146,11 @@ class FakeConnectionService extends Service {
         }),
     }
   }
-
-  requestRejection(): undefined {
-    return undefined
-  }
 }
 
 function fakeHttpServer(routes: WebRoute[]): Pick<WebServer, 'register' | 'tapIndex' | 'port'> {
   return {
-    register(route) {
+    register(route: WebRoute) {
       if (routes.some(candidate => candidate.kind === route.kind && candidate.path === route.path)) {
         throw new Error(`duplicate route ${route.path}`)
       }
@@ -164,9 +162,18 @@ function fakeHttpServer(routes: WebRoute[]): Pick<WebServer, 'register' | 'tapIn
   }
 }
 
-async function serveRoute(route: WebRoute): Promise<{ readonly origin: string; close(): Promise<void> }> {
+async function serveRoute(ctx: Context, route: WebRoute): Promise<{ readonly origin: string; close(): Promise<void> }> {
   const server = createServer((request, response) => {
-    void route.handler(request, response)
+    const admission = ctx.bail('webserver/authorize', {
+      headers: request.headers, method: request.method, socket: request.socket,
+      url: new URL(request.url ?? '/', 'http://localhost'), transport: 'http',
+    }, 'required')
+    if (admission?.kind !== 'allow') {
+      response.writeHead(admission?.status ?? 503)
+      response.end()
+      return
+    }
+    void route.handler(request, response, admission.peer)
   })
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
   const address = server.address() as AddressInfo
@@ -181,18 +188,21 @@ async function serveRoute(route: WebRoute): Promise<{ readonly origin: string; c
   }
 }
 
-/** Exchange a Connection launch token without mounting the frontend fallback. */
-function browserCookie(connection: HostConnectionHandle, origin: string): string {
-  const target = new URL(connection.authenticatedUrl(origin))
+/** Exchange the token plugin's launch URL for the separate HTTP fixture's origin. */
+async function browserCookie(ctx: Context, origin: string): Promise<string> {
+  await ctx.use(Token, { cookieMaxAgeDays: 30 }).await()
+  const auth = await BrowserAuth.create(ctx[Context.root], ctx.credentials, 30)
+  const target = new URL(auth.authenticatedUrl(origin))
   let setCookie: string | undefined
-  connection.authorizeIndex({
-    method: 'GET',
-    url: `${target.pathname}${target.search}`,
-    headers: { host: target.host },
-  }, {
-    writeHead(_status, headers) { setCookie = headers?.['set-cookie'] },
+  const request = {
+    method: 'GET', url: `${target.pathname}${target.search}`,
+    headers: { host: target.host }, socket: { destroyed: false },
+  } as IncomingMessage
+  const response = {
+    writeHead(_status: number, headers?: Readonly<Record<string, string>>) { setCookie = headers?.['set-cookie'] },
     end() {},
-  })
+  } as ServerResponse
+  await ctx.waterfall('webserver/request', request, response, async () => {})
   if (setCookie === undefined) throw new Error('gateway fixture did not receive an authentication cookie')
   return setCookie.split(';', 1)[0]!
 }
@@ -407,6 +417,7 @@ describe('TypertGatewayService', () => {
     const abort = new AbortController()
 
     await expect(caller.typertGateway.invoke({
+      peer: ownerPeer(caller),
       namespace: 'goals',
       method: 'create',
       args: { agentId: 'agent-1', request: { title: '  ship  ' } },
@@ -416,6 +427,7 @@ describe('TypertGatewayService', () => {
     expect(service.lastSignal).toBe(abort.signal)
 
     await expect(caller.typertGateway.invoke({
+      peer: ownerPeer(caller),
       namespace: 'goals',
       method: 'create',
       args: { agentId: 'agent-1', request: { title: 'again' } },
@@ -431,6 +443,7 @@ describe('TypertGatewayService', () => {
     registerStrict(ctx, [renameDescriptor()])
 
     await expect(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'goals',
       method: 'rename',
       args: { agentId: 'agent-1', request: { title: 'land' } },
@@ -446,6 +459,7 @@ describe('TypertGatewayService', () => {
     const abort = new AbortController()
 
     await expect(caller.typertGateway.invoke({
+      peer: ownerPeer(caller),
       namespace: 'goals',
       method: 'create',
       args: { agentId: 'agent-1', request: { title: 'ship' } },
@@ -456,7 +470,7 @@ describe('TypertGatewayService', () => {
 
   it('skips declared Services without an active provider during SRC resolution', async () => {
     const { ctx } = await setup()
-    const unbound = ctx.plugin(class UnboundService extends Service {
+    const unbound = ctx.use(class UnboundService extends Service {
       constructor(ctx: Context) { super(ctx, 'unboundFixture') }
     })
     await unbound
@@ -464,6 +478,7 @@ describe('TypertGatewayService', () => {
     registerAgentLookup(ctx, { id: 'agent-1' })
 
     await expect(ctx.extend({ fixtureScope: 'unbound' }).typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'goals',
       method: 'create',
       args: { agentId: 'agent-1', request: { title: 'ship' } },
@@ -477,6 +492,7 @@ describe('TypertGatewayService', () => {
     await dispose()
 
     await expectCode(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'goals',
       method: 'create',
       args: { agentId: 'agent-1', request: { title: 'ship' } },
@@ -490,6 +506,7 @@ describe('TypertGatewayService', () => {
     ctx.typert.contexts.registerHost('gatewayFixture', contextProvider(scoped))
 
     await expect(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'goals',
       method: 'rename',
       args: { agentId: 'agent-1', request: { title: 'land' } },
@@ -498,29 +515,34 @@ describe('TypertGatewayService', () => {
 
   it('derives exported, empty, inherited, and distinct-namespace SRC methods', async () => {
     const ctx = await setupGateway()
-    await ctx.plugin(ExportedMethodService)
-    await ctx.plugin(EmptyMethodService)
-    await ctx.plugin(InheritedMethodService)
+    await ctx.use(ExportedMethodService)
+    await ctx.use(EmptyMethodService)
+    await ctx.use(InheritedMethodService)
 
     await expect(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'exported', method: 'execute', args: { value: 'ship' },
     })).resolves.toBe('ship')
     await expect(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'empty', method: 'ping', args: {},
     })).resolves.toBe('pong')
     await expect(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'inherited', method: 'run', args: { value: 'land' },
     })).resolves.toBe('land')
     await expectCode(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'other', method: 'absent', args: {},
     }), 'gateway/invocation-unavailable')
   })
 
   it('rejects SRC wire collisions and unavailable Context providers', async () => {
     const colliding = await setupGateway()
-    await colliding.plugin(CollidingWireService)
+    await colliding.use(CollidingWireService)
     registerAgentLookup(colliding, { id: 'agent-1' })
     await expectCode(colliding.typertGateway.invoke({
+      peer: ownerPeer(colliding),
       namespace: 'colliding-wire',
       method: 'run',
       args: { agentId: 'agent-1' },
@@ -528,15 +550,17 @@ describe('TypertGatewayService', () => {
 
     const missing = await setup()
     await expectCode(missing.ctx.typertGateway.invoke({
+      peer: ownerPeer(missing.ctx),
       namespace: 'goals',
       method: 'rename',
       args: { agentId: 'agent-1', request: { title: 'land' } },
     }), 'gateway/context-unavailable')
 
     const contextCollision = await setupGateway()
-    await contextCollision.plugin(ContextWireService)
+    await contextCollision.use(ContextWireService)
     contextCollision.typert.contexts.registerHost('gatewayFixture', contextProvider(contextCollision.extend()))
     await expectCode(contextCollision.typertGateway.invoke({
+      peer: ownerPeer(contextCollision),
       namespace: 'context-wire',
       method: 'run',
       args: { agentId: 'agent-1' },
@@ -551,6 +575,7 @@ describe('TypertGatewayService', () => {
 
     await disposeLookup()
     await expectCode(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'goals',
       method: 'create',
       args: { agentId: 'agent-1', request: { title: 'ship' } },
@@ -559,6 +584,7 @@ describe('TypertGatewayService', () => {
     registerAgentLookup(ctx, agent)
     await serviceFiber.dispose()
     await expectCode(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'goals',
       method: 'create',
       args: { agentId: 'agent-1', request: { title: 'ship' } },
@@ -573,6 +599,7 @@ describe('TypertGatewayService', () => {
 
     await dispose()
     await expectCode(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'goals',
       method: 'rename',
       args: { agentId: 'agent-1', request: { title: 'land' } },
@@ -583,6 +610,7 @@ describe('TypertGatewayService', () => {
       resolve: () => { throw new Error('provider failed') },
     })
     const error = await expectCode(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'goals',
       method: 'rename',
       args: { agentId: 'agent-1', request: { title: 'land' } },
@@ -600,6 +628,7 @@ describe('TypertGatewayService', () => {
     registerStrict(ctx, [renameDescriptor()])
 
     await expect(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'goals',
       method: 'rename',
       args: { agentId: 'agent-1', request: { title: 'land' } },
@@ -615,6 +644,7 @@ describe('TypertGatewayService', () => {
       wire: 'differentAgentId',
     })
     await expectCode(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'goals',
       method: 'rename',
       args: { agentId: 'agent-1', request: { title: 'land' } },
@@ -626,6 +656,7 @@ describe('TypertGatewayService', () => {
       resolve: () => undefined,
     })
     await expectCode(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'goals',
       method: 'rename',
       args: { agentId: 'agent-1', request: { title: 'land' } },
@@ -640,6 +671,7 @@ describe('TypertGatewayService', () => {
       resolve: async () => { throw new Error('lookup failed') },
     })
     const failure = await expectCode(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'goals',
       method: 'create',
       args: { agentId: 'agent-1', request: { title: 'ship' } },
@@ -652,6 +684,7 @@ describe('TypertGatewayService', () => {
       resolve: () => Promise.resolve(undefined),
     })
     await expectCode(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'goals',
       method: 'create',
       args: { agentId: 'agent-1', request: { title: 'ship' } },
@@ -663,6 +696,7 @@ describe('TypertGatewayService', () => {
       resolve: async id => ({ id }),
     })
     await expect(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'goals',
       method: 'create',
       args: { agentId: 'agent-1', request: { title: 'ship' } },
@@ -675,6 +709,7 @@ describe('TypertGatewayService', () => {
     await dispose()
 
     await expectCode(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'goals',
       method: 'passthrough',
       args: { value: 'would pass through SRC' },
@@ -683,13 +718,15 @@ describe('TypertGatewayService', () => {
 
   it('seeds the no-downgrade guard from definitions present before Gateway startup', async () => {
     const ctx = new Context()
-    await ctx.plugin(TypertRegistry)
+    await ctx.use(TypertRegistry)
+    await ctx.use(RemoteAccessService)
     const dispose = registerStrict(ctx, [passthroughDescriptor()])
-    await ctx.plugin(TypertGatewayService)
-    await ctx.plugin(GoalService)
+    await ctx.use(TypertGatewayService)
+    await ctx.use(GoalService)
     await dispose()
 
     await expectCode(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'goals',
       method: 'passthrough',
       args: { value: 'would pass through SRC' },
@@ -698,17 +735,19 @@ describe('TypertGatewayService', () => {
 
   it('retains the no-downgrade guard across Gateway Service reloads', async () => {
     const ctx = new Context()
-    await ctx.plugin(TypertRegistry)
-    const gatewayFiber = ctx.plugin(TypertGatewayService)
+    await ctx.use(TypertRegistry)
+    await ctx.use(RemoteAccessService)
+    const gatewayFiber = ctx.use(TypertGatewayService)
     await gatewayFiber
-    await ctx.plugin(GoalService)
+    await ctx.use(GoalService)
     const dispose = registerStrict(ctx, [passthroughDescriptor()])
     await dispose()
 
     await gatewayFiber.dispose()
-    await ctx.plugin(TypertGatewayService)
+    await ctx.use(TypertGatewayService)
 
     await expectCode(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'goals',
       method: 'passthrough',
       args: { value: 'would pass through SRC' },
@@ -717,10 +756,11 @@ describe('TypertGatewayService', () => {
 
   it('rejects ambiguous SRC endpoints independently of reflection order', async () => {
     const ctx = await setupGateway()
-    await ctx.plugin(FirstSharedService)
-    await ctx.plugin(SecondSharedService)
+    await ctx.use(FirstSharedService)
+    await ctx.use(SecondSharedService)
 
     const error = await expectCode(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'shared',
       method: 'run',
       args: { value: 'ship' },
@@ -737,8 +777,9 @@ describe('TypertGatewayService', () => {
     ] as const
     for (const testCase of cases) {
       const ctx = await setupGateway()
-      await ctx.plugin(testCase.plugin)
+      await ctx.use(testCase.plugin)
       await expectCode(ctx.typertGateway.invoke({
+        peer: ownerPeer(ctx),
         namespace: testCase.namespace,
         method: 'run',
         args: testCase.args,
@@ -753,6 +794,7 @@ describe('TypertGatewayService', () => {
     ctx.typert.lookups.register('gatewayFixtureAlias', provider)
 
     await expectCode(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'goals',
       method: 'create',
       args: { agentId: 'agent-1', request: { title: 'ship' } },
@@ -764,16 +806,19 @@ describe('TypertGatewayService', () => {
     registerAgentLookup(ctx, { id: 'agent-1' })
 
     await expectCode(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'goals',
       method: 'create',
       args: { request: { title: 'ship' } },
     }), 'gateway/arguments-invalid')
     await expectCode(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'goals',
       method: 'create',
       args: { agentId: 'agent-1', request: { title: 'ship' }, optional: true },
     }), 'gateway/arguments-invalid')
     await expectCode(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'goals',
       method: 'create',
       args: [] as unknown as Record<string, unknown>,
@@ -786,6 +831,7 @@ describe('TypertGatewayService', () => {
     registerStrict(ctx, [strictOnlyDescriptor()])
 
     await expectCode(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'goals',
       method: 'strictOnly',
       args: { request: { title: 1 } },
@@ -793,6 +839,7 @@ describe('TypertGatewayService', () => {
 
     service.nextResult = { title: 1 }
     await expect(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'goals',
       method: 'strictOnly',
       args: { request: { title: 'ship' } },
@@ -805,6 +852,7 @@ describe('TypertGatewayService', () => {
     service.nextResult = 1n
 
     await expect(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'goals',
       method: 'strictOnly',
       args: { request: { title: 'ship' } },
@@ -824,6 +872,7 @@ describe('TypertGatewayService', () => {
   ])('rejects non-JSON SRC input %#', async (value) => {
     const { ctx } = await setup()
     await expectCode(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'goals',
       method: 'passthrough',
       args: { value },
@@ -836,6 +885,7 @@ describe('TypertGatewayService', () => {
     // cannot see which are optional, so an absent field is admitted; the case
     // above keeps an explicitly undefined field rejected.
     await expect(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'goals',
       method: 'passthrough',
       args: {},
@@ -848,6 +898,7 @@ describe('TypertGatewayService', () => {
     const cyclic: { self?: unknown } = {}
     cyclic.self = cyclic
     await expectCode(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'goals',
       method: 'passthrough',
       args: { value: cyclic },
@@ -856,6 +907,7 @@ describe('TypertGatewayService', () => {
     const result = new Date(0)
     service.nextResult = result
     await expect(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'goals',
       method: 'passthrough',
       args: { value: null },
@@ -865,6 +917,7 @@ describe('TypertGatewayService', () => {
   it('accepts dense JSON and rejects decorated arrays and object properties', async () => {
     const { ctx } = await setup()
     await expect(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'goals',
       method: 'passthrough',
       args: { value: [1, { nested: true }] },
@@ -882,6 +935,7 @@ describe('TypertGatewayService', () => {
     Object.defineProperty(accessor, 'value', { get: () => true, enumerable: true })
     for (const value of [sparseWithExtra, symbolArray, symbolObject, hidden, accessor]) {
       await expectCode(ctx.typertGateway.invoke({
+        peer: ownerPeer(ctx),
         namespace: 'goals', method: 'passthrough', args: { value },
       }), 'gateway/input-invalid')
     }
@@ -896,6 +950,7 @@ describe('TypertGatewayService', () => {
     registerStrict(ctx, [createDescriptor()])
 
     await expectCode(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'goals',
       method: 'create',
       args: { agentId: 'agent-1', request: { title: 'ship' } },
@@ -904,16 +959,18 @@ describe('TypertGatewayService', () => {
 
   it('validates binding identity and active method availability', async () => {
     const ctx = await setupGateway()
-    await ctx.plugin(WrongBindingService)
+    await ctx.use(WrongBindingService)
     await expectCode(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'wrong-binding',
       method: 'run',
       args: { value: 'ship' },
     }), 'gateway/binding-invalid')
 
-    await ctx.plugin(GoalService)
+    await ctx.use(GoalService)
     registerStrict(ctx, [{ ...passthroughDescriptor(), method: 'missing' }])
     await expectCode(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'goals',
       method: 'missing',
       args: { value: 'ship' },
@@ -922,7 +979,7 @@ describe('TypertGatewayService', () => {
 
   it('requires a visible binding and supports explicitly provided plain Services', async () => {
     const ctx = await setupGateway()
-    await ctx.plugin(NoBindingService)
+    await ctx.use(NoBindingService)
     registerStrict(ctx, [{
       ...passthroughDescriptor(),
       id: '@fixture/gateway#no-binding/run',
@@ -931,6 +988,7 @@ describe('TypertGatewayService', () => {
       method: 'run',
     }])
     await expectCode(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'no-binding', method: 'run', args: { value: 'ship' },
     }), 'gateway/binding-invalid')
 
@@ -954,13 +1012,14 @@ describe('TypertGatewayService', () => {
       }],
     })
     await expect(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'plain', method: 'run', args: { value: 'land' },
     })).resolves.toBe('land')
   })
 
   it('reports a SRC marker whose prototype implementation disappeared', async () => {
     const ctx = await setupGateway()
-    await ctx.plugin(MissingMethodService)
+    await ctx.use(MissingMethodService)
     const descriptor = Object.getOwnPropertyDescriptor(MissingMethodService.prototype, 'run')!
     Object.defineProperty(MissingMethodService.prototype, 'run', {
       configurable: true,
@@ -968,6 +1027,7 @@ describe('TypertGatewayService', () => {
     })
     try {
       await expectCode(ctx.typertGateway.invoke({
+        peer: ownerPeer(ctx),
         namespace: 'missing-method', method: 'run', args: { value: 'ship' },
       }), 'gateway/method-unavailable')
     } finally {
@@ -981,6 +1041,7 @@ describe('TypertGatewayService', () => {
     service.businessError = failure
 
     await expect(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'goals',
       method: 'fail',
       args: { request: { reason: 'fixture' } },
@@ -990,6 +1051,7 @@ describe('TypertGatewayService', () => {
   it('reports an absent endpoint without retaining receiver state', async () => {
     const { ctx } = await setup()
     await expectCode(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'goals',
       method: 'absent',
       args: {},
@@ -998,11 +1060,12 @@ describe('TypertGatewayService', () => {
 
   it('mounts a shared /api interceptor through an optional Connection and returns existing RPC results', async () => {
     const ctx = new Context().extend({ fixtureScope: 'rpc-caller' })
-    await ctx.plugin(TypertRegistry)
-    await ctx.plugin(FakeConnectionService)
-    const gatewayFiber = ctx.plugin(TypertGatewayService)
+    await ctx.use(TypertRegistry)
+    await ctx.use(RemoteAccessService)
+    await ctx.use(FakeConnectionService)
+    const gatewayFiber = ctx.use(TypertGatewayService)
     await gatewayFiber
-    await ctx.plugin(GoalService)
+    await ctx.use(GoalService)
     const connection = rawConnection(ctx)
     expect(connection).toMatchObject({ channel: '/api' })
 
@@ -1031,11 +1094,12 @@ describe('TypertGatewayService', () => {
     abort.abort(new Error('client disconnected'))
     expect(service.lastSignal?.aborted).toBe(true)
     await expect(ctx.typertGateway.invoke({
+      peer: ownerPeer(ctx),
       namespace: 'goals',
       method: 'create',
       args: { agentId: 'agent-1', request: { title: 'direct' } },
     })).resolves.toMatchObject({ title: 'direct' })
-    expect(service.lastPeer).toBe(connection.operator)
+    expect(service.lastPeer).toBe(connection.browserPeer)
     const invalid = await handler('goals/create', { invalid: true }, signal)
     expect(invalid).toMatchObject({
       ok: false,
@@ -1100,7 +1164,7 @@ describe('TypertGatewayService', () => {
 
   it('projects strict and SRC result bytes before returning to Connection', async () => {
     const { ctx } = await setup()
-    const fiber = ctx.plugin(FakeConnectionService)
+    const fiber = ctx.use(FakeConnectionService)
     await fiber
     try {
       const value = { content: new Uint8Array([0, 128, 255]) }
@@ -1137,7 +1201,7 @@ describe('TypertGatewayService', () => {
 
   it('owns runtime result projection for SRC methods', async () => {
     const { ctx, service } = await setup()
-    const fiber = ctx.plugin(FakeConnectionService)
+    const fiber = ctx.use(FakeConnectionService)
     await fiber
     try {
       const handler = rawConnection(ctx).handler!
@@ -1206,9 +1270,10 @@ describe('TypertGatewayService', () => {
 
   it('claims and validates in-process Remote event results for the active Client generation', async () => {
     const ctx = new Context()
-    await ctx.plugin(TypertRegistry)
-    await ctx.plugin(FakeConnectionService)
-    await ctx.plugin(TypertGatewayService)
+    await ctx.use(TypertRegistry)
+    await ctx.use(RemoteAccessService)
+    await ctx.use(FakeConnectionService)
+    await ctx.use(TypertGatewayService)
     const connection = rawConnection(ctx)
     const handler = connection.handler
     if (handler === undefined) throw new Error('fixture Connection did not retain the /api interceptor')
@@ -1229,7 +1294,9 @@ describe('TypertGatewayService', () => {
       })
     })(), { home: '/home/fixture' })
     const carrier = new AbortController()
-    const events = rawGatewayEventHarness(ctx).openRemoteEvents({ args: {} }, carrier.signal)
+    const events = (await ctx.typertGateway.wireStream.open(
+      '$events', { args: {} }, (async function* () {})(), connection.browserPeer, carrier.signal,
+    ))[Symbol.asyncIterator]()
     const opening = await events.next()
     expect(opening).toMatchObject({
       done: false,
@@ -1252,17 +1319,18 @@ describe('TypertGatewayService', () => {
       value: undefined,
     })
 
-    await events.return(undefined)
+    await events.return?.(undefined)
     await unregister()
     await ctx.fiber.dispose()
   })
 
   it('preserves a lookup policy rejection through the Connection RPC result', async () => {
     const ctx = new Context()
-    await ctx.plugin(TypertRegistry)
-    await ctx.plugin(FakeConnectionService)
-    await ctx.plugin(TypertGatewayService)
-    await ctx.plugin(GoalService)
+    await ctx.use(TypertRegistry)
+    await ctx.use(RemoteAccessService)
+    await ctx.use(FakeConnectionService)
+    await ctx.use(TypertGatewayService)
+    await ctx.use(GoalService)
     registerStrict(ctx, [createDescriptor()])
     const failure = {
       code: 'session/agent-busy',
@@ -1283,10 +1351,11 @@ describe('TypertGatewayService', () => {
 
   it('caches SRC ownership until the Cordis Service set changes', async () => {
     const ctx = new Context()
-    await ctx.plugin(TypertRegistry)
-    await ctx.plugin(FakeConnectionService)
-    await ctx.plugin(TypertGatewayService)
-    const observedFiber = ctx.plugin(ObservedClaimService)
+    await ctx.use(TypertRegistry)
+    await ctx.use(RemoteAccessService)
+    await ctx.use(FakeConnectionService)
+    await ctx.use(TypertGatewayService)
+    const observedFiber = ctx.use(ObservedClaimService)
     await observedFiber
     const connection = rawConnection(ctx)
     const observed = ctx.get('observedClaim') as unknown as ObservedClaimService & {
@@ -1301,7 +1370,7 @@ describe('TypertGatewayService', () => {
     expect(connection.matches?.('observed-claim/run')).toBe(true)
     expect(service.bindingReads).toBe(1)
 
-    const unrelatedFiber = ctx.plugin(NoBindingService)
+    const unrelatedFiber = ctx.use(NoBindingService)
     await unrelatedFiber
     expect(connection.matches?.('legacy/list')).toBe(false)
     expect(service.bindingReads).toBe(2)
@@ -1316,19 +1385,21 @@ describe('TypertGatewayService', () => {
     const routes: WebRoute[] = []
     provideBrowserCredentials(ctx)
     ctx.provide('webServer', fakeHttpServer(routes) as WebServer)
-    const connectionFiber = ctx.plugin({ inject: [...connectionInject], apply: applyConnection })
+    const connectionFiber = ctx.use({ inject: [...connectionInject], apply: applyConnection })
     await connectionFiber
-    await ctx.plugin(TypertRegistry)
-    const gatewayFiber = ctx.plugin(TypertGatewayService)
+    await ctx.use(TypertRegistry)
+    await ctx.use(RemoteAccessService)
+    const gatewayFiber = ctx.use(TypertGatewayService)
     await gatewayFiber
-    const goalFiber = ctx.plugin(GoalService)
+    const goalFiber = ctx.use(GoalService)
     await goalFiber
     const removeLookup = registerAgentLookup(ctx, { id: 'agent-1' })
     const removeStrict = registerStrict(ctx, [createDescriptor()])
     let strictActive = true
-    expect(routes).toHaveLength(1)
-    const server = await serveRoute(routes[0]!)
-    const cookie = browserCookie(ctx.connection, server.origin)
+    const apiRoute = routes.find(route => route.path === '/api')
+    if (apiRoute === undefined) throw new Error('fixture API route was not installed')
+    const server = await serveRoute(ctx, apiRoute)
+    const cookie = await browserCookie(ctx, server.origin)
 
     try {
       const response = await fetch(`${server.origin}/api/goals/create`, {
@@ -1417,18 +1488,19 @@ describe('TypertGatewayService', () => {
 async function setup(): Promise<{
   readonly ctx: Context
   readonly service: GoalService
-  readonly serviceFiber: ReturnType<Context['plugin']>
+  readonly serviceFiber: ReturnType<Context['use']>
 }> {
   const ctx = await setupGateway()
-  const serviceFiber = ctx.plugin(GoalService)
+  const serviceFiber = ctx.use(GoalService)
   await serviceFiber
   return { ctx, service: rawGoalService(ctx), serviceFiber }
 }
 
 async function setupGateway(): Promise<Context> {
   const ctx = new Context()
-  await ctx.plugin(TypertRegistry)
-  await ctx.plugin(TypertGatewayService)
+  await ctx.use(TypertRegistry)
+  await ctx.use(RemoteAccessService)
+  await ctx.use(TypertGatewayService)
   return ctx
 }
 
@@ -1440,17 +1512,6 @@ function rawGoalService(ctx: Context): GoalService {
 function rawConnection(ctx: Context): FakeConnectionService {
   const receiver = ctx.get('connection') as unknown as FakeConnectionService & {
     [symbols.original]?: FakeConnectionService
-  }
-  return receiver[symbols.original] ?? receiver
-}
-
-interface GatewayEventHarness {
-  openRemoteEvents(payload: unknown, signal: AbortSignal): AsyncGenerator
-}
-
-function rawGatewayEventHarness(ctx: Context): GatewayEventHarness {
-  const receiver = ctx.get('typertGateway') as unknown as GatewayEventHarness & {
-    [symbols.original]?: GatewayEventHarness
   }
   return receiver[symbols.original] ?? receiver
 }

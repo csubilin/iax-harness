@@ -1,0 +1,115 @@
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --fg: #1f1f1f;
+  --muted: #666666;
+  --border: #d0d0d0;
+  --field: #ffffff;
+  --accent: #0b6cff;
+  --danger: #c62828;
+}
+
+body[data-ds-dark-theme] {
+  --bg: #1e1e1e;
+  --fg: #e8e8e8;
+  --muted: #a0a0a0;
+  --border: #444444;
+  --field: #2a2a2a;
+  --accent: #4c9aff;
+  --danger: #ff6b6b;
+}
+
+body.insights-settings {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 13px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+main {
+  padding: 24px;
+}
+
+h1 {
+  margin: 0 0 8px;
+  font-size: 17px;
+}
+
+.muted {
+  color: var(--muted);
+  margin: 0 0 18px;
+}
+
+label {
+  display: block;
+  margin-bottom: 14px;
+}
+
+label > span {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 500;
+}
+
+input[type="url"],
+input[type="password"] {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 7px 9px;
+  color: var(--fg);
+  background: var(--field);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+label.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+label.check input {
+  margin-top: 3px;
+}
+
+label.check span {
+  margin: 0;
+  font-weight: 400;
+}
+
+.status {
+  min-height: 20px;
+  margin: 4px 0 14px;
+  color: var(--muted);
+}
+
+.status[data-tone="error"] {
+  color: var(--danger);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+button {
+  padding: 7px 14px;
+  font: inherit;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--fg);
+  cursor: pointer;
+}
+
+button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #ffffff;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

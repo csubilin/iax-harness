@@ -1,0 +1,8 @@
+version: 1
+scenario: workflow-docx-delivery
+profile: headless
+composition: workflow-docx-delivery
+recording: authored
+header:
+  class: workflow-docx-delivery
+  pin: true
