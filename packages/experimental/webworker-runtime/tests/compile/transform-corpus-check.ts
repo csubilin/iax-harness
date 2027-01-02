@@ -19,7 +19,7 @@
  * With no arguments it discovers the corpus itself.
  */
 import { readdirSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const repositoryRoot = fileURLToPath(new URL('../../../../../', import.meta.url))
@@ -70,14 +70,20 @@ function discover(): string[] {
           .map(child => join(groupDirectory, entry, child, 'lib', 'index.js'))
       for (const candidate of candidates) {
         try {
-          if (statSync(candidate).isFile()) found.push(candidate)
-        } catch (_noBundle) {
+          const packageDirectory = dirname(dirname(candidate))
+          if (statSync(join(packageDirectory, 'package.json')).isFile() && statSync(candidate).isFile()) found.push(candidate)
+        } catch (error) {
+          if (!isMissing(error)) throw error
           // No bundle for this package: it may not build a runtime artifact.
         }
       }
     }
   }
   return found
+}
+
+function isMissing(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
 }
 
 /**

@@ -106,9 +106,13 @@ function mountShell({ collapsed = false, width = 300, drawer = false, shortcuts 
           sessionActionChildren = opts?.children
           return <>{opts?.children}<div data-testid="session-action-seat" data-wide={owner.wide} /></>
         }
-        regionOwner = owner as SidebarSectionOwnerProps
-        regionContext = opts?.hookContext
-        return <div data-testid="region" data-wide={owner.wide}>{content}</div>
+        if (key === 'sidebar.sections') return <div data-testid="sections-region" />
+        if (key === 'sidebar.workspaces') {
+          regionOwner = owner as SidebarSectionOwnerProps
+          regionContext = opts?.hookContext
+          return <div data-testid="region" data-wide={owner.wide}>{content}</div>
+        }
+        throw new Error(`Unexpected sidebar slot: ${key}`)
       }) as SidebarRootComponentProps['renderSlot']}
     />
   )

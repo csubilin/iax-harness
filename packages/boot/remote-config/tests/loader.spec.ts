@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url'
 import { afterEach, expect, it, vi } from 'vitest'
 import { CONFIG_ENDPOINT } from '../src/config.ts'
 import RemoteConfig from '../src/index.ts'
-import { load } from 'js-yaml'
+import { parseEntryYaml } from '@deepseek-ai/cordis-plugin-include'
 
 const roots: string[] = []
 const contexts: Context[] = []
@@ -28,12 +28,12 @@ async function boot(root: string, endpoint = 'https://example.test/config', with
   ctx.on('domain/changed', changed)
   ctx.baseUrl = pathToFileURL(root).href + '/'
   if (withAccount) ctx.provide('deepseekAccount', { getDeviceIdentity: async () => ({ userId: 'abc' }) })
-  await ctx.plugin(Loader)
+  await ctx.use(Loader)
   Object.assign(ctx.loader.builtins, { include: Include, storage: Storage, json: StorageJson, domain: StorageDomain, config: RemoteConfig })
-  const shipped = load(await readFile(new URL('../../../../apps/desktop-host/cordis.patch.yml', import.meta.url), 'utf8')) as {
-    insert: { id: string; disabled: boolean }[]
+  const shipped = parseEntryYaml(await readFile(new URL('../../../../apps/desktop-host/cordis.patch.yml', import.meta.url), 'utf8')) as {
+    insert?: { id: string; disabled: boolean }[]
   }[]
-  const row = shipped.flatMap(patch => patch.insert).find(entry => entry.id === 'remote-config')
+  const row = shipped.flatMap(patch => patch.insert ?? []).find(entry => entry.id === 'remote-config')
   if (!row) throw new Error('Missing Desktop remote-config row')
   const configPath = join(root, 'cordis.yml')
   await writeFile(configPath, [

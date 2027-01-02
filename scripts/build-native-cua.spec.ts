@@ -137,6 +137,15 @@ it('does not publish a partial Windows build or leave the temporary executable d
   expect(readdirSync(f.prepared)).toEqual([])
 })
 
+it.each(['arm64', 'x64'] as const)('does not treat the mutable win-%s diagnostic log as helper corruption', async (arch) => {
+  const f = fixture('win32', arch)
+  await f.build()
+  const { generation } = f.selection()
+  writeFileSync(join(f.prepared, generation, 'dsh-cua-windows.log'), 'runtime diagnostic')
+  await expect(f.build()).resolves.toBeUndefined()
+  expect(f.selection()).toEqual({ variant: 'dev', generation })
+})
+
 it.each(['arm64', 'x64'])('retains a complete, immutable win-%s publish across rebuilds', async (arch) => {
   const f = fixture('win32', arch)
   await f.build()

@@ -38,7 +38,7 @@ import { isolateGitCommandLineConfig } from './git-environment.ts'
 async function memoryFixtureContext(): Promise<Context> {
   const fixtureCtx = new Context()
   onTestFinished(() => fixtureCtx.fiber.dispose())
-  await fixtureCtx.plugin(MemorySessionDataService)
+  await fixtureCtx.use(MemorySessionDataService)
   return fixtureCtx
 }
 
@@ -100,8 +100,8 @@ async function fixture(reload: 'live' | 'startup' = 'live', overlay = false, pre
   onTestFinished(() => { registry.mockRestore(); connection.mockRestore(); gitConnection.mockRestore() })
   let stopHmr = async () => {}
   if (reload === 'live') {
-    await ctx.plugin(Timer)
-    const owner = await ctx.plugin(Hmr, { root: [], ignored: [], debounce: 0 })
+    await ctx.use(Timer)
+    const owner = await ctx.use(Hmr, { root: [], ignored: [], debounce: 0 })
     stopHmr = () => owner.dispose()
     await ctx.hmr.runExclusive(async () => {})
   }
@@ -309,14 +309,16 @@ it('disposal waits for an active GitHub check to stop', async () => {
   expect(pnpm).not.toHaveBeenCalled()
 })
 
-it.each(['github:acme/connected', 'https://github.com/acme/connected.git', 'git+ssh://git@github.com/acme/connected.git'])(
+it.each(['https://git.example/acme/connected.git', 'git+https://git.example/acme/connected.git', 'git+ssh://git@git.example/acme/connected.git'])(
   'installs %s through real Git and pnpm with private repository SSH fallback', async (spec) => {
     const pnpm = fileURLToPath(new URL('../../../../apps/desktop/node_modules/pnpm/bin/pnpm.mjs', import.meta.url))
-    const env = { GIT_CONFIG_GLOBAL: '', GIT_CONFIG_NOSYSTEM: '1' }
-    const { manager, dir, connection } = await fixture('startup', false, undefined, {}, {
+    const env = {
+      GIT_CONFIG_GLOBAL: '', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0',
+      GIT_ASKPASS: '', SSH_ASKPASS: '', SSH_ASKPASS_REQUIRE: 'never',
+    }
+    const { manager, dir } = await fixture('startup', false, undefined, {}, {
       command: process.execPath, args: ['--expose-internals', pnpm], env,
     })
-    connection.mockRestore()
     const repository = join(dir, 'repository')
     mkdirSync(repository)
     env.GIT_CONFIG_GLOBAL = join(dir, 'git.config')
@@ -330,7 +332,8 @@ it.each(['github:acme/connected', 'https://github.com/acme/connected.git', 'git+
     await git(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-m', 'fixture bundle'])
     const requests: string[] = []
     const sockets = new Set<Socket>()
-    const proxy = createServer((_request, response) => {
+    const proxy = createServer((request, response) => {
+      requests.push(`${request.method} ${request.url}`)
       response.writeHead(401, { 'WWW-Authenticate': 'Basic realm="fixture"' })
       response.end()
     })
@@ -351,9 +354,8 @@ it.each(['github:acme/connected', 'https://github.com/acme/connected.git', 'git+
     const address = proxy.address()
     if (address === null || typeof address === 'string') throw new Error('proxy did not bind a TCP port')
     const proxyUrl = `http://127.0.0.1:${String(address.port)}`
-    writeFileSync(env.GIT_CONFIG_GLOBAL, `[url "${pathToFileURL(repository).href}"]\n insteadOf = ssh://git@github.com/acme/connected.git\n insteadOf = git@github.com:acme/connected.git\n[url "${proxyUrl}/"]\n insteadOf = https://github.com/\n[http]\n proxy =\n`)
-    // pnpm probes HTTPS with Node before falling back to SSH, even for an SSH spec.
-    // Route that HTTP request to our proxy too; Git's URL rewrite alone cannot isolate it.
+    writeFileSync(env.GIT_CONFIG_GLOBAL, `[url "${pathToFileURL(repository).href}"]\n insteadOf = ssh://git@git.example/acme/connected.git\n insteadOf = git@git.example:acme/connected.git\n[url "${proxyUrl}/"]\n insteadOf = https://git.example/\n[http]\n proxy =\n`)
+    // pnpm also probes the HTTPS endpoint for SSH specs, so route that request through the fixture proxy.
     const manifest = readProfileManifest('test', dir)
     delete manifest.dependencies
     writeFileSync(join(dir, 'package.json'), JSON.stringify(manifest))
@@ -362,7 +364,8 @@ it.each(['github:acme/connected', 'https://github.com/acme/connected.git', 'git+
     expect(result.error).toBeUndefined()
     expect(result).toMatchObject({ changed: true, bundle: name, packageResult: { exitCode: 0 } })
     expect(readProfileManifest('test', dir).dependencies).toHaveProperty(name)
-    expect(requests).toContain('github.com:443')
+    const probesHttps = spec.startsWith('https:') || spec.startsWith('git+https:')
+    expect(requests.some(request => request.includes('/acme/connected.git/info/refs'))).toBe(probesHttps)
   },
 )
 
@@ -394,6 +397,17 @@ it.each(['missing files', 'missing declaration'])('keeps a running management bu
     enabled: true, readOnlyReason: 'management-required', removable: false, error: { code: failure === 'missing files' ? 'operation-error' : 'not-bundle' },
   })
   expect(await manager.setBundleEnabled('core', false)).toMatchObject({
+    changed: false, application: 'failed', error: { code: 'management-required' },
+  })
+})
+
+it.each(['@deepseek-ai/cordis-plugin-timer', '@cordisjs/timer'])('protects a bundle whose row names %s', async (name) => {
+  const { manager } = await fixture('live', false, undefined, {}, undefined, (dir) => {
+    writeFileSync(join(dir, 'node_modules', 'extra', 'cordis.patch.yml'), JSON.stringify([{ insert: [
+      { id: 'managed', name: './plugin.mjs' }, { id: 'timer', name, disabled: true },
+    ] }]))
+  })
+  expect(await manager.setBundleEnabled('extra', false)).toMatchObject({
     changed: false, application: 'failed', error: { code: 'management-required' },
   })
 })
@@ -579,7 +593,7 @@ it.each(['native', 'runtime'] as const)('reads a disabled bundle and its indepen
     expectUnlinked()
     expect(readChildren()).toEqual([undefined, undefined])
   }
-  await ctx.plugin(PluginPackages, mode === 'runtime' ? { resolution } : {})
+  await ctx.use(PluginPackages, mode === 'runtime' ? { resolution } : {})
   const result = (await manager.listBundles()).find(row => row.name === 'localized')
   expect(result).toMatchObject({ enabled: false, meta: { title: { en: 'Local bundle', zh: '本地组合包' } }, rows: [
     { rowId: 'first', moduleName: 'local-child/first', meta: { title: { en: 'First plugin' } } },
@@ -607,7 +621,7 @@ it('keeps listed display metadata until a change or a new runtime resolution, an
     profilesDir: join(profile.home, 'profiles'), profileDir: dir,
     localPackageNames: Object.keys(readProfileManifest('test', dir).dependencies ?? {}), linkedRoots: [], entries: [],
   }
-  await ctx.plugin(PluginPackages, { resolution })
+  await ctx.use(PluginPackages, { resolution })
   write('{"meta":{"title":"First"}}')
   expect(await listed()).toEqual({ title: { en: 'First' } })
   write('{"meta":{"title":"Second"}}')

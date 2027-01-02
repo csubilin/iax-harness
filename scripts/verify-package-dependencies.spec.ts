@@ -247,14 +247,16 @@ describe('package dependency scope', () => {
       '@deepseek-ai/dsh-util-text-search',
       '@deepseek-ai/dsh-util-text-secrets',
       '@deepseek-ai/dsh-util-values',
+      '@deepseek-ai/dsh-util-workspace-path',
     ])
     expect(PACKAGE_DEPENDENCY_POLICY.safeHostDependencyExports['@deepseek-ai/dsh-deque']).toEqual(['Deque'])
     expect(PACKAGE_DEPENDENCY_POLICY.safeHostDependencyExports['@deepseek-ai/schemastery']).toEqual(['default'])
     expect(PACKAGE_DEPENDENCY_POLICY.safeHostDependencyExports['@deepseek-ai/dsh-session/types']).toBeUndefined()
     expect(PACKAGE_DEPENDENCY_POLICY.safeHostDependencyExports['@deepseek-ai/dsh-typert-protocol']).toBeUndefined()
     expect(PACKAGE_DEPENDENCY_POLICY.peerRequiredHostExports['@deepseek-ai/dsh-scope']).toEqual([
-      'carrierKeyOf', 'createScope', 'scopeChainOf', 'scopeOf', 'scopeTarget',
+      'carrierKeyOf', 'createScope', 'scopeChainOf', 'scopeOf', 'scopeParentOf', 'scopeTarget',
     ])
+    expect(PACKAGE_DEPENDENCY_POLICY.peerRequiredHostExports['@deepseek-ai/dsh-tools/pipeline']).toEqual(['AgentToolRegistry'])
     expect(PACKAGE_DEPENDENCY_POLICY.peerRequiredHostExports['@deepseek-ai/dsh-typert-protocol']).toBeUndefined()
     expect(PACKAGE_DEPENDENCY_POLICY.peerRequiredHostExports['@deepseek-ai/dsh-experimental-translator'])
       .toEqual(['default', 'TranslationError'])
@@ -779,7 +781,7 @@ describe('face-aware source classification', () => {
     const subject = pkg('@f/host', 'packages/g/host/package.json')
 
     await expect(readPackageDependencyFacts(root, subject, 'configured-host', new Set([subject.name])))
-      .rejects.toThrow('packages/g/host/package.json: Host runtime entry ./src/index.js has no source module')
+      .rejects.toThrow('packages/g/host/package.json: Host runtime entry has no source module at ./src/index or ./host/index')
   })
 
   it('classifies Host values, required services, and Client build inputs separately', async () => {

@@ -51,7 +51,8 @@ function run(argv) {
  * @param signal - caller lifetime, propagated to the OS query.
  * @param internals - platform and command adapter for deterministic tests.
  * @returns current file handlers; on macOS, copies sharing a bundle identifier and display name collapse
- * to one entry; an empty list when the platform has no association query.
+ * to one entry; on Windows, handlers whose Shell `GetName` returns `E_FAIL` are omitted and other Shell failures reject;
+ * an empty list when the platform has no association query.
  */
 export async function nativeFileApplications(
   path: string, signal: AbortSignal, internals: PathOpenerInternals = {},

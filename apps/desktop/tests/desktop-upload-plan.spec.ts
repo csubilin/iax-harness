@@ -266,7 +266,7 @@ describe('desktop upload plan', () => {
   it('publishes the ARM64 installer and its update feed under win-arm64', async () => {
     const plan = await createDesktopUploadPlan('win-arm64', await fixture('win-arm64'))
     const prefix = `dsh-desk/${RELEASE_ID}`
-    const installer = `${prefix}/bin/win-arm64/deepseek-harness-1.2.3-win-arm64.exe`
+    const installer = `${prefix}/bin/win-arm64/iax-1.2.3-win-arm64.exe`
     const feed = plan.artifacts.find(file => file.channelMetadata)!
     expect(feed.key).toBe(`${prefix}/feeds/win-arm64/nightly.yml`)
     expect(load(feed.contents!)).toMatchObject({ files: [{ url: `${TEST_ORIGIN}/${installer}` }] })

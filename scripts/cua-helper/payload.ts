@@ -38,21 +38,23 @@ const Manifest = z.object({
 export type CuaHelperManifest = z.infer<typeof Manifest>
 
 /**
- * Hash application-relative file names, bytes and executable bits, matching build_app.py.
+ * Hash included application-relative file names, bytes and executable bits, matching build_app.py.
  * @param application - Real application directory; links and special files are rejected.
- * @returns SHA-256 of the complete application, including its notarization ticket.
+ * @param excludedFiles - Exact relative file paths omitted from the digest. The default includes every regular file.
+ * @returns SHA-256 of the included regular files, including the notarization ticket when present.
  */
-export function cuaApplicationDigest(application: string): string {
+export function cuaApplicationDigest(application: string, excludedFiles: readonly string[] = []): string {
   const root = lstatSync(application)
   if (!root.isDirectory() || root.isSymbolicLink()) throw new Error('CUA application must be a real directory')
+  const excluded = new Set(excludedFiles)
   const files: string[] = []
   const visit = (directory: string): void => {
     for (const name of readdirSync(join(application, directory))) {
       const path = directory ? `${directory}/${name}` : name
       const stat = lstatSync(join(application, path))
       if (stat.isDirectory()) visit(path)
-      else if (stat.isFile()) files.push(path)
-      else throw new Error(`CUA application contains a link or special file: ${path}`)
+      else if (!stat.isFile()) throw new Error(`CUA application contains a link or special file: ${path}`)
+      else if (!excluded.has(path)) files.push(path)
     }
   }
   visit('')

@@ -23,6 +23,7 @@ const tools = {
   },
   verifyMacOSRuntimeCode,
 }
+const WINDOWS_HELPER_MUTABLE_FILES = ['dsh-cua-windows.log'] as const
 
 function macSigning(variant: Variant, env: NodeJS.ProcessEnv) {
   const identity = env.DSH_CUA_SIGNING_IDENTITY
@@ -67,10 +68,12 @@ async function buildWindows({ native, prepared, arch }: Target, runner: typeof t
       '--output', stage, '-p:EnableWindowsTargeting=true'])
     if (!(await stat(join(stage, 'dsh-cua-windows.exe'))).isFile()) throw new Error('CUA: dotnet publish did not produce a Windows helper')
     // Keep the whole publish directory, including sidecar DLLs, immutable while a running Host uses it.
-    const generation = cuaApplicationDigest(stage)
+    const generation = cuaApplicationDigest(stage, WINDOWS_HELPER_MUTABLE_FILES)
     const destination = join(prepared, generation)
     if (!existsSync(destination)) await rename(stage, destination)
-    else if (cuaApplicationDigest(destination) !== generation) throw new Error(`CUA: corrupted Windows helper at ${destination}`)
+    else if (cuaApplicationDigest(destination, WINDOWS_HELPER_MUTABLE_FILES) !== generation) {
+      throw new Error(`CUA: corrupted Windows helper at ${destination}`)
+    }
     return generation
   } finally {
     await rm(stage, { recursive: true, force: true })

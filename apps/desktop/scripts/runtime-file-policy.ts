@@ -1,7 +1,7 @@
 /** Desktop-only omissions from already installed production npm packages. */
 
 /**
- * Identify build, diagnostic and other-platform files omitted from the immutable Desktop runtime.
+ * Identify development, diagnostic and other-platform files omitted from the immutable Desktop runtime.
  * Unrecognized assets and target runtime binaries are retained. Paths name the copied
  * node_modules tree, including nested package containers.
  * @param path - Path relative to the production node_modules directory.
@@ -19,14 +19,18 @@ export function desktopRuntimeFileExclusion(
   const file = parts.at(-1)!
   if (/\.(?:[cm]?[jt]s|css)\.map$/u.test(file)) return 'source map'
   if (/\.d\.[cm]?ts$/u.test(file)) return 'TypeScript declaration'
+  if (/\.(?:[cm]?ts|tsx)$/u.test(file)) return 'TypeScript source'
   if (/\.tsbuildinfo$/u.test(file)) return 'TypeScript build cache'
   const packageParts = parts.slice(parts.lastIndexOf('node_modules') + 1)
   const nameParts = packageParts[0]?.startsWith('@') ? 2 : 1
   const name = packageParts.slice(0, nameParts).join('/')
+  const entry = packageParts.slice(nameParts).join('/')
+  if (entry === 'docs' || entry.startsWith('docs/')) return 'package documentation'
+  if (entry === 'tests' || entry.startsWith('tests/')) return 'package test files'
+  if (/^CHANGELOG(?:\.[^.]+)?\.md$/u.test(file)) return 'package changelog'
   if (target.platform === 'linux' && target.arch === 'x64' && ['sharp', '@img/sharp-linux-x64', '@img/sharp-libvips-linux-x64'].includes(name)) {
     return 'replaced by the Linux Electron sharp distribution'
   }
-  const entry = packageParts.slice(nameParts).join('/')
   if (name === '@deepseek-ai/dsh-cua-macos' && entry.startsWith('native/bin/')) {
     const platform = packageParts[nameParts + 2]
     if (platform !== `${target.platform}-${target.arch}`) return 'Computer Use helper for another target'

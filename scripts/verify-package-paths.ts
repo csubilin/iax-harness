@@ -48,6 +48,9 @@ function realPackageNames(repoRoot: string): Set<string> {
   return names
 }
 
+// A release link addresses that release's source tree, where the file may still exist.
+const RELEASE_BLOB = /\bhttps:\/\/github\.com\/deepseek-ai\/deepseek-harness\/blob\/dsh-v\d+\.\d+\.\d+(?:-(?:alpha|rc)\.\d+)?\//
+
 /**
  * Match a `packages/<path>` reference token. The character class is plain path
  * characters only, so a glob (`*`), placeholder (`<`, `>`), or brace expansion
@@ -55,9 +58,7 @@ function realPackageNames(repoRoot: string): Set<string> {
  * those are patterns, not real paths. A trailing `.`/`/` (e.g. a sentence-ending
  * period) is trimmed before the existence check.
  */
-const RELEASE_TAG = String.raw`dsh-v\d+\.\d+\.\d+(?:-(?:alpha|rc)\.\d+)?`
-const RELEASE_BLOB = String.raw`https://github\.com/deepseek-ai/deepseek-harness/blob/${RELEASE_TAG}/`
-const PKG_REF = new RegExp(String.raw`(?:${RELEASE_BLOB})?\bpackages/[A-Za-z0-9._/-]+`, 'g')
+const PKG_REF = new RegExp(String.raw`(?<!${RELEASE_BLOB.source})\bpackages/[A-Za-z0-9._/-]+`, 'g')
 
 function isDriftedPackageReference(repoRoot: string, packageNames: ReadonlySet<string>, ref: string): boolean {
   if (existsSync(resolve(repoRoot, ref))) return false

@@ -10,8 +10,8 @@ describe('desktop locale dictionaries', () => {
   })
 
   it('ships baseline and Japanese keys and falls back for unsupported languages', () => {
-    expect(Object.keys(zh)).toEqual(Object.keys(en))
-    expect(Object.keys(ja)).toEqual(Object.keys(en))
+    expect(Object.keys(zh).sort()).toEqual(Object.keys(en).sort())
+    expect(Object.keys(ja).sort()).toEqual(Object.keys(en).sort())
     expect(resolveDesktopLocale('JA-jp')).toEqual({ id: 'ja', messages: ja })
     expect(resolveDesktopLocale('zh-Hans-CN').messages).toEqual(zh)
     expect(resolveDesktopLocale('en-US').messages).toEqual(en)
@@ -25,7 +25,7 @@ describe('desktop locale dictionaries', () => {
     expect(resolveDesktopLocale(tag.toUpperCase())).toEqual({ id, messages })
     expect(resolveDesktopStartupLocale(id, ['zh-CN']).id).toBe(id)
     expect(resolveDesktopStartupLocale(null, ['it-IT', tag, 'en-US']).id).toBe(id)
-    expect(Object.keys(messages)).toEqual(Object.keys(en))
+    expect(Object.keys(messages).sort()).toEqual(Object.keys(en).sort())
     for (const key of Object.keys(en) as (keyof typeof en)[]) {
       const placeholders = (text: string): string[] => (text.match(/\{\w+\}/gu) ?? []).sort()
       expect(placeholders(messages[key]), key).toEqual(placeholders(en[key]))

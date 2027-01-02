@@ -90,9 +90,9 @@ interface Dictionary {
 }
 
 /**
- * Keys of every top-level `export const <name> = { ... }` object literal whose
- * name identifies a locale dictionary, plus inline `register(ns, locale, {...})`
- * literals. Read from the AST so the gate never executes package code.
+ * Keys of every top-level locale dictionary object literal or local alias, plus
+ * inline `register(ns, locale, {...})` literals. Read from the AST so the gate
+ * never executes package code.
  * @param file - absolute path of a candidate module.
  * @returns discovered dictionaries, keyed by locale-bearing name.
  */
@@ -127,7 +127,10 @@ function dictionariesIn(file: string): Dictionary[] {
     if (statement.modifiers?.some(m => m.kind === ts.SyntaxKind.ExportKeyword) !== true) continue
     for (const decl of statement.declarationList.declarations) {
       if (!ts.isIdentifier(decl.name)) continue
-      const literal = unwrap(decl.initializer)
+      const initializer = unwrap(decl.initializer)
+      const literal = initializer !== undefined && ts.isIdentifier(initializer)
+        ? unwrap(moduleConsts.get(initializer.text))
+        : initializer
       if (literal === undefined || !ts.isObjectLiteralExpression(literal)) continue
       if (localeOf(decl.name.text) === undefined) continue
       found.push({ file: rel, name: decl.name.text, keys: keysOf(literal), templates: templatesOf(literal) })
